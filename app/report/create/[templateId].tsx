@@ -1,0 +1,480 @@
+/**
+ * 写汇报 — 根据模板动态渲染表单 + 汇报对象（从通讯录选择）
+ */
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Image,
+} from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Theme, rpx } from '@/constants/theme';
+import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/report/template';
+import { createReport } from '@/src/services/report/report';
+import { useReportReceivers } from '@/src/contexts/ReportReceiverContext';
+import { getSimpleUserList } from '@/src/services/systemUser';
+
+export default function ReportCreateScreen() {
+  const { templateId } = useLocalSearchParams<{ templateId: string }>();
+  const router = useRouter();
+  const { receiverList, setReceiverList } = useReportReceivers();
+  const initedReceiversForTemplate = useRef<string | null>(null);
+
+  const [template, setTemplate] = useState<ReportTemplateVO | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [formValues, setFormValues] = useState<Record<string, any>>({});
+  const [reportDate, setReportDate] = useState<string>(
+    new Date().toISOString().split('T')[0]
+  );
+
+  useEffect(() => {
+    if (!templateId) return;
+    loadTemplate();
+  }, [templateId]);
+
+  const loadTemplate = async () => {
+    try {
+      const data = await getTemplate(Number(templateId));
+      setTemplate(data);
+      const initValues: Record<string, any> = {};
+      (data.fields || []).forEach((field) => {
+        if (field.type === 'number') {
+          initValues[field.key] = '';
+        } else if (field.type === 'images') {
+          initValues[field.key] = [];
+        } else {
+          initValues[field.key] = '';
+        }
+      });
+      setFormValues(initValues);
+
+      if (initedReceiversForTemplate.current !== templateId && data.defaultReceiverIds?.length) {
+        initedReceiversForTemplate.current = templateId;
+        const allUsers = await getSimpleUserList();
+        const idToName = new Map(allUsers.map((u) => [u.id, u.nickname || u.username || '未知']));
+        setReceiverList(
+          data.defaultReceiverIds.map((id) => ({ id, name: idToName.get(id) || '未知' }))
+        );
+      } else if (initedReceiversForTemplate.current !== templateId) {
+        initedReceiversForTemplate.current = templateId;
+        setReceiverList([]);
+      }
+    } catch (e: any) {
+      Alert.alert('加载失败', e?.message || '无法获取模板');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const updateField = useCallback((key: string, value: any) => {
+    setFormValues((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  /** 选择图片（相册），多选，最多 maxCount 张（默认 9 张） */
+  const pickImages = useCallback(
+    async (fieldKey: string, maxCount: number = 9) => {
+      try {
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert('提示', '需要相册权限才能添加图片');
+          return;
+        }
+        const current = (formValues[fieldKey] || []) as string[];
+        const remaining = Math.min(maxCount - current.length, maxCount);
+        if (remaining <= 0) return;
+
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: true,
+          selectionLimit: remaining,
+          quality: 0.8,
+          ...(Platform.OS === 'ios' && {
+            presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN,
+          }),
+        });
+        if (result.canceled) return;
+        const newUris = result.assets.map((a) => a.uri);
+        const combined = [...current, ...newUris].slice(0, maxCount);
+        updateField(fieldKey, combined);
+      } catch (e: any) {
+        Alert.alert('提示', e?.message || '选择图片失败');
+      }
+    },
+    [formValues, updateField]
+  );
+
+  /** 移除某张图片（再次点击取消选中） */
+  const removeImage = useCallback(
+    (fieldKey: string, index: number) => {
+      const current = ((formValues[fieldKey] || []) as string[]).slice();
+      current.splice(index, 1);
+      updateField(fieldKey, current);
+    },
+    [formValues, updateField]
+  );
+
+  /** 校验必填（含汇报对象） */
+  const validate = (isDraft: boolean): boolean => {
+    if (!template) return false;
+    if (!isDraft && receiverList.length === 0) {
+      Alert.alert('提示', '请选择汇报对象');
+      return false;
+    }
+    for (const field of template.fields) {
+      if (field.required) {
+        const val = formValues[field.key];
+        if (val === undefined || val === null || val === '') {
+          Alert.alert('提示', `请填写「${field.label}」`);
+          return false;
+        }
+        if (field.type === 'images' && Array.isArray(val) && val.length === 0) {
+          Alert.alert('提示', `请添加「${field.label}」`);
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  const handleSubmit = async (isDraft: boolean) => {
+    if (!template || !templateId) return;
+    if (!validate(isDraft)) return;
+    setSubmitting(true);
+    try {
+      const content: Record<string, any> = {};
+      for (const [key, val] of Object.entries(formValues)) {
+        const field = template?.fields.find((f) => f.key === key);
+        if (field?.type === 'number' && val !== '') {
+          content[key] = Number(val);
+        } else {
+          content[key] = val;
+        }
+      }
+
+      await createReport({
+        templateId: Number(templateId),
+        title: `${reportDate} ${template?.name || '汇报'}`,
+        content,
+        reportDate,
+        receiverIds: receiverList.map((r) => r.id),
+        status: isDraft ? 0 : 20,
+      });
+      Alert.alert('提示', isDraft ? '草稿已保存' : '提交成功', [
+        { text: '确定', onPress: () => router.back() },
+      ]);
+    } catch (e: any) {
+      Alert.alert('提交失败', e?.message || '请稍后重试');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const renderField = (field: TemplateField) => {
+    const value = formValues[field.key];
+    switch (field.type) {
+      case 'textarea':
+        return (
+          <View key={field.key} style={styles.fieldItem}>
+            <Text style={styles.fieldLabel}>
+              {field.label}
+              {field.required && <Text style={styles.required}> *</Text>}
+            </Text>
+            <TextInput
+              style={[styles.input, styles.textareaInput]}
+              placeholder={field.placeholder || `请输入${field.label}`}
+              placeholderTextColor={Theme.textPlaceholder}
+              value={value}
+              onChangeText={(text) => updateField(field.key, text)}
+              multiline
+            />
+          </View>
+        );
+      case 'text':
+        return (
+          <View key={field.key} style={styles.fieldItem}>
+            <Text style={styles.fieldLabel}>
+              {field.label}
+              {field.required && <Text style={styles.required}> *</Text>}
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder={field.placeholder || `请输入${field.label}`}
+              placeholderTextColor={Theme.textPlaceholder}
+              value={value}
+              onChangeText={(text) => updateField(field.key, text)}
+            />
+          </View>
+        );
+      case 'number':
+        return (
+          <View key={field.key} style={styles.fieldItem}>
+            <Text style={styles.fieldLabel}>
+              {field.label}
+              {field.required && <Text style={styles.required}> *</Text>}
+            </Text>
+            <View style={styles.numberRow}>
+              <TextInput
+                style={[styles.input, styles.numberInput]}
+                placeholder={field.placeholder || `请输入${field.label}`}
+                placeholderTextColor={Theme.textPlaceholder}
+                value={value}
+                onChangeText={(text) => updateField(field.key, text)}
+                keyboardType="numeric"
+              />
+              {field.unit ? <Text style={styles.unit}>{field.unit}</Text> : null}
+            </View>
+          </View>
+        );
+      case 'images': {
+        const valueArr = (formValues[field.key] || []) as string[];
+        const maxCount = Math.min(Number(field.maxCount) || 9, 9);
+        return (
+          <View key={field.key} style={styles.fieldItem}>
+            <Text style={styles.fieldLabel}>{field.label}</Text>
+            <View style={styles.imageList}>
+              {valueArr.map((uri, idx) => (
+                <Pressable
+                  key={`${uri}-${idx}`}
+                  style={styles.imageItem}
+                  onPress={() => removeImage(field.key, idx)}
+                >
+                  <Image source={{ uri }} style={styles.imageThumb} resizeMode="cover" />
+                  <View style={styles.imageCheckWrap}>
+                    <FontAwesome name="check-circle" size={rpx(40)} color="#fff" />
+                  </View>
+                </Pressable>
+              ))}
+              {valueArr.length < maxCount && (
+                <Pressable
+                  style={styles.imagePicker}
+                  onPress={() => pickImages(field.key, maxCount)}
+                >
+                  <Text style={styles.imagePickerText}>📷 点击添加图片</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        );
+      }
+      case 'date':
+        return (
+          <View key={field.key} style={styles.fieldItem}>
+            <Text style={styles.fieldLabel}>
+              {field.label}
+              {field.required && <Text style={styles.required}> *</Text>}
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder="请选择日期"
+              placeholderTextColor={Theme.textPlaceholder}
+              value={value}
+              onChangeText={(text) => updateField(field.key, text)}
+            />
+          </View>
+        );
+      default:
+        return null;
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={Theme.primary} />
+      </View>
+    );
+  }
+
+  if (!template) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.emptyText}>模板不存在</Text>
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.page}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        <View style={styles.dateRow}>
+          <Text style={styles.dateLabel}>汇报日期</Text>
+          <Text style={styles.dateValue}>{reportDate}</Text>
+        </View>
+
+        <View style={styles.fieldItem}>
+          <Text style={styles.fieldLabel}>
+            汇报对象 <Text style={styles.required}>*</Text>
+          </Text>
+          <Pressable
+            style={styles.receiverBlock}
+            onPress={() => router.push('/report/select-receivers' as any)}
+          >
+            {receiverList.length > 0 ? (
+              <Text style={styles.receiverNames} numberOfLines={2}>
+                {receiverList.map((r) => r.name).join('、')}
+              </Text>
+            ) : (
+              <Text style={styles.receiverPlaceholder}>请从通讯录选择汇报对象</Text>
+            )}
+            <FontAwesome name="angle-right" size={16} color={Theme.textSecondary} />
+          </Pressable>
+        </View>
+
+        {template.fields.map((field) => renderField(field))}
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <Pressable
+          style={[styles.btn, styles.draftBtn]}
+          onPress={() => handleSubmit(true)}
+          disabled={submitting}
+        >
+          <Text style={styles.draftBtnText}>保存草稿</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.btn, styles.submitBtn]}
+          onPress={() => handleSubmit(false)}
+          disabled={submitting}
+        >
+          {submitting ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text style={styles.submitBtnText}>提交</Text>
+          )}
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: Theme.bgPage },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
+  body: { flex: 1 },
+  bodyContent: { padding: rpx(24) },
+  dateRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: Theme.bgWhite,
+    borderRadius: rpx(12),
+    padding: rpx(28),
+    marginBottom: rpx(20),
+  },
+  dateLabel: { fontSize: rpx(30), color: Theme.textPrimary, fontWeight: '500' },
+  dateValue: { fontSize: rpx(28), color: Theme.primaryBlue },
+  receiverBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    borderRadius: rpx(8),
+    paddingHorizontal: rpx(20),
+    paddingVertical: rpx(16),
+  },
+  receiverNames: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary },
+  receiverPlaceholder: { flex: 1, fontSize: rpx(28), color: Theme.textPlaceholder },
+  fieldItem: {
+    backgroundColor: Theme.bgWhite,
+    borderRadius: rpx(12),
+    padding: rpx(28),
+    marginBottom: rpx(16),
+  },
+  fieldLabel: {
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+    fontWeight: '500',
+    marginBottom: rpx(16),
+  },
+  required: { color: '#f56c6c' },
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    borderRadius: rpx(8),
+    paddingHorizontal: rpx(20),
+    paddingVertical: rpx(16),
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+  },
+  textareaInput: {
+    minHeight: rpx(160),
+    textAlignVertical: 'top',
+  },
+  numberRow: { flexDirection: 'row', alignItems: 'center' },
+  numberInput: { flex: 1 },
+  unit: { fontSize: rpx(28), color: Theme.textSecondary, marginLeft: rpx(12) },
+  imageList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: rpx(16),
+  },
+  imageItem: {
+    position: 'relative',
+    width: rpx(160),
+    height: rpx(160),
+  },
+  imageThumb: {
+    width: '100%',
+    height: '100%',
+    borderRadius: rpx(8),
+  },
+  imageCheckWrap: {
+    position: 'absolute',
+    bottom: rpx(8),
+    right: rpx(8),
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderRadius: rpx(20),
+  },
+  imagePicker: {
+    width: rpx(160),
+    height: rpx(160),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    borderRadius: rpx(8),
+    borderStyle: 'dashed',
+    padding: rpx(16),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imagePickerText: { fontSize: rpx(24), color: Theme.textSecondary },
+  footer: {
+    flexDirection: 'row',
+    paddingHorizontal: rpx(24),
+    paddingVertical: rpx(20),
+    paddingBottom: rpx(48),
+    backgroundColor: Theme.bgWhite,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.border,
+  },
+  btn: {
+    flex: 1,
+    paddingVertical: rpx(24),
+    borderRadius: rpx(8),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  draftBtn: {
+    backgroundColor: '#f5f5f5',
+    marginRight: rpx(16),
+  },
+  draftBtnText: { fontSize: rpx(30), color: Theme.textPrimary },
+  submitBtn: {
+    backgroundColor: Theme.primary,
+  },
+  submitBtnText: { fontSize: rpx(30), color: '#fff', fontWeight: '600' },
+});

@@ -1,0 +1,35 @@
+/**
+ * 统计页 - 占位（后续实现）
+ */
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+export default function StatsScreen() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[s.page, { paddingTop: insets.top }]}>
+      <View style={s.header}>
+        <Text style={s.title}>统计</Text>
+      </View>
+      <View style={s.body}>
+        <Text style={s.icon}>📊</Text>
+        <Text style={s.text}>考勤统计</Text>
+        <Text style={s.sub}>日/周/月出勤统计、异常明细等功能即将上线</Text>
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#F5F5F5' },
+  header: {
+    height: 44, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center',
+    borderBottomWidth: 0.5, borderBottomColor: '#eee',
+  },
+  title: { fontSize: 17, fontWeight: '600', color: '#333' },
+  body: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
+  icon: { fontSize: 48, marginBottom: 16 },
+  text: { fontSize: 16, fontWeight: '500', color: '#333', marginBottom: 8 },
+  sub: { fontSize: 13, color: '#999', textAlign: 'center', lineHeight: 20 },
+});

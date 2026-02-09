@@ -1,6 +1,7 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+# ========== yudao-ui-admin-app (Expo/React Native) ==========
+# https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
-# dependencies
+# 依赖
 node_modules/
 
 # Expo
@@ -8,34 +9,49 @@ node_modules/
 dist/
 web-build/
 expo-env.d.ts
+*.tsbuildinfo
 
-# Native
+# 原生构建目录（本地生成，不提交）
+/ios/
+/android/
 .kotlin/
-*.orig.*
+
+# 证书与密钥（勿提交）
 *.jks
 *.p8
 *.p12
 *.key
 *.mobileprovision
+*.pem
+*.orig.*
 
 # Metro
 .metro-health-check*
 
-# debug
+# 调试与日志
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+*.log
 
-# macOS
+# 系统
 .DS_Store
-*.pem
 
-# local env files
-.env*.local
+# 本地环境（密钥勿提交）
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env*.example
 
-# typescript
+# TypeScript
 *.tsbuildinfo
 
-# generated native folders
-/ios
-/android
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 其他
+*.tmp
+.history/

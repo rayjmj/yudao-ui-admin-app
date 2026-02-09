@@ -1,0 +1,63 @@
+/**
+ * 考勤模块 - 底部 Tab 导航（企业微信风格）
+ * 3 个 Tab：打卡、申请、统计
+ */
+import React from 'react';
+import { Tabs } from 'expo-router';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Platform } from 'react-native';
+
+const TAB_ACTIVE = '#1E6FFF';
+const TAB_INACTIVE = '#999';
+
+function TabIcon({ name, color }: { name: React.ComponentProps<typeof FontAwesome>['name']; color: string }) {
+  return <FontAwesome name={name} size={22} color={color} />;
+}
+
+export default function AttendanceLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: TAB_ACTIVE,
+        tabBarInactiveTintColor: TAB_INACTIVE,
+        tabBarStyle: {
+          backgroundColor: '#fff',
+          borderTopWidth: 0.5,
+          borderTopColor: '#e5e5e5',
+          height: Platform.OS === 'ios' ? 84 : 60,
+          paddingBottom: Platform.OS === 'ios' ? 28 : 8,
+          paddingTop: 6,
+        },
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: '500',
+        },
+      }}
+    >
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: '打卡',
+          tabBarIcon: ({ color }) => <TabIcon name="map-marker" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="apply"
+        options={{
+          title: '申请',
+          tabBarIcon: ({ color }) => <TabIcon name="plus-square-o" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="stats"
+        options={{
+          title: '统计',
+          tabBarIcon: ({ color }) => <TabIcon name="bar-chart" color={color} />,
+        }}
+      />
+      <Tabs.Screen name="machine" options={{ href: null }} />
+      <Tabs.Screen name="manage" options={{ href: null }} />
+    </Tabs>
+  );
+}

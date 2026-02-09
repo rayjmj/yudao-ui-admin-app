@@ -1,0 +1,371 @@
+/**
+ * 汇报详情 — 内容展示 + 接收人已读状态 + 评论区
+ */
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Theme, rpx } from '@/constants/theme';
+import { getReport, ReportVO } from '@/src/services/report/report';
+import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/report/template';
+import { getCommentList, createComment, ReportCommentVO } from '@/src/services/report/comment';
+
+export default function ReportDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const [report, setReport] = useState<ReportVO | null>(null);
+  const [template, setTemplate] = useState<ReportTemplateVO | null>(null);
+  const [comments, setComments] = useState<ReportCommentVO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [commentText, setCommentText] = useState('');
+  const [submittingComment, setSubmittingComment] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    loadDetail();
+  }, [id]);
+
+  const loadDetail = async () => {
+    try {
+      const data = await getReport(Number(id));
+      setReport(data);
+      // 加载模板（获取 fields 定义）
+      if (data?.templateId) {
+        const tmpl = await getTemplate(data.templateId);
+        setTemplate(tmpl);
+      }
+      // 加载评论
+      const commentList = await getCommentList(Number(id));
+      setComments(commentList || []);
+    } catch (e: any) {
+      Alert.alert('加载失败', e?.message || '无法获取汇报详情');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** 发表评论 */
+  const handleSendComment = async () => {
+    const text = commentText.trim();
+    if (!text) return;
+    setSubmittingComment(true);
+    try {
+      await createComment({ reportId: Number(id), content: text });
+      setCommentText('');
+      // 刷新评论
+      const commentList = await getCommentList(Number(id));
+      setComments(commentList || []);
+    } catch (e: any) {
+      Alert.alert('评论失败', e?.message || '请稍后重试');
+    } finally {
+      setSubmittingComment(false);
+    }
+  };
+
+  /** 渲染汇报字段内容 */
+  const renderFieldContent = (field: TemplateField) => {
+    const value = report?.content?.[field.key];
+    if (value === undefined || value === null || value === '') return null;
+
+    return (
+      <View key={field.key} style={styles.fieldItem}>
+        <Text style={styles.fieldLabel}>{field.label}</Text>
+        {field.type === 'images' ? (
+          <Text style={styles.fieldValue}>
+            {Array.isArray(value) ? `${value.length} 张图片` : '-'}
+          </Text>
+        ) : field.type === 'number' ? (
+          <Text style={styles.fieldValue}>
+            {value}
+            {field.unit ? ` ${field.unit}` : ''}
+          </Text>
+        ) : (
+          <Text style={styles.fieldValue}>{String(value)}</Text>
+        )}
+      </View>
+    );
+  };
+
+  /** 渲染评论 */
+  const renderComment = (comment: ReportCommentVO, depth = 0) => (
+    <View key={comment.id} style={[styles.commentItem, { marginLeft: depth * rpx(32) }]}>
+      <View style={styles.commentHeader}>
+        <View style={styles.commentAvatar}>
+          <Text style={styles.commentAvatarText}>
+            {(comment.userNickname || '?').charAt(0)}
+          </Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.commentUser}>{comment.userNickname || '匿名'}</Text>
+          <Text style={styles.commentTime}>{comment.createTime}</Text>
+        </View>
+      </View>
+      <Text style={styles.commentContent}>{comment.content}</Text>
+      {comment.children?.map((child) => renderComment(child, depth + 1))}
+    </View>
+  );
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={Theme.primary} />
+      </View>
+    );
+  }
+
+  if (!report) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.emptyText}>汇报不存在</Text>
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.page}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        {/* 头部信息 */}
+        <View style={styles.header}>
+          <View style={styles.headerAvatar}>
+            <Text style={styles.headerAvatarText}>
+              {(report.userNickname || '?').charAt(0)}
+            </Text>
+          </View>
+          <View style={styles.headerMeta}>
+            <Text style={styles.headerName}>{report.userNickname || '未知'}</Text>
+            <Text style={styles.headerSub}>
+              {report.deptName ? `${report.deptName} · ` : ''}
+              {report.reportDate}
+            </Text>
+          </View>
+          <Text style={[styles.statusTag, report.status === 0 ? styles.draft : styles.submitted]}>
+            {report.status === 0 ? '草稿' : '已提交'}
+          </Text>
+        </View>
+
+        {/* 汇报标题 */}
+        <Text style={styles.title}>{report.title}</Text>
+
+        {/* 汇报内容 */}
+        <View style={styles.contentCard}>
+          {template?.fields.map((field) => renderFieldContent(field))}
+          {!template && (
+            <Text style={styles.fieldValue}>{JSON.stringify(report.content)}</Text>
+          )}
+        </View>
+
+        {/* 接收人 */}
+        {report.receivers && report.receivers.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>
+              接收人 ({report.readCount || 0}/{report.receivers.length} 已读)
+            </Text>
+            <View style={styles.receiverList}>
+              {report.receivers.map((r) => (
+                <View key={r.userId} style={styles.receiverItem}>
+                  <View
+                    style={[
+                      styles.receiverAvatar,
+                      r.readStatus === 1 && styles.receiverAvatarRead,
+                    ]}
+                  >
+                    <Text style={styles.receiverAvatarText}>
+                      {(r.userNickname || '?').charAt(0)}
+                    </Text>
+                  </View>
+                  <Text style={styles.receiverName} numberOfLines={1}>
+                    {r.userNickname || '未知'}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* 评论区 */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>评论 ({comments.length})</Text>
+          {comments.length === 0 ? (
+            <Text style={styles.noComment}>暂无评论，快来抢沙发吧</Text>
+          ) : (
+            comments.map((c) => renderComment(c))
+          )}
+        </View>
+      </ScrollView>
+
+      {/* 评论输入框 */}
+      <View style={styles.commentInputBar}>
+        <TextInput
+          style={styles.commentInput}
+          placeholder="写评论..."
+          placeholderTextColor={Theme.textPlaceholder}
+          value={commentText}
+          onChangeText={setCommentText}
+        />
+        <Pressable
+          style={[styles.sendBtn, !commentText.trim() && styles.sendBtnDisabled]}
+          onPress={handleSendComment}
+          disabled={!commentText.trim() || submittingComment}
+        >
+          {submittingComment ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text style={styles.sendBtnText}>发送</Text>
+          )}
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: Theme.bgPage },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
+  body: { flex: 1 },
+  bodyContent: { paddingBottom: rpx(20) },
+
+  // 头部
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.bgWhite,
+    padding: rpx(28),
+  },
+  headerAvatar: {
+    width: rpx(80),
+    height: rpx(80),
+    borderRadius: rpx(40),
+    backgroundColor: '#e6f4ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: rpx(20),
+  },
+  headerAvatarText: { fontSize: rpx(32), color: '#1677ff', fontWeight: '600' },
+  headerMeta: { flex: 1 },
+  headerName: { fontSize: rpx(30), color: Theme.textPrimary, fontWeight: '600' },
+  headerSub: { fontSize: rpx(24), color: Theme.textSecondary, marginTop: rpx(6) },
+  statusTag: {
+    fontSize: rpx(22),
+    paddingHorizontal: rpx(12),
+    paddingVertical: rpx(4),
+    borderRadius: rpx(6),
+    overflow: 'hidden',
+  },
+  draft: { backgroundColor: '#fff7e6', color: '#fa8c16' },
+  submitted: { backgroundColor: '#f0f9eb', color: '#67c23a' },
+
+  // 标题
+  title: {
+    fontSize: rpx(34),
+    color: Theme.textPrimary,
+    fontWeight: '600',
+    backgroundColor: Theme.bgWhite,
+    paddingHorizontal: rpx(28),
+    paddingBottom: rpx(20),
+  },
+
+  // 内容
+  contentCard: {
+    backgroundColor: Theme.bgWhite,
+    paddingHorizontal: rpx(28),
+    paddingBottom: rpx(28),
+  },
+  fieldItem: { marginBottom: rpx(24) },
+  fieldLabel: {
+    fontSize: rpx(26),
+    color: Theme.textSecondary,
+    marginBottom: rpx(8),
+  },
+  fieldValue: { fontSize: rpx(28), color: Theme.textPrimary, lineHeight: rpx(42) },
+
+  // 段落
+  section: {
+    backgroundColor: Theme.bgWhite,
+    marginTop: rpx(16),
+    padding: rpx(28),
+  },
+  sectionTitle: {
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+    fontWeight: '600',
+    marginBottom: rpx(20),
+  },
+
+  // 接收人
+  receiverList: { flexDirection: 'row', flexWrap: 'wrap' },
+  receiverItem: { alignItems: 'center', marginRight: rpx(24), marginBottom: rpx(16), width: rpx(96) },
+  receiverAvatar: {
+    width: rpx(64),
+    height: rpx(64),
+    borderRadius: rpx(32),
+    backgroundColor: '#f0f0f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: rpx(8),
+  },
+  receiverAvatarRead: { backgroundColor: '#e6f4ff' },
+  receiverAvatarText: { fontSize: rpx(24), color: '#999' },
+  receiverName: { fontSize: rpx(22), color: Theme.textSecondary, textAlign: 'center' },
+
+  // 评论
+  noComment: { fontSize: rpx(26), color: Theme.textSecondary, textAlign: 'center', paddingVertical: rpx(32) },
+  commentItem: { marginBottom: rpx(24) },
+  commentHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: rpx(8) },
+  commentAvatar: {
+    width: rpx(52),
+    height: rpx(52),
+    borderRadius: rpx(26),
+    backgroundColor: '#f0f5ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: rpx(12),
+  },
+  commentAvatarText: { fontSize: rpx(22), color: '#1677ff' },
+  commentUser: { fontSize: rpx(26), color: Theme.textPrimary, fontWeight: '500' },
+  commentTime: { fontSize: rpx(22), color: Theme.textSecondary },
+  commentContent: { fontSize: rpx(28), color: Theme.textPrimary, lineHeight: rpx(40), marginLeft: rpx(64) },
+
+  // 评论输入
+  commentInputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.bgWhite,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.border,
+    paddingHorizontal: rpx(20),
+    paddingVertical: rpx(16),
+    paddingBottom: rpx(40),
+  },
+  commentInput: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+    borderRadius: rpx(32),
+    paddingHorizontal: rpx(24),
+    paddingVertical: rpx(14),
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+  },
+  sendBtn: {
+    backgroundColor: Theme.primary,
+    borderRadius: rpx(32),
+    paddingHorizontal: rpx(28),
+    paddingVertical: rpx(14),
+    marginLeft: rpx(12),
+  },
+  sendBtnDisabled: { backgroundColor: '#ccc' },
+  sendBtnText: { fontSize: rpx(28), color: '#fff', fontWeight: '600' },
+});

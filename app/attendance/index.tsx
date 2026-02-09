@@ -1,0 +1,736 @@
+/**
+ * 打卡首页 —— 企业微信风格
+ *
+ * 顶部 Tab 切换：上下班打卡 | 外出打卡
+ * 上下班：地图区 + 定位状态 + 大圆按钮 + 班次信息 + 今日记录
+ * 外出：当前位置 + 备注 + 大圆按钮
+ */
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import {
+  View, Text, Pressable, ScrollView, TextInput, StyleSheet,
+  ActivityIndicator, Alert, Animated, RefreshControl, Dimensions, Platform,
+} from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { config } from '@/src/config';
+import { TencentMapWebView } from '@/src/components/attendance/TencentMapWebView';
+import {
+  getAttendanceToday, checkIn,
+  type TodayAttendanceVO, type CheckInParams, type AttendanceRecord,
+} from '@/src/services/attendance/record';
+import {
+  getCurrentLocation, getCurrentWifi, getDeviceId, haversineDistance,
+  type LocationInfo,
+} from '@/src/services/attendance/location';
+
+// ─── 常量 & 工具 ───────────────────────────────────────────────
+
+const { width: SCREEN_W } = Dimensions.get('window');
+const BLUE = '#1E6FFF';
+const ORANGE = '#F0A030';
+const ORANGE_LIGHT = '#FFF8ED';
+const ORANGE_RING = '#F5B042';
+const GREEN = '#07C160';
+const RED = '#FA5151';
+const GRAY_BG = '#F5F5F5';
+
+const STATUS_MAP: Record<number, { label: string; color: string }> = {
+  0: { label: '正常', color: GREEN },
+  1: { label: '迟到', color: RED },
+  2: { label: '早退', color: '#ED6A0C' },
+  3: { label: '缺卡', color: RED },
+  4: { label: '补卡', color: '#576B95' },
+  5: { label: '外勤', color: '#576B95' },
+};
+
+const TYPE_MAP: Record<number, string> = { 1: '上班', 2: '下班', 3: '外出', 4: '外出返回' };
+
+function timeHHMM(s?: string): string {
+  if (!s) return '--:--';
+  const d = new Date(s);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function nowHHMM(): string {
+  const n = new Date();
+  return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+}
+
+/** 是否为纯经纬度字符串（逆地理未返回地址时） */
+function isCoordString(s: string): boolean {
+  return /^-?\d+\.\d+,\s*-?\d+\.\d+$/.test((s || '').trim());
+}
+
+/** 地图可用（仅原生端；Web 不渲染 MapView） */
+const MAP_AVAILABLE = Platform.OS === 'ios' || Platform.OS === 'android';
+/** 使用腾讯地图（配置了 Key 时优先，效果更好看） */
+const USE_TENCENT_MAP = !!config.TENCENT_MAP_KEY;
+
+// ─── 主组件 ─────────────────────────────────────────────────────
+
+export default function CheckInScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  // 顶部 Tab
+  const [topTab, setTopTab] = useState<'work' | 'outside'>('work');
+
+  // 数据状态
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [todayData, setTodayData] = useState<TodayAttendanceVO | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(nowHHMM());
+  const [location, setLocation] = useState<LocationInfo | null>(null);
+  const [locating, setLocating] = useState(true);
+  const [inRange, setInRange] = useState<boolean | null>(null);
+  const [nearestLocName, setNearestLocName] = useState<string>('打卡地点');
+
+  // 外出打卡
+  const [outsideRemark, setOutsideRemark] = useState('');
+
+  // 腾讯地图加载失败时回退到系统地图（如 Key 使用签名校验会失败）
+  const [useTencentMap, setUseTencentMap] = useState(USE_TENCENT_MAP);
+
+  // 按钮动画
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  // ── 加载今日数据 ──
+  const loadToday = useCallback(async () => {
+    setError(null);
+    try {
+      const data = await getAttendanceToday();
+      setTodayData(data);
+    } catch (e: any) {
+      setError(e?.message ?? '加载失败');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadToday(); }, [loadToday]);
+
+  // ── 获取定位 ──
+  const refreshLocation = useCallback(async () => {
+    setLocating(true);
+    const loc = await getCurrentLocation();
+    setLocation(loc);
+    setLocating(false);
+  }, []);
+
+  useEffect(() => { refreshLocation(); }, [refreshLocation]);
+
+  // ── 判断是否在范围内 & 最近打卡地点 ──
+  useEffect(() => {
+    if (!location || !todayData?.locations?.length) {
+      setInRange(null);
+      return;
+    }
+    let minDist = Infinity;
+    let minName = '打卡地点';
+    let found = false;
+    for (const loc of todayData.locations) {
+      const dist = haversineDistance(location.latitude, location.longitude, loc.latitude, loc.longitude);
+      if (dist < minDist) {
+        minDist = dist;
+        minName = loc.name;
+      }
+      if (dist <= loc.radius) found = true;
+    }
+    setInRange(found);
+    setNearestLocName(minName);
+  }, [location, todayData]);
+
+  // ── 时钟 ──
+  useEffect(() => {
+    const t = setInterval(() => setCurrentTime(nowHHMM()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // ── 下拉刷新 ──
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([loadToday(), refreshLocation()]);
+    setRefreshing(false);
+  }, [loadToday, refreshLocation]);
+
+  // ── 按钮动画 ──
+  const animateBtn = () => {
+    Animated.sequence([
+      Animated.timing(scaleAnim, { toValue: 0.93, duration: 80, useNativeDriver: true }),
+      Animated.timing(scaleAnim, { toValue: 1, duration: 80, useNativeDriver: true }),
+    ]).start();
+  };
+
+  // ── 上下班打卡 ──
+  const handleWorkCheckIn = useCallback(async () => {
+    if (!todayData || todayData.nextAction === 'done') return;
+    if (!location) { Alert.alert('提示', '正在获取定位，请稍候'); return; }
+    animateBtn();
+    const type = todayData.nextAction === 'check_in' ? 1 : 2;
+    const wifi = await getCurrentWifi();
+    const params: CheckInParams = {
+      type, latitude: location.latitude, longitude: location.longitude,
+      address: location.address, wifiName: wifi?.ssid, wifiMac: wifi?.bssid,
+      deviceId: getDeviceId(),
+    };
+    setChecking(true);
+    try {
+      const res = await checkIn(params);
+      Alert.alert('打卡成功', res.message || `${TYPE_MAP[type]}打卡成功`);
+      await loadToday();
+    } catch (e: any) {
+      Alert.alert('打卡失败', e?.message ?? '请重试');
+    } finally {
+      setChecking(false);
+    }
+  }, [todayData, location, loadToday]);
+
+  // ── 外出打卡 ──
+  const handleOutsideCheckIn = useCallback(async () => {
+    if (!location) { Alert.alert('提示', '正在获取定位，请稍候'); return; }
+    animateBtn();
+    const wifi = await getCurrentWifi();
+    const outsideRecords = (todayData?.records ?? []).filter(r => r.type === 3);
+    const params: CheckInParams = {
+      type: 3, latitude: location.latitude, longitude: location.longitude,
+      address: location.address, wifiName: wifi?.ssid, wifiMac: wifi?.bssid,
+      deviceId: getDeviceId(), remark: outsideRemark || undefined,
+    };
+    setChecking(true);
+    try {
+      const res = await checkIn(params);
+      Alert.alert('打卡成功', res.message || '外出打卡成功');
+      setOutsideRemark('');
+      await loadToday();
+    } catch (e: any) {
+      Alert.alert('打卡失败', e?.message ?? '请重试');
+    } finally {
+      setChecking(false);
+    }
+  }, [location, outsideRemark, todayData, loadToday]);
+
+  // ── 派生数据 ──
+  const shift = todayData?.shift;
+  const records = todayData?.records ?? [];
+  const nextAction = todayData?.nextAction ?? 'done';
+  const isDone = nextAction === 'done';
+  const checkInRec = records.find(r => r.type === 1);
+  const checkOutRec = records.find(r => r.type === 2);
+  const outsideRecords = records.filter(r => r.type === 3 || r.type === 4);
+  const outsideCount = records.filter(r => r.type === 3).length;
+
+  const actionLabel = nextAction === 'check_in' ? '上班打卡' : nextAction === 'check_out' ? '下班打卡' : '今日已完成';
+  const hintText = nextAction === 'check_in' && shift?.checkInTime
+    ? `请 ${shift.checkInTime} 前打卡`
+    : nextAction === 'check_out' && shift?.checkOutTime
+      ? `${shift.checkOutTime} 后打卡`
+      : '';
+
+  // 地点展示：逆地理失败时显示「当前定位」替代纯经纬度
+  const locationLabel = !location
+    ? '获取定位中...'
+    : isCoordString(location.address)
+      ? '当前定位'
+      : location.address;
+  const locationSubLabel = location && isCoordString(location.address)
+    ? `${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`
+    : '';
+
+  const mapRegion = location
+    ? {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        latitudeDelta: 0.005,
+        longitudeDelta: 0.005,
+      }
+    : { latitude: 39.9, longitude: 116.4, latitudeDelta: 0.05, longitudeDelta: 0.05 };
+
+  // ── Loading / Error ──
+  if (loading) {
+    return (
+      <View style={[s.page, { paddingTop: insets.top }]}>
+        <View style={s.centered}>
+          <ActivityIndicator size="large" color={BLUE} />
+          <Text style={s.loadingText}>加载中...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={[s.page, { paddingTop: insets.top }]}>
+        <Header topTab={topTab} setTopTab={setTopTab} />
+        <View style={s.centered}>
+          <Text style={s.errorText}>{error}</Text>
+          <Pressable style={s.retryBtn} onPress={() => { setLoading(true); loadToday(); }}>
+            <Text style={s.retryBtnText}>重试</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.page}>
+      {/* 顶部安全区 */}
+      <View style={[s.safeTop, { height: insets.top }]} />
+
+      {/* Header + 顶部 Tab */}
+      <Header topTab={topTab} setTopTab={setTopTab} onBack={() => router.back()} />
+
+      {topTab === 'work' ? (
+        /* =================== 上下班打卡 =================== */
+        <ScrollView
+          style={s.body}
+          contentContainerStyle={s.bodyContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        >
+          {/* 地图区域：企业微信风格，地图 + 地点 */}
+          <View style={s.mapArea}>
+            <View style={s.mapPlaceholder}>
+              {useTencentMap ? (
+                <TencentMapWebView
+                  mapKey={config.TENCENT_MAP_KEY}
+                  center={{ lat: mapRegion.latitude, lng: mapRegion.longitude }}
+                  userLocation={location ? { lat: location.latitude, lng: location.longitude } : null}
+                  locations={todayData?.locations ?? []}
+                  style={{ width: '100%', height: 220 }}
+                  onLoadFailure={() => setUseTencentMap(false)}
+                />
+              ) : MAP_AVAILABLE ? (
+                <MapView
+                  style={StyleSheet.absoluteFill}
+                  region={mapRegion}
+                  showsUserLocation
+                  showsMyLocationButton={false}
+                >
+                  {(todayData?.locations ?? []).map((loc) => (
+                    <Marker
+                      key={loc.id}
+                      coordinate={{ latitude: loc.latitude, longitude: loc.longitude }}
+                      title={loc.name}
+                      pinColor={BLUE}
+                    />
+                  ))}
+                </MapView>
+              ) : (
+                <View style={s.mapFallbackBg} />
+              )}
+              {/* 范围提示：白底 + 红框/绿框，参考企业微信 */}
+              {!locating && inRange !== null && (
+                <View style={[s.rangeBadge, inRange ? s.rangeBadgeIn : s.rangeBadgeOut]}>
+                  <Text style={[s.rangeBadgeText, inRange ? s.rangeBadgeTextIn : s.rangeBadgeTextOut]}>
+                    {inRange ? '已在打卡范围内' : '不在打卡范围内'}
+                  </Text>
+                  {!inRange && (
+                    <Pressable style={s.rangeBadgeHelpWrap} onPress={() => {}}>
+                      <Text style={s.rangeBadgeSub}>有疑问？</Text>
+                      <Text style={s.rangeBadgeHelpLink}>查看帮助</Text>
+                      <Text style={s.rangeBadgeSub}> {'>'}</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+              {locating && (
+                <View style={[s.rangeBadge, s.rangeBadgeGray]}>
+                  <ActivityIndicator size="small" color="#fff" />
+                  <Text style={[s.rangeBadgeText, s.rangeBadgeGrayText, { marginLeft: 6 }]}>定位中...</Text>
+                </View>
+              )}
+              {/* 地图区底部：地点名称 + 坐标（逆地理失败时） */}
+              <View style={s.mapContent}>
+                <Text style={s.mapAddress} numberOfLines={1}>{locationLabel}</Text>
+                {locationSubLabel ? <Text style={s.mapAddressSub} numberOfLines={1}>{locationSubLabel}</Text> : null}
+              </View>
+              {/* 打卡地点标注 */}
+              <View style={s.mapPin}>
+                <Text style={s.mapPinIcon}>📍</Text>
+                <Text style={s.mapPinText}>{nearestLocName}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* 打卡按钮区域 */}
+          <View style={s.btnArea}>
+            <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+              <Pressable
+                style={[s.bigBtn, isDone && s.bigBtnDone]}
+                onPress={handleWorkCheckIn}
+                disabled={isDone || checking}
+              >
+                {/* 外圈 */}
+                <View style={[s.bigBtnRing, isDone && s.bigBtnRingDone]}>
+                  <View style={[s.bigBtnInner, isDone && s.bigBtnInnerDone]}>
+                    {checking ? (
+                      <ActivityIndicator size="large" color={isDone ? '#fff' : '#333'} />
+                    ) : (
+                      <>
+                        <Text style={[s.bigBtnLabel, isDone && s.bigBtnLabelDone]}>{actionLabel}</Text>
+                        <Text style={[s.bigBtnTime, isDone && s.bigBtnTimeDone]}>{currentTime}</Text>
+                        {!!hintText && <Text style={s.bigBtnHint}>{hintText}</Text>}
+                      </>
+                    )}
+                  </View>
+                </View>
+              </Pressable>
+            </Animated.View>
+
+            {/* 今日打卡记录时间线 */}
+            <View style={s.timeline}>
+              <TimelineRow
+                label="上班"
+                time={shift?.checkInTime}
+                record={checkInRec}
+              />
+              <TimelineRow
+                label="下班"
+                time={shift?.checkOutTime}
+                record={checkOutRec}
+              />
+              {outsideRecords.map((r, i) => (
+                <TimelineRow
+                  key={i}
+                  label={TYPE_MAP[r.type] ?? '外出'}
+                  record={r}
+                />
+              ))}
+            </View>
+          </View>
+
+          {/* 底部班次信息 */}
+          {shift && (
+            <Pressable style={s.shiftBar}>
+              <Text style={s.shiftBarText}>
+                上班 {shift.checkInTime ?? '--:--'}  -  下班 {shift.checkOutTime ?? '--:--'}
+              </Text>
+              <Text style={s.shiftBarArrow}>{'>'}</Text>
+            </Pressable>
+          )}
+        </ScrollView>
+      ) : (
+        /* =================== 外出打卡 =================== */
+        <ScrollView
+          style={s.body}
+          contentContainerStyle={s.bodyContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        >
+          {/* 地图区域：地图 + 地点 */}
+          <View style={s.mapArea}>
+            <View style={[s.mapPlaceholder, s.mapPlaceholderSmall]}>
+              {useTencentMap ? (
+                <TencentMapWebView
+                  mapKey={config.TENCENT_MAP_KEY}
+                  center={{ lat: mapRegion.latitude, lng: mapRegion.longitude }}
+                  userLocation={location ? { lat: location.latitude, lng: location.longitude } : null}
+                  locations={[]}
+                  style={{ width: '100%', height: 140 }}
+                  onLoadFailure={() => setUseTencentMap(false)}
+                />
+              ) : MAP_AVAILABLE ? (
+                <MapView
+                  style={StyleSheet.absoluteFill}
+                  region={mapRegion}
+                  showsUserLocation
+                  showsMyLocationButton={false}
+                >
+                  {location && <Marker coordinate={{ latitude: location.latitude, longitude: location.longitude }} title="外出打卡" />}
+                </MapView>
+              ) : (
+                <View style={s.mapFallbackBg} />
+              )}
+              <View style={s.mapContent}>
+                <Text style={s.mapAddress} numberOfLines={1}>{locationLabel}</Text>
+                {locationSubLabel ? <Text style={s.mapAddressSub} numberOfLines={1}>{locationSubLabel}</Text> : null}
+              </View>
+            </View>
+          </View>
+
+          {/* 位置信息卡片 */}
+          <View style={s.outsideCard}>
+            <Pressable style={s.outsideLocRow}>
+              <Text style={s.outsideLocName} numberOfLines={1}>
+                {locationLabel}
+              </Text>
+              <Text style={s.outsideLocArrow}>{'>'}</Text>
+            </Pressable>
+            <Text style={s.outsideLocDetail} numberOfLines={2}>
+              {locationSubLabel || location?.address || ''}
+            </Text>
+            <Pressable style={s.outsideRemarkRow}>
+              <TextInput
+                style={s.outsideRemarkInput}
+                placeholder="添加备注..."
+                placeholderTextColor="#1E6FFF"
+                value={outsideRemark}
+                onChangeText={setOutsideRemark}
+                maxLength={200}
+              />
+            </Pressable>
+          </View>
+
+          {/* 外出打卡按钮 */}
+          <View style={s.btnArea}>
+            <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+              <Pressable style={s.bigBtn} onPress={handleOutsideCheckIn} disabled={checking}>
+                <View style={s.bigBtnRing}>
+                  <View style={s.bigBtnInner}>
+                    {checking ? (
+                      <ActivityIndicator size="large" color="#333" />
+                    ) : (
+                      <>
+                        <Text style={s.bigBtnLabel}>第 {outsideCount + 1} 次外出</Text>
+                        <Text style={s.bigBtnTime}>{currentTime}</Text>
+                      </>
+                    )}
+                  </View>
+                </View>
+              </Pressable>
+            </Animated.View>
+          </View>
+
+          {/* 外出记录 */}
+          {outsideRecords.length > 0 && (
+            <View style={s.outsideHistory}>
+              <Text style={s.outsideHistoryTitle}>外出记录</Text>
+              {outsideRecords.map((r, i) => (
+                <View key={i} style={s.outsideHistoryRow}>
+                  <View style={s.outsideHistoryDot} />
+                  <Text style={s.outsideHistoryType}>{TYPE_MAP[r.type]}</Text>
+                  <Text style={s.outsideHistoryTime}>{timeHHMM(r.checkTime)}</Text>
+                  {r.address && (
+                    <Text style={s.outsideHistoryAddr} numberOfLines={1}>{r.address}</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+// ─── 子组件：顶部 Header ────────────────────────────────────────
+
+function Header({
+  topTab, setTopTab, onBack,
+}: {
+  topTab: 'work' | 'outside';
+  setTopTab: (t: 'work' | 'outside') => void;
+  onBack?: () => void;
+}) {
+  return (
+    <View style={s.header}>
+      <Pressable onPress={onBack} style={s.headerBack} hitSlop={12}>
+        <Text style={s.headerBackIcon}>{'‹'}</Text>
+      </Pressable>
+      <View style={s.headerTabs}>
+        <Pressable onPress={() => setTopTab('work')}>
+          <Text style={[s.headerTab, topTab === 'work' && s.headerTabActive]}>上下班打卡</Text>
+          {topTab === 'work' && <View style={s.headerTabLine} />}
+        </Pressable>
+        <Pressable onPress={() => setTopTab('outside')} style={{ marginLeft: 24 }}>
+          <Text style={[s.headerTab, topTab === 'outside' && s.headerTabActive]}>外出打卡</Text>
+          {topTab === 'outside' && <View style={s.headerTabLine} />}
+        </Pressable>
+      </View>
+      <Pressable style={s.headerMore} hitSlop={12}>
+        <Text style={s.headerMoreIcon}>···</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// ─── 子组件：时间线行 ───────────────────────────────────────────
+
+function TimelineRow({
+  label, time, record,
+}: {
+  label: string;
+  time?: string;
+  record?: AttendanceRecord;
+}) {
+  const hasRecord = !!record;
+  const status = hasRecord ? STATUS_MAP[record.status] : null;
+
+  return (
+    <View style={s.tlRow}>
+      <View style={[s.tlDot, hasRecord ? s.tlDotDone : s.tlDotPending]} />
+      <View style={s.tlContent}>
+        <View style={s.tlMain}>
+          <Text style={s.tlLabel}>{label}</Text>
+          {time && !hasRecord && <Text style={s.tlSchedule}>{time}</Text>}
+          {hasRecord && (
+            <>
+              <Text style={s.tlTime}>{timeHHMM(record.checkTime)}</Text>
+              {status && (
+                <View style={[s.tlBadge, { backgroundColor: status.color }]}>
+                  <Text style={s.tlBadgeText}>{status.label}</Text>
+                </View>
+              )}
+            </>
+          )}
+        </View>
+        {!hasRecord && <Text style={s.tlPending}>未打卡</Text>}
+      </View>
+    </View>
+  );
+}
+
+// ─── 样式 ───────────────────────────────────────────────────────
+
+const BTN_SIZE = 160;
+const RING_SIZE = BTN_SIZE + 16;
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#F5F5F5' },
+  safeTop: { backgroundColor: '#fff' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  loadingText: { fontSize: 14, color: '#888', marginTop: 12 },
+  errorText: { fontSize: 14, color: '#C00', marginBottom: 16 },
+  retryBtn: { paddingHorizontal: 24, paddingVertical: 10, backgroundColor: BLUE, borderRadius: 6 },
+  retryBtnText: { color: '#fff', fontSize: 14 },
+  body: { flex: 1 },
+  bodyContent: { paddingBottom: 32 },
+
+  // ── Header ──
+  header: {
+    flexDirection: 'row', alignItems: 'center', height: 44,
+    backgroundColor: '#fff', paddingHorizontal: 12,
+    borderBottomWidth: 0.5, borderBottomColor: '#eee',
+  },
+  headerBack: { width: 36, justifyContent: 'center' },
+  headerBackIcon: { fontSize: 30, color: '#333', marginTop: -2 },
+  headerTabs: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  headerTab: { fontSize: 16, color: '#999', paddingBottom: 8 },
+  headerTabActive: { color: '#333', fontWeight: '600' },
+  headerTabLine: {
+    position: 'absolute', bottom: 0, left: '15%', right: '15%',
+    height: 2.5, backgroundColor: BLUE, borderRadius: 2,
+  },
+  headerMore: { width: 36, alignItems: 'flex-end', justifyContent: 'center' },
+  headerMoreIcon: { fontSize: 18, color: '#333', letterSpacing: 1 },
+
+  // ── 地图区域 ──
+  mapArea: { backgroundColor: '#fff' },
+  mapPlaceholder: {
+    height: 220, backgroundColor: '#E8EDF2',
+    justifyContent: 'center', alignItems: 'center',
+    position: 'relative', overflow: 'hidden',
+  },
+  mapPlaceholderSmall: { height: 140 },
+  mapFallbackBg: { ...StyleSheet.absoluteFillObject, backgroundColor: '#E8EDF2' },
+  mapContent: {
+    position: 'absolute', bottom: 12, left: 0, right: 0,
+    alignItems: 'center',
+  },
+  mapAddress: { fontSize: 13, color: '#333', fontWeight: '500', backgroundColor: 'rgba(255,255,255,0.95)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
+  mapAddressSub: { fontSize: 11, color: '#666', marginTop: 2, backgroundColor: 'rgba(255,255,255,0.8)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+
+  // 范围提示气泡（白底 + 红框/绿框，参考企业微信）
+  rangeBadge: {
+    position: 'absolute', top: 16, alignSelf: 'center',
+    paddingHorizontal: 18, paddingVertical: 10, borderRadius: 20,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#fff',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
+  },
+  rangeBadgeIn: { borderWidth: 1.5, borderColor: GREEN },
+  rangeBadgeOut: { borderWidth: 1.5, borderColor: RED },
+  rangeBadgeText: { fontSize: 14, fontWeight: '600' },
+  rangeBadgeTextIn: { color: GREEN },
+  rangeBadgeTextOut: { color: RED },
+  rangeBadgeHelpWrap: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  rangeBadgeHelpLink: { fontSize: 12, color: RED, textDecorationLine: 'underline' },
+  rangeBadgeSub: { fontSize: 12, color: '#666' },
+  rangeBadgeGray: { backgroundColor: '#999', borderWidth: 0 },
+  rangeBadgeGrayText: { color: '#fff' },
+
+  // 打卡地点标注
+  mapPin: {
+    position: 'absolute', bottom: 50, left: 20,
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.9)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+  },
+  mapPinIcon: { fontSize: 16, marginRight: 4 },
+  mapPinText: { fontSize: 12, color: '#333' },
+
+  // ── 打卡按钮区域 ──
+  btnArea: { alignItems: 'center', paddingVertical: 28, backgroundColor: '#fff', marginTop: 1 },
+  bigBtn: { alignItems: 'center', justifyContent: 'center' },
+  bigBtnDone: {},
+  bigBtnRing: {
+    width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2,
+    borderWidth: 4, borderColor: ORANGE_RING,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  bigBtnRingDone: { borderColor: GREEN },
+  bigBtnInner: {
+    width: BTN_SIZE, height: BTN_SIZE, borderRadius: BTN_SIZE / 2,
+    backgroundColor: ORANGE_LIGHT,
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: ORANGE, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 12, elevation: 6,
+  },
+  bigBtnInnerDone: { backgroundColor: GREEN },
+  bigBtnLabel: { fontSize: 16, color: '#333', fontWeight: '500', marginBottom: 2 },
+  bigBtnLabelDone: { color: '#fff' },
+  bigBtnTime: { fontSize: 30, fontWeight: '700', color: '#333' },
+  bigBtnTimeDone: { color: '#fff' },
+  bigBtnHint: { fontSize: 11, color: '#999', marginTop: 4 },
+
+  // ── 时间线 ──
+  timeline: { marginTop: 24, paddingHorizontal: 32, width: '100%' },
+  tlRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 },
+  tlDot: {
+    width: 10, height: 10, borderRadius: 5, marginTop: 4, marginRight: 12,
+    borderWidth: 2,
+  },
+  tlDotDone: { backgroundColor: GREEN, borderColor: GREEN },
+  tlDotPending: { backgroundColor: '#fff', borderColor: '#ccc' },
+  tlContent: { flex: 1 },
+  tlMain: { flexDirection: 'row', alignItems: 'center' },
+  tlLabel: { fontSize: 14, color: '#333', fontWeight: '500', marginRight: 8 },
+  tlSchedule: { fontSize: 13, color: '#999' },
+  tlTime: { fontSize: 14, color: '#333', marginRight: 6 },
+  tlBadge: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10 },
+  tlBadgeText: { fontSize: 10, color: '#fff', fontWeight: '600' },
+  tlPending: { fontSize: 12, color: '#bbb', marginTop: 2 },
+
+  // ── 底部班次信息 ──
+  shiftBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#fff', marginTop: 1, paddingVertical: 14,
+  },
+  shiftBarText: { fontSize: 13, color: '#666' },
+  shiftBarArrow: { fontSize: 13, color: '#ccc', marginLeft: 6 },
+
+  // ── 外出打卡 ──
+  outsideCard: {
+    backgroundColor: '#fff', marginHorizontal: 16, marginTop: 16,
+    borderRadius: 12, padding: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
+  },
+  outsideLocRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
+  outsideLocName: { flex: 1, fontSize: 16, fontWeight: '600', color: '#333' },
+  outsideLocArrow: { fontSize: 16, color: '#ccc', marginLeft: 8 },
+  outsideLocDetail: { fontSize: 13, color: '#888', marginBottom: 12 },
+  outsideRemarkRow: { borderTopWidth: 0.5, borderTopColor: '#eee', paddingTop: 12 },
+  outsideRemarkInput: { fontSize: 14, color: BLUE, padding: 0 },
+
+  // 外出记录
+  outsideHistory: {
+    backgroundColor: '#fff', marginHorizontal: 16, marginTop: 12,
+    borderRadius: 12, padding: 16,
+  },
+  outsideHistoryTitle: { fontSize: 14, fontWeight: '600', color: '#333', marginBottom: 12 },
+  outsideHistoryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
+  outsideHistoryDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: BLUE, marginRight: 10 },
+  outsideHistoryType: { fontSize: 13, color: '#666', width: 60 },
+  outsideHistoryTime: { fontSize: 13, color: '#333', width: 50 },
+  outsideHistoryAddr: { flex: 1, fontSize: 12, color: '#999', marginLeft: 8 },
+});

@@ -1,59 +1,91 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { View, Text, Pressable } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Link, Tabs } from 'expo-router';
-import { Pressable } from 'react-native';
-
-import Colors from '@/constants/Colors';
+import { Redirect, Tabs } from 'expo-router';
+import Colors from '@/constants/colors';
+import { Theme } from '@/constants/theme';
 import { useColorScheme } from '@/components/useColorScheme';
-import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import { isLoggedIn, subscribeAuth } from '@/src/store/auth';
+import { SidebarProvider, useSidebar } from '@/src/contexts/SidebarContext';
+import Sidebar from '@/components/Sidebar';
 
-// You can explore the built-in icon families and icons on the web at https://icons.expo.fyi/
-function TabBarIcon(props: {
-  name: React.ComponentProps<typeof FontAwesome>['name'];
-  color: string;
-}) {
-  return <FontAwesome size={28} style={{ marginBottom: -3 }} {...props} />;
+function TabBarIcon(props: { name: React.ComponentProps<typeof FontAwesome>['name']; color: string }) {
+  return <FontAwesome size={24} style={{ marginBottom: -2 }} {...props} />;
 }
+
+function HeaderMenuButton() {
+  const { openSidebar } = useSidebar();
+  return (
+    <Pressable hitSlop={12} onPress={openSidebar}>
+      <Text style={{ fontSize: 22, color: Theme.textPrimary }}>☰</Text>
+    </Pressable>
+  );
+}
+
+const headerStyle = {
+  headerShown: true as const,
+  headerStyle: { backgroundColor: Theme.bgWhite },
+  headerTitleStyle: { fontSize: 17, fontWeight: '600' as const, color: Theme.textPrimary },
+  headerTitleAlign: 'center' as const,
+  headerShadowVisible: false,
+  headerLeftContainerStyle: { paddingLeft: 16 },
+  headerRightContainerStyle: { paddingRight: 16 },
+};
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
+
+  useEffect(() => {
+    const unsub = subscribeAuth(() => setLoggedIn(isLoggedIn()));
+    return unsub;
+  }, []);
+
+  // 未登录 → 用 expo-router 官方 Redirect 组件跳转到登录页
+  if (!loggedIn) {
+    return <Redirect href="/login" />;
+  }
 
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
-        // Disable the static render of the header on web
-        // to prevent a hydration error in React Navigation v6.
-        headerShown: useClientOnlyValue(false, true),
-      }}>
+    <SidebarProvider>
+      <View style={{ flex: 1 }}>
+        <Tabs
+          screenOptions={{
+            ...headerStyle,
+            tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+            headerLeft: () => <HeaderMenuButton />,
+          }}
+          initialRouteName="workbench"
+        >
+          <Tabs.Screen name="index" options={{ href: null }} />
+          <Tabs.Screen
+            name="workbench"
+            options={{
+              title: '工作台',
+              tabBarIcon: ({ color }) => <TabBarIcon name="th-large" color={color} />,
+              headerRight: () => null,
+            }}
+          />
       <Tabs.Screen
-        name="index"
+        name="cloud"
         options={{
-          title: 'Tab One',
-          tabBarIcon: ({ color }) => <TabBarIcon name="code" color={color} />,
-          headerRight: () => (
-            <Link href="/modal" asChild>
-              <Pressable>
-                {({ pressed }) => (
-                  <FontAwesome
-                    name="info-circle"
-                    size={25}
-                    color={Colors[colorScheme ?? 'light'].text}
-                    style={{ marginRight: 15, opacity: pressed ? 0.5 : 1 }}
-                  />
-                )}
-              </Pressable>
-            </Link>
-          ),
+          title: '云盘',
+          tabBarIcon: ({ color }) => <TabBarIcon name="cloud" color={color} />,
+          headerRight: () => null,
         }}
       />
-      <Tabs.Screen
-        name="two"
-        options={{
-          title: 'Tab Two',
-          tabBarIcon: ({ color }) => <TabBarIcon name="code" color={color} />,
-        }}
-      />
-    </Tabs>
+          <Tabs.Screen
+            name="contacts"
+            options={{
+              title: '通讯录',
+              tabBarIcon: ({ color }) => <TabBarIcon name="address-book" color={color} />,
+              headerRight: () => null,
+            }}
+          />
+          <Tabs.Screen name="me" options={{ href: null }} />
+        </Tabs>
+        <Sidebar />
+      </View>
+    </SidebarProvider>
   );
 }
