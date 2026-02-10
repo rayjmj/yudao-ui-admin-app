@@ -56,6 +56,7 @@ export default function AttendanceLayout() {
           tabBarIcon: ({ color }) => <TabIcon name="bar-chart" color={color} />,
         }}
       />
+      <Tabs.Screen name="apply-records" options={{ href: null }} />
       <Tabs.Screen name="machine" options={{ href: null }} />
       <Tabs.Screen name="manage" options={{ href: null }} />
     </Tabs>

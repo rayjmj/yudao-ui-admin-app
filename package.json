@@ -10,7 +10,7 @@
     "ios": "ENTERPRISE_REPOSITORY=https://maven.aliyun.com/repository/central expo run:ios",
     "ios:simulator": "ENTERPRISE_REPOSITORY=https://maven.aliyun.com/repository/central expo run:ios --device",
     "web": "expo start --web",
-    "postinstall": "node scripts/fix-expo-tsconfig.js"
+    "postinstall": "node scripts/fix-expo-tsconfig.js && node scripts/fix-react-native-webview.js && patch-package"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -23,6 +23,7 @@
     "expo-image-picker": "~17.0.10",
     "expo-linking": "~8.0.11",
     "expo-location": "~19.0.8",
+    "expo-notifications": "~0.31.0",
     "expo-router": "~6.0.23",
     "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",
@@ -30,6 +31,7 @@
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
+    "react-native-aliyun-push": "^1.0.22",
     "react-native-maps": "1.20.1",
     "react-native-reanimated": "~4.1.1",
     "react-native-webview": "13.8.6",
@@ -40,6 +42,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
+    "patch-package": "^8.0.0",
     "react-test-renderer": "19.1.0",
     "typescript": "~5.9.2"
   },

@@ -13,7 +13,7 @@ export default function ApprovalLayout() {
     <ApprovalSelectProvider>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="[id]" options={{ headerShown: true, title: '审批详情' }} />
+        <Stack.Screen name="[id]" options={{ headerShown: false }} />
         <Stack.Screen
           name="create"
           options={{

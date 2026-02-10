@@ -10,7 +10,12 @@ import { AppState, type AppStateStatus } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
-import { initAuthFromStorage } from '@/src/store/auth';
+import { initAuthFromStorage, isLoggedIn } from '@/src/store/auth';
+import {
+  addAliyunNotificationOpenListener,
+  addNotificationResponseListener,
+  registerForPushNotificationsAsync,
+} from '@/src/utils/notificationSetup';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -64,6 +69,22 @@ function RootLayoutNav() {
     return () => sub.remove();
   }, []);
 
+  // 推送：点击通知跳转审批详情（iOS Expo + Android 阿里云）
+  useEffect(() => {
+    const removeExpo = addNotificationResponseListener();
+    const removeAliyun = addAliyunNotificationOpenListener();
+    return () => {
+      removeExpo();
+      removeAliyun();
+    };
+  }, []);
+
+  // 登录状态下请求推送权限并上报 Token
+  useEffect(() => {
+    if (!authReady || !isLoggedIn()) return;
+    registerForPushNotificationsAsync();
+  }, [authReady]);
+
   if (!authReady) {
     return null;
   }
@@ -76,6 +97,7 @@ function RootLayoutNav() {
         <Stack.Screen name="approval" options={{ headerShown: false }} />
         <Stack.Screen name="report" options={{ headerShown: false }} />
         <Stack.Screen name="contact-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="notify" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>

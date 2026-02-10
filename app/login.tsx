@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Theme, rpx } from '@/constants/theme';
 import { login } from '@/src/services/auth';
 import { saveAuth, isLoggedIn } from '@/src/store/auth';
+import { registerForPushNotificationsAsync } from '@/src/utils/notificationSetup';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -39,6 +40,7 @@ export default function LoginScreen() {
         tenantId: res.tenantId,
         userId: res.userId,
       });
+      registerForPushNotificationsAsync();
       router.replace('/(tabs)');
     } catch (e) {
       const raw = e instanceof Error ? e.message : '登录失败';

@@ -39,10 +39,13 @@ export function getProcessInstanceMyPage(params: {
   return get<PageResult<ProcessInstanceMyItem>>('/bpm/process-instance/my-page', q);
 }
 
-/** 活动节点（含候选策略，用于发起时判断是否需要发起人选择审批人）。发起场景传 processDefinitionId + activityId=StartUserNode，后端需返回预测的 activityNodes 且带 candidateStrategy（35=发起人自选） */
+/** 活动节点（与 Web 端 ApprovalNodeInfo 对齐，用于审批详情时间线）。nodeType: 1=结束 10=发起人 11=审批人 13=办理人 等 */
 export type ApprovalDetailActivityNode = {
   id: string | number;
   name: string;
+  /** 节点类型：1=结束 10=发起人 11=审批人 13=办理人 等，与 Web NodeType 一致 */
+  nodeType?: number;
+  /** 任务状态：-1=未开始 0=待审批 1=审批中 2=通过 3=不通过 等 */
   status?: number;
   startTime?: string;
   endTime?: string;

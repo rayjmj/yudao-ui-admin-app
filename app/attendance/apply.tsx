@@ -3,7 +3,7 @@
  *
  * 功能：
  * - 我的申请（请假/外出/出差/加班/补卡 同一网格）
- * - 申请记录（最近 5 条 + 查看更多）
+ * - 申请记录（最近 4 条，含请假/补卡/出差等全部类型；有数据时才显示「查看更多」）
  */
 import React, { useState, useCallback, useEffect } from 'react';
 import {
@@ -12,10 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import {
-  getMyCorrectionPage,
-  type CorrectionItem,
-} from '@/src/services/attendance/correction';
+import { getProcessInstanceMyPage, type ProcessInstanceMyItem } from '@/src/services/bpm/processInstance';
 import { getProcessDefinitionList } from '@/src/services/bpm/definition';
 
 // ─── 常量 ───────────────────────────────────────────────────────
@@ -42,31 +39,35 @@ const ATTENDANCE_PROCESS_KEYS: Record<string, string> = {
   correction: 'attendance_correction',
 };
 
-const CORRECTION_STATUS: Record<number, { label: string; color: string }> = {
-  0: { label: '审批中', color: ORANGE },
-  1: { label: '已通过', color: GREEN },
-  2: { label: '已拒绝', color: RED },
-  3: { label: '已撤销', color: '#999' },
+// 流程状态（与后端 BpmProcessInstanceStatus 一致）
+const PROCESS_STATUS: Record<number, { label: string; color: string }> = {
+  0: { label: '草稿', color: '#999' },
+  1: { label: '审批中', color: ORANGE },
+  2: { label: '审批通过', color: GREEN },
+  3: { label: '审批不通过', color: RED },
+  4: { label: '已取消', color: '#999' },
 };
 
-const CORRECTION_TYPES: Record<number, string> = {
-  1: '上班补卡',
-  2: '下班补卡',
-};
-
-// ─── 工具方法 ───────────────────────────────────────────────────
-
-function formatShortDate(s: string | undefined | null): string {
-  if (s == null || s === '') return '';
-  const str = String(s);
-  return str.length >= 10 ? str.substring(0, 10) : str;
-}
-
-function formatShortTime(s: string | undefined | null): string {
+function formatTime(s: string | undefined | null): string {
   if (s == null || s === '') return '';
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const h = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${m}/${day} ${h}:${min}`;
+}
+
+function summaryText(item: ProcessInstanceMyItem): string {
+  const s = item.summary;
+  if (!s) return '';
+  if (Array.isArray(s)) {
+    return (s as Array<{ key?: string; value?: string }>)
+      .map((x) => `${x.key ?? ''}: ${x.value ?? ''}`)
+      .join(' ');
+  }
+  return String(s);
 }
 
 // ─── 主组件 ─────────────────────────────────────────────────────
@@ -77,18 +78,18 @@ export default function ApplyScreen() {
 
   // 考勤流程 definitionId 映射（key -> id），用于跳转动态表单
   const [attendanceDefinitionMap, setAttendanceDefinitionMap] = useState<Record<string, string>>({});
-  // 申请记录
-  const [records, setRecords] = useState<CorrectionItem[]>([]);
+  // 申请记录（流程实例：请假/补卡/出差等全部类型）
+  const [records, setRecords] = useState<ProcessInstanceMyItem[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // ── 加载申请记录 ──
+  // ── 加载申请记录（最近 4 条，与 Web 我的流程一致） ──
   const loadRecords = useCallback(async () => {
     try {
-      const data = await getMyCorrectionPage({ pageNo: 1, pageSize: 50 });
+      const data = await getProcessInstanceMyPage({ pageNo: 1, pageSize: 4 });
       setRecords(data.list ?? []);
     } catch {
-      // 静默失败
+      setRecords([]);
     } finally {
       setLoadingRecords(false);
     }
@@ -161,7 +162,7 @@ export default function ApplyScreen() {
 
       {/* Header */}
       <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.headerBack} hitSlop={12}>
+        <Pressable onPress={() => router.replace('/(tabs)/workbench' as any)} style={s.headerBack} hitSlop={12}>
           <Text style={s.headerBackIcon}>{'‹'}</Text>
         </Pressable>
         <Text style={s.headerTitle}>申请</Text>
@@ -188,7 +189,7 @@ export default function ApplyScreen() {
           </View>
         </View>
 
-        {/* ─── 申请记录（最近 5 条，底部查看更多） ─── */}
+        {/* ─── 申请记录（最近 4 条，有数据时才显示「查看更多」） ─── */}
         <View style={s.section}>
           <Text style={s.sectionTitle}>申请记录</Text>
           {loadingRecords ? (
@@ -197,10 +198,10 @@ export default function ApplyScreen() {
             <Text style={s.emptyText}>暂无申请记录</Text>
           ) : (
             <>
-              {records.slice(0, 5).map(rec => (
-                <CorrectionRow key={rec.id} item={rec} />
+              {records.map((rec) => (
+                <ProcessInstanceRow key={rec.id} item={rec} onPress={() => router.push(`/approval/${rec.id}` as any)} />
               ))}
-              <Pressable style={s.moreBtn} onPress={() => router.push('/approval' as any)}>
+              <Pressable style={s.moreBtn} onPress={() => router.push('/attendance/apply-records' as any)}>
                 <Text style={s.moreBtnText}>查看更多</Text>
               </Pressable>
             </>
@@ -213,22 +214,28 @@ export default function ApplyScreen() {
 
 // ─── 子组件 ─────────────────────────────────────────────────────
 
-function CorrectionRow({ item }: { item: CorrectionItem }) {
-  const status = CORRECTION_STATUS[item.status] ?? { label: '未知', color: '#999' };
+function ProcessInstanceRow({
+  item,
+  onPress,
+}: {
+  item: ProcessInstanceMyItem;
+  onPress: () => void;
+}) {
+  const status = PROCESS_STATUS[item.status] ?? { label: '未知', color: '#999' };
+  const summary = summaryText(item);
   return (
-    <View style={s.corrRow}>
+    <Pressable style={s.corrRow} onPress={onPress} android_ripple={{ color: 'rgba(0,0,0,0.06)' }}>
       <View style={s.corrLeft}>
-        <Text style={s.corrType}>{CORRECTION_TYPES[item.type] ?? '补卡'}</Text>
-        <Text style={s.corrDate}>{formatShortDate(item.attendanceDate)}</Text>
+        <Text style={s.corrType} numberOfLines={1}>{item.name}</Text>
+        <Text style={s.corrDate}>{formatTime(item.createTime)}</Text>
       </View>
       <View style={s.corrMid}>
-        <Text style={s.corrReason} numberOfLines={1}>{item.reason}</Text>
-        <Text style={s.corrTime}>声称时间: {formatShortTime(item.correctionTime)}</Text>
+        {summary ? <Text style={s.corrReason} numberOfLines={2}>{summary}</Text> : null}
       </View>
       <View style={[s.corrBadge, { backgroundColor: status.color + '18' }]}>
         <Text style={[s.corrBadgeText, { color: status.color }]}>{status.label}</Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
