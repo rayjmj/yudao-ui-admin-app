@@ -63,6 +63,8 @@ export default function WorkbenchScreen() {
       router.push('/attendance' as any);
     } else if (item.name === '汇报') {
       router.push('/report' as any);
+    } else if (item.name === '会议室') {
+      router.push('/meeting' as any);
     }
     // 其它入口后续接对应模块
   };
