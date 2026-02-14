@@ -1,0 +1,109 @@
+/**
+ * Tab 页通用 Header：标题行 + 下方搜索栏
+ * 搜索栏紧贴 Header 下方，点击跳转全局搜索页
+ */
+import React from 'react';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Theme, rpx } from '@/constants/theme';
+import { useSidebar } from '@/src/contexts/SidebarContext';
+
+const HEADER_BG = '#c2d6ed';
+
+type TabHeaderWithSearchProps = {
+  title: string;
+  headerRight?: React.ReactNode;
+};
+
+export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWithSearchProps) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { openSidebar } = useSidebar();
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Header 行：菜单 | 标题（绝对居中）| 右侧 */}
+      <View style={styles.headerRow}>
+        <Pressable hitSlop={12} onPress={openSidebar} style={styles.headerLeft}>
+          <Text style={styles.menuIcon}>☰</Text>
+        </Pressable>
+        <View style={styles.titleCenter} pointerEvents="box-none">
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+        </View>
+        <View style={styles.headerRight}>
+          {headerRight ?? null}
+        </View>
+      </View>
+      {/* 搜索栏：紧贴 Header 下方 */}
+      <View style={styles.searchWrap}>
+        <Pressable
+          style={styles.searchBar}
+          onPress={() => router.push('/search')}
+          hitSlop={8}
+        >
+          <View style={styles.searchPlaceholderWrap}>
+            <FontAwesome name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
+            <Text style={styles.placeholder}>搜索</Text>
+          </View>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: HEADER_BG,
+    paddingBottom: rpx(12),
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 44,
+    paddingHorizontal: 16,
+  },
+  headerLeft: { minWidth: 44, justifyContent: 'center' },
+  menuIcon: { fontSize: 22, color: Theme.textPrimary },
+  titleCenter: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    left: 60,
+    right: 60,
+  },
+  title: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: Theme.textPrimary,
+    textAlign: 'center',
+  },
+  headerRight: { minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  searchWrap: {
+    paddingHorizontal: rpx(20),
+    paddingTop: rpx(16),
+    paddingBottom: rpx(20),
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+    backgroundColor: '#fff',
+    borderRadius: rpx(8),
+    paddingHorizontal: rpx(16),
+    paddingVertical: rpx(18),
+    minHeight: rpx(78),
+  },
+  searchPlaceholderWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  searchIcon: { marginRight: rpx(8) },
+  placeholder: {
+    fontSize: rpx(30),
+    color: Theme.textPlaceholder,
+  },
+});

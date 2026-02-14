@@ -5,12 +5,70 @@
 import { config } from '@/src/config';
 
 const LOGIN_URL = `${config.API_BASE_URL}/system/auth/login`;
+const SEND_SMS_CODE_URL = `${config.API_BASE_URL}/system/auth/send-sms-code`;
+const SMS_LOGIN_URL = `${config.API_BASE_URL}/system/auth/sms-login`;
 
 export type LoginParams = {
   username: string;
   password: string;
   captchaVerification?: string;
 };
+
+/** 发送短信验证码：scene 21 表示登录 */
+export async function sendSmsCode(mobile: string, scene: number = 21): Promise<void> {
+  const res = await fetch(SEND_SMS_CODE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mobile: mobile.trim(), scene }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`请求失败 (HTTP ${res.status})`);
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(text || '{}') as Record<string, unknown>;
+  } catch {
+    throw new Error('响应不是合法 JSON');
+  }
+  const code = json.code != null ? Number(json.code) : null;
+  if (code !== null && code !== 0 && code !== 200) {
+    const msg = (json.msg as string) || '发送失败';
+    throw new Error(msg);
+  }
+}
+
+export type SmsLoginParams = { mobile: string; code: string };
+
+export async function smsLogin(params: SmsLoginParams): Promise<LoginResult> {
+  const res = await fetch(SMS_LOGIN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mobile: params.mobile.trim(), code: params.code.trim() }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`请求失败 (HTTP ${res.status})`);
+  if (!text || !text.trim()) throw new Error('响应为空');
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new Error('响应不是合法 JSON');
+  }
+  const code = json.code != null ? Number(json.code) : null;
+  if (code !== null && code !== 0 && code !== 200) {
+    const msg = (json.msg as string) || '登录失败';
+    throw new Error(msg);
+  }
+  const payload = getPayload(json);
+  const accessToken = getStr(payload, 'accessToken', 'access_token');
+  const refreshToken = getStr(payload, 'refreshToken', 'refresh_token');
+  if (!accessToken) throw new Error('登录失败，未返回有效凭证');
+  return {
+    accessToken,
+    refreshToken: refreshToken || '',
+    userId: getNum(payload, 'userId', 'user_id'),
+    tenantId: getNum(payload, 'tenantId', 'tenant_id') ?? (getStr(payload, 'tenantId', 'tenant_id') || undefined),
+  };
+}
 
 export type LoginResult = {
   accessToken: string;

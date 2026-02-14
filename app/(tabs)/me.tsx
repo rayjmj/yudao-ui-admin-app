@@ -14,8 +14,8 @@ export default function MeScreen() {
         text: '退出',
         style: 'destructive',
         onPress: async () => {
-          // clearAuth() 触发 subscribeAuth → tabs 布局自动 Redirect 到登录页
           await clearAuth();
+          router.replace('/login');
         },
       },
     ]);

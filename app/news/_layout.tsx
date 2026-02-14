@@ -1,0 +1,13 @@
+/**
+ * 新闻模块 - Stack 导航（一览 + 详情）
+ */
+import { Stack } from 'expo-router';
+
+export default function NewsLayout() {
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="[id]" />
+    </Stack>
+  );
+}

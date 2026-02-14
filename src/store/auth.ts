@@ -143,10 +143,14 @@ export async function updateTokens(accessToken: string, refreshToken: string): P
 }
 
 /**
- * 登出：清空内存与本地存储
+ * 登出：清空内存与本地存储，并通知订阅方（Redirect 到登录页由调用方或订阅方处理）
  */
 export async function clearAuth(): Promise<void> {
   setAuthInMemory(null);
-  await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
   notifyAuthChange();
+  try {
+    await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // 存储清除失败不影响登出，内存已清空
+  }
 }

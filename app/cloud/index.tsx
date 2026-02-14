@@ -1,8 +1,8 @@
 /**
- * 云盘页（与 Web 端企业云盘一致：我的云盘、部门云盘、企业空间、我的分享、回收站）
- * 右上角加号：上传文件、上传照片、新建文件夹；部门云盘新建文件夹可见权限与 Web 一致
+ * 企业云盘页（独立 Stack 页：左上角返回、无底部 tab）
+ * 与 Web 端一致：我的云盘、部门云盘、企业空间、我的分享、回收站；右上角加号
  */
-import React, { useState, useCallback, useLayoutEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,8 @@ import {
   Modal,
   Dimensions,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
 import { SPACE_TYPE, SPACE_TYPE_LABELS, VISIBLE_SCOPE, VISIBLE_SCOPE_LABELS, formatFileSize } from '@/src/services/cloud/constants';
@@ -49,7 +50,8 @@ const SHARE_STATUS_COLORS: Record<number, string> = { 1: '#52c41a', 2: '#faad14'
 const RESOURCE_TYPE_LABELS: Record<number, string> = { 1: '文件', 2: '文件夹' };
 
 export default function CloudScreen() {
-  const navigation = useNavigation();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   /* ---- 顶部 Tab ---- */
   const [topTab, setTopTab] = useState<TopTab>('files');
@@ -161,18 +163,6 @@ export default function CloudScreen() {
     closePlusMenu();
     setNewFolderVisible(true);
   }, [closePlusMenu]);
-
-  /* 右上角加号只在 "文件" Tab 显示 */
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () =>
-        topTab === 'files' ? (
-          <Pressable hitSlop={12} onPress={openPlusMenu}>
-            <Text style={{ fontSize: 22, color: Theme.textPrimary }}>+</Text>
-          </Pressable>
-        ) : null,
-    });
-  }, [navigation, openPlusMenu, topTab]);
 
   /* ============== 文件 Tab 操作 ============== */
   const onRefreshFiles = () => { setRefreshing(true); loadContent(); };
@@ -288,6 +278,22 @@ export default function CloudScreen() {
 
   return (
     <View style={styles.page}>
+      {/* 安全区 + 自定义导航栏（与打卡/申请一致，无系统 header 白圈） */}
+      <View style={[styles.safeTop, { height: insets.top }]} />
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} style={styles.headerBack} hitSlop={12}>
+          <Text style={styles.headerBackIcon}>{'‹'}</Text>
+        </Pressable>
+        <Text style={styles.headerTitle}>企业云盘</Text>
+        {topTab === 'files' ? (
+          <Pressable style={styles.headerRight} hitSlop={12} onPress={openPlusMenu}>
+            <Text style={styles.headerRightIcon}>+</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.headerRight} />
+        )}
+      </View>
+
       {/* ---- 顶部 Tab 栏 ---- */}
       <View style={styles.topTabs}>
         {TOP_TABS.map((tab) => (
@@ -563,6 +569,23 @@ export default function CloudScreen() {
 /* ==================== 样式 ==================== */
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Theme.bgPage },
+
+  /* 自定义导航栏（与打卡/申请一致） */
+  safeTop: { backgroundColor: Theme.bgWhite },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+    backgroundColor: Theme.bgWhite,
+    paddingHorizontal: 12,
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#eee',
+  },
+  headerBack: { width: 36, justifyContent: 'center' },
+  headerBackIcon: { fontSize: 30, color: '#333', marginTop: -2 },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: '#333' },
+  headerRight: { width: 36, alignItems: 'flex-end', justifyContent: 'center' },
+  headerRightIcon: { fontSize: 18, color: '#333' },
 
   /* 顶部 Tab */
   topTabs: {

@@ -1,6 +1,6 @@
-/** 企业微信风格：绿色为主色 */
-const tintColorLight = '#07c160';
-const tintColorDark = '#07c160';
+/** 底部 Tab 选中色：蓝色（与参考一致） */
+const tintColorLight = '#409EFF';
+const tintColorDark = '#409EFF';
 
 export default {
   light: {

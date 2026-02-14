@@ -3,19 +3,22 @@
  * - 顶部搜索栏：按姓名检索用户
  * - 平铺结构：部门 → 该部门下员工列表，逐部门展示
  * - 点击人员进入详情
+ * - 右侧首字母滑动检索条
  */
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   Image,
-  ScrollView,
-  TextInput,
+  SectionList,
   Pressable,
   StyleSheet,
   ActivityIndicator,
   Alert,
   RefreshControl,
+  LayoutChangeEvent,
+  GestureResponderEvent,
+  NativeTouchEvent,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -29,6 +32,20 @@ interface DeptSection {
   deptId: number;
   deptName: string;
   users: SystemUserVO[];
+}
+
+/** 首字母（A-Z、#），# 放最下面 */
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '#'];
+
+/** 取姓名首字母：英文取首字，数字为 #，中文等暂归 # */
+function getInitial(name: string): string {
+  const s = (name || '').trim()[0];
+  if (!s) return '#';
+  const code = s.charCodeAt(0);
+  if (code >= 65 && code <= 90) return s;
+  if (code >= 97 && code <= 122) return s.toUpperCase();
+  if (code >= 48 && code <= 57) return '#';
+  return '#';
 }
 
 /** 岗位 id → 名称，支持 number/string 两种 key（后端可能返回数字或字符串） */
@@ -55,7 +72,11 @@ export default function ContactsScreen() {
   const [postMap, setPostMap] = useState<Map<number | string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [searchKeyword, setSearchKeyword] = useState('');
+  const sectionListRef = useRef<SectionList>(null);
+  const letterIndexLayout = useRef<{ top: number; height: number; measured: boolean }>({ top: 0, height: 1, measured: false });
+  const letterBlockLayout = useRef<{ top: number; height: number }>({ top: 0, height: 1 }); // 字母块实际位置，用于触摸映射
+  const letterIndexRef = useRef<View>(null);
+  const [activeLetter, setActiveLetter] = useState<string | null>(null); // 仅在触摸时高亮，默认无选中
 
   const loadData = useCallback(async () => {
     try {
@@ -90,19 +111,10 @@ export default function ContactsScreen() {
 
   const onRefresh = () => { setRefreshing(true); loadData(); };
 
-  /* ---- 按部门分组，并支持按姓名搜索 ---- */
+  /* ---- 按部门分组（搜索已移至全局搜索页） ---- */
   const sections: DeptSection[] = useMemo(() => {
-    const keyword = searchKeyword.trim().toLowerCase();
-    const filteredUsers = keyword
-      ? allUsers.filter(
-          (u) =>
-            (u.nickname || '').toLowerCase().includes(keyword) ||
-            (u.username || '').toLowerCase().includes(keyword)
-        )
-      : allUsers;
-
     const usersByDept = new Map<number, SystemUserVO[]>();
-    filteredUsers.forEach((u) => {
+    allUsers.forEach((u) => {
       const deptId = u.deptId ?? 0;
       if (!usersByDept.has(deptId)) usersByDept.set(deptId, []);
       usersByDept.get(deptId)!.push(u);
@@ -136,7 +148,7 @@ export default function ContactsScreen() {
     });
 
     return result;
-  }, [depts, allUsers, searchKeyword]);
+  }, [depts, allUsers]);
 
   const handleUserPress = (user: SystemUserVO) => {
     router.push(`/contact-detail/${user.id}`);
@@ -147,6 +159,98 @@ export default function ContactsScreen() {
     const first = postIds[0];
     return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
   };
+
+  /* 首字母 -> 最小 section 索引（该字母下第一个 section） */
+  const letterToSectionIdx = useMemo(() => {
+    const map: Record<string, number> = {};
+    sections.forEach((sec, idx) => {
+      const firstName = sec.users[0]?.nickname || sec.users[0]?.username || '';
+      const letter = getInitial(firstName);
+      if (map[letter] === undefined || idx < map[letter]) map[letter] = idx;
+    });
+    return map;
+  }, [sections]);
+
+  /* 获取字母对应的 section 索引（无联系人时取最近有联系人的字母） */
+  const getSectionIndexForLetter = useCallback(
+    (letter: string): number | undefined => {
+      let idx = letterToSectionIdx[letter];
+      if (idx !== undefined) return idx;
+      const letterIdx = LETTERS.indexOf(letter);
+      if (letterIdx < 0) return undefined;
+      for (let i = letterIdx + 1; i < LETTERS.length; i++) {
+        const ii = letterToSectionIdx[LETTERS[i]];
+        if (ii !== undefined) return ii;
+      }
+      for (let i = letterIdx - 1; i >= 0; i--) {
+        const ii = letterToSectionIdx[LETTERS[i]];
+        if (ii !== undefined) return ii;
+      }
+      return undefined;
+    },
+    [letterToSectionIdx]
+  );
+
+  const scrollToLetter = useCallback(
+    (letter: string) => {
+      const sectionIndex = getSectionIndexForLetter(letter);
+      if (sectionIndex === undefined || !sectionListRef.current) return;
+      sectionListRef.current.scrollToLocation({
+        sectionIndex,
+        itemIndex: 0,
+        viewPosition: 0,
+        animated: false,
+      });
+    },
+    [getSectionIndexForLetter]
+  );
+
+  /* 字母块布局（紧凑排列的字母区域），用于触摸映射 */
+  const onLetterBlockLayout = useCallback((e: LayoutChangeEvent) => {
+    const { y, height } = e.nativeEvent.layout;
+    letterBlockLayout.current = { top: y, height };
+  }, []);
+
+  /* 根据触摸位置计算当前字母索引（按字母块实际区域映射，兼容模拟器鼠标） */
+  const getLetterFromTouch = useCallback(
+    (evt: GestureResponderEvent | { nativeEvent: NativeTouchEvent }) => {
+      const nativeEvt = evt.nativeEvent as NativeTouchEvent & { pageY?: number; locationY?: number };
+      const { top, height, measured } = letterIndexLayout.current;
+      const block = letterBlockLayout.current;
+      if (height <= 0 || block.height <= 0) return LETTERS[0];
+      const pageY = nativeEvt.pageY;
+      const relativeY = measured && typeof pageY === 'number' ? pageY - top : (nativeEvt.locationY ?? 0);
+      // 按字母块实际区域映射
+      const relativeYInBlock = relativeY - block.top;
+      const index = Math.floor((relativeYInBlock / block.height) * LETTERS.length);
+      const clamped = Math.max(0, Math.min(LETTERS.length - 1, index));
+      return LETTERS[clamped];
+    },
+    []
+  );
+
+  /* 首字母条滑动：触摸/移动时按位置滚动到对应字母 */
+  const onLetterIndexTouch = useCallback(
+    (evt: GestureResponderEvent) => {
+      const letter = getLetterFromTouch(evt);
+      setActiveLetter(letter);
+      scrollToLetter(letter);
+    },
+    [getLetterFromTouch, scrollToLetter]
+  );
+
+  const onLetterIndexRelease = useCallback(() => {
+    setActiveLetter(null);
+  }, []);
+
+  const onLetterIndexLayout = useCallback((e: LayoutChangeEvent) => {
+    const { height } = e.nativeEvent.layout;
+    letterIndexLayout.current.height = height;
+    // 使用 measureInWindow 获取屏幕坐标，用于模拟器鼠标的 pageY 计算
+    letterIndexRef.current?.measureInWindow((_x, top, _w, h) => {
+      letterIndexLayout.current = { top, height: h, measured: true };
+    });
+  }, []);
 
   if (loading) {
     return (
@@ -160,94 +264,119 @@ export default function ContactsScreen() {
 
   return (
     <View style={styles.page}>
-      {/* 搜索栏 */}
-      <View style={styles.searchWrap}>
-        <FontAwesome name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="搜索姓名"
-          placeholderTextColor={Theme.textPlaceholder}
-          value={searchKeyword}
-          onChangeText={setSearchKeyword}
-          returnKeyType="search"
+      <View style={styles.scrollRow}>
+        <SectionList
+          ref={sectionListRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          sections={sections.map((s) => ({ title: s.deptName, data: s.users, deptId: s.deptId }))}
+          keyExtractor={(u) => String(u.id)}
+          renderItem={({ item: u }) => (
+            <Pressable style={styles.userRow} onPress={() => handleUserPress(u)}>
+              {u.avatar ? (
+                <Image source={{ uri: u.avatar }} style={styles.userAvatar} />
+              ) : (
+                <View style={[styles.userAvatar, styles.userAvatarPlaceholder]}>
+                  <Text style={styles.userAvatarText}>
+                    {(u.nickname || u.username || '?')[0]}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.userInfo}>
+                <Text style={styles.userName}>{u.nickname || u.username}</Text>
+                <Text style={styles.userMeta}>{getPostName(u.postIds)}</Text>
+              </View>
+            </Pressable>
+          )}
+          renderSectionHeader={({ section }) => (
+            <View style={styles.deptHeader}>
+              <Text style={styles.deptName}>{section.title}</Text>
+            </View>
+          )}
+          stickySectionHeadersEnabled={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <View style={styles.emptyWrap}>
+              <Text style={styles.emptyText}>暂无人员</Text>
+            </View>
+          }
         />
-        {searchKeyword.length > 0 && (
-          <Pressable onPress={() => setSearchKeyword('')} hitSlop={8}>
-            <FontAwesome name="times-circle" size={18} color={Theme.textSecondary} />
-          </Pressable>
+
+        {/* 右侧首字母检索条（整条响应触摸与滑动） */}
+        {false && sections.length > 0 && (
+          <View
+            ref={letterIndexRef}
+            style={styles.letterIndex}
+            onLayout={onLetterIndexLayout}
+            onStartShouldSetResponder={() => true}
+            onMoveShouldSetResponder={() => true}
+            onResponderTerminationRequest={() => false}
+            onResponderGrant={onLetterIndexTouch}
+            onResponderMove={onLetterIndexTouch}
+            onResponderRelease={onLetterIndexRelease}
+          >
+            <View onLayout={onLetterBlockLayout} style={styles.letterBlock}>
+              {LETTERS.map((letter) => {
+                const hasLetter = letterToSectionIdx[letter] !== undefined;
+                const isActive = activeLetter === letter;
+                return (
+                  <View key={letter} style={styles.letterItem} pointerEvents="none">
+                    <Text style={[
+                      styles.letterText,
+                      !hasLetter && styles.letterTextInactive,
+                      isActive && styles.letterTextActive,
+                    ]}>
+                      {letter}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
         )}
       </View>
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      >
-        {sections.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <Text style={styles.emptyText}>
-              {searchKeyword.trim() ? '未找到匹配的联系人' : '暂无人员'}
-            </Text>
-          </View>
-        ) : (
-          sections.map((section) => (
-            <View key={section.deptId}>
-              {/* 部门标题 */}
-              <View style={styles.deptHeader}>
-                <Text style={styles.deptName}>{section.deptName}</Text>
-              </View>
-              {/* 该部门下的员工 */}
-              {section.users.map((u) => (
-                <Pressable key={u.id} style={styles.userRow} onPress={() => handleUserPress(u)}>
-                  {u.avatar ? (
-                    <Image source={{ uri: u.avatar }} style={styles.userAvatar} />
-                  ) : (
-                    <View style={[styles.userAvatar, styles.userAvatarPlaceholder]}>
-                      <Text style={styles.userAvatarText}>
-                        {(u.nickname || u.username || '?')[0]}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={styles.userInfo}>
-                    <Text style={styles.userName}>{u.nickname || u.username}</Text>
-                    <Text style={styles.userMeta}>{getPostName(u.postIds)}</Text>
-                  </View>
-                  <FontAwesome name="angle-right" size={16} color={Theme.textSecondary} />
-                </Pressable>
-              ))}
-            </View>
-          ))
-        )}
-      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f5f5f5' },
+  page: { flex: 1, backgroundColor: '#f5f8fa' },
+  scrollRow: { flex: 1, flexDirection: 'row' },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: rpx(60) },
-  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
-
-  searchWrap: {
-    flexDirection: 'row',
+  letterIndex: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    paddingVertical: rpx(20),
+    paddingRight: rpx(8),
+    minWidth: rpx(36),
+  },
+  letterBlock: {
     alignItems: 'center',
-    backgroundColor: '#fff',
-    marginHorizontal: rpx(20),
-    marginVertical: rpx(16),
-    paddingHorizontal: rpx(20),
-    paddingVertical: rpx(14),
-    borderRadius: rpx(8),
   },
-  searchIcon: { marginRight: rpx(12) },
-  searchInput: {
-    flex: 1,
-    fontSize: rpx(28),
-    color: Theme.textPrimary,
-    paddingVertical: 0,
+  letterItem: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 1,
   },
+  letterText: {
+    fontSize: 11,
+    color: Theme.textSecondary,
+    fontWeight: '500',
+  },
+  letterTextInactive: {
+    color: Theme.textPlaceholder,
+  },
+  letterTextActive: {
+    color: '#409EFF',
+  },
+  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
   deptHeader: {
-    backgroundColor: '#eaeaea',
+    backgroundColor: '#f5f8fa',
     paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
   },

@@ -99,7 +99,13 @@ function RootLayoutNav() {
         <Stack.Screen name="contact-detail" options={{ headerShown: false }} />
         <Stack.Screen name="notify" options={{ headerShown: false }} />
         <Stack.Screen name="meeting" options={{ headerShown: false }} />
+        <Stack.Screen name="cloud" options={{ headerShown: false }} />
+        <Stack.Screen name="announcement" options={{ headerShown: false }} />
+        <Stack.Screen name="news" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="phone-code" options={{ headerShown: false }} />
+        <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>

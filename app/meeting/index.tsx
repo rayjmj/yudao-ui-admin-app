@@ -320,7 +320,7 @@ export default function MeetingRoomListScreen() {
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <View style={styles.headerInner}>
           <TouchableOpacity
-            onPress={() => router.replace('/(tabs)/workbench')}
+            onPress={() => router.back()}
             activeOpacity={0.5}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.backBtn}

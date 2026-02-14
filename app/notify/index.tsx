@@ -64,8 +64,7 @@ export default function NotifyListScreen() {
   if (list.length === 0) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.emptyText}>暂无未读站内信</Text>
-        <Text style={styles.emptyHint}>审批等通知会在此显示</Text>
+        <Text style={styles.emptyText}>暂无消息</Text>
       </View>
     );
   }

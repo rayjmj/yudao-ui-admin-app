@@ -10,6 +10,8 @@ export const Theme = {
   textPlaceholder: '#b2b2b2',
   bgPage: '#edeeef',
   bgWhite: '#fff',
+  /** 二级及以后页面 header 背景色（浅灰） */
+  bgHeaderSecondary: '#edeeef',
   border: '#e7e7eb',
 } as const
 

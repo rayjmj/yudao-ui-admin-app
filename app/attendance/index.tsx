@@ -23,6 +23,7 @@ import {
   getCurrentLocation, getCurrentWifi, getDeviceId, haversineDistance,
   type LocationInfo,
 } from '@/src/services/attendance/location';
+import { Theme } from '@/constants/theme';
 
 // ─── 常量 & 工具 ───────────────────────────────────────────────
 
@@ -263,7 +264,9 @@ export default function CheckInScreen() {
   if (error) {
     return (
       <View style={[s.page, { paddingTop: insets.top }]}>
-        <Header topTab={topTab} setTopTab={setTopTab} />
+        <View style={[s.safeTop, { height: insets.top }]} />
+        <Header onBack={() => router.back()} onMenu={() => {}} />
+        <TabBar topTab={topTab} setTopTab={setTopTab} />
         <View style={s.centered}>
           <Text style={s.errorText}>{error}</Text>
           <Pressable style={s.retryBtn} onPress={() => { setLoading(true); loadToday(); }}>
@@ -279,8 +282,9 @@ export default function CheckInScreen() {
       {/* 顶部安全区 */}
       <View style={[s.safeTop, { height: insets.top }]} />
 
-      {/* Header + 顶部 Tab */}
-      <Header topTab={topTab} setTopTab={setTopTab} onBack={() => router.back()} />
+      {/* Header + Tab 栏（右侧格式：header 独立，Tab 在下方） */}
+      <Header onBack={() => router.back()} onMenu={() => {}} />
+      <TabBar topTab={topTab} setTopTab={setTopTab} />
 
       {topTab === 'work' ? (
         /* =================== 上下班打卡 =================== */
@@ -516,30 +520,42 @@ export default function CheckInScreen() {
 
 // ─── 子组件：顶部 Header ────────────────────────────────────────
 
-function Header({
-  topTab, setTopTab, onBack,
-}: {
-  topTab: 'work' | 'outside';
-  setTopTab: (t: 'work' | 'outside') => void;
-  onBack?: () => void;
-}) {
+/** Header：返回 + 标题 + 菜单（右侧格式） */
+function Header({ onBack, onMenu }: { onBack?: () => void; onMenu?: () => void }) {
   return (
     <View style={s.header}>
       <Pressable onPress={onBack} style={s.headerBack} hitSlop={12}>
         <Text style={s.headerBackIcon}>{'‹'}</Text>
       </Pressable>
-      <View style={s.headerTabs}>
-        <Pressable onPress={() => setTopTab('work')}>
-          <Text style={[s.headerTab, topTab === 'work' && s.headerTabActive]}>上下班打卡</Text>
-          {topTab === 'work' && <View style={s.headerTabLine} />}
-        </Pressable>
-        <Pressable onPress={() => setTopTab('outside')} style={{ marginLeft: 24 }}>
-          <Text style={[s.headerTab, topTab === 'outside' && s.headerTabActive]}>外出打卡</Text>
-          {topTab === 'outside' && <View style={s.headerTabLine} />}
-        </Pressable>
-      </View>
-      <Pressable style={s.headerMore} hitSlop={12}>
-        <Text style={s.headerMoreIcon}>···</Text>
+      <Text style={s.headerTitle}>打卡</Text>
+      <Pressable onPress={onMenu} style={s.headerRight} hitSlop={12}>
+        <Text style={s.headerMenuIcon}>⋯</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Tab 栏：上下班打卡 | 外出打卡（在 header 下方） */
+function TabBar({
+  topTab,
+  setTopTab,
+}: {
+  topTab: 'work' | 'outside';
+  setTopTab: (t: 'work' | 'outside') => void;
+}) {
+  return (
+    <View style={s.tabBar}>
+      <Pressable
+        style={[s.tabItem, topTab === 'work' && s.tabItemActive]}
+        onPress={() => setTopTab('work')}
+      >
+        <Text style={[s.tabText, topTab === 'work' && s.tabTextActive]}>上下班打卡</Text>
+      </Pressable>
+      <Pressable
+        style={[s.tabItem, topTab === 'outside' && s.tabItemActive]}
+        onPress={() => setTopTab('outside')}
+      >
+        <Text style={[s.tabText, topTab === 'outside' && s.tabTextActive]}>外出打卡</Text>
       </Pressable>
     </View>
   );
@@ -588,7 +604,7 @@ const RING_SIZE = BTN_SIZE + 16;
 
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F5F5F5' },
-  safeTop: { backgroundColor: '#fff' },
+  safeTop: { backgroundColor: Theme.bgHeaderSecondary },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   loadingText: { fontSize: 14, color: '#888', marginTop: 12 },
   errorText: { fontSize: 14, color: '#C00', marginBottom: 16 },
@@ -599,21 +615,46 @@ const s = StyleSheet.create({
 
   // ── Header ──
   header: {
-    flexDirection: 'row', alignItems: 'center', height: 44,
-    backgroundColor: '#fff', paddingHorizontal: 12,
-    borderBottomWidth: 0.5, borderBottomColor: '#eee',
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+    backgroundColor: Theme.bgHeaderSecondary,
+    paddingHorizontal: 12,
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#eee',
   },
   headerBack: { width: 36, justifyContent: 'center' },
   headerBackIcon: { fontSize: 30, color: '#333', marginTop: -2 },
-  headerTabs: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  headerTab: { fontSize: 16, color: '#999', paddingBottom: 8 },
-  headerTabActive: { color: '#333', fontWeight: '600' },
-  headerTabLine: {
-    position: 'absolute', bottom: 0, left: '15%', right: '15%',
-    height: 2.5, backgroundColor: BLUE, borderRadius: 2,
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: '#333' },
+  headerRight: { width: 36, alignItems: 'flex-end', justifyContent: 'center' },
+  headerMenuIcon: { fontSize: 20, color: '#333', letterSpacing: 2 },
+  // ── Tab 栏（header 下方） ──
+  tabBar: {
+    flexDirection: 'row',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 8,
+    backgroundColor: Theme.bgHeaderSecondary,
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#eee',
   },
-  headerMore: { width: 36, alignItems: 'flex-end', justifyContent: 'center' },
-  headerMoreIcon: { fontSize: 18, color: '#333', letterSpacing: 1 },
+  tabItem: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 6,
+  },
+  tabItemActive: {
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  tabText: { fontSize: 15, color: '#999' },
+  tabTextActive: { color: '#333', fontWeight: '600' },
 
   // ── 地图区域 ──
   mapArea: { backgroundColor: '#fff' },

@@ -1,5 +1,5 @@
 /**
- * 左侧滑出菜单（参考企业微信）：头像、个人信息、权限管理、退出登录
+ * 左侧滑出菜单（企业微信风格）：深蓝背景、头像与用户信息、当前部门、菜单项
  */
 import React, { useEffect, useState } from 'react';
 import {
@@ -11,24 +11,26 @@ import {
   Animated,
   Image,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Theme, rpx } from '@/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
-import { clearAuth, isLoggedIn } from '@/src/store/auth';
 import { getUserProfile, type UserProfile } from '@/src/services/user';
 import { useSidebar } from '@/src/contexts/SidebarContext';
 
 const SIDEBAR_WIDTH = Math.min(Dimensions.get('window').width * 0.78, 320);
 
-const MENU_ITEMS = [
-  { key: 'profile', label: '个人信息', icon: '👤' },
-  { key: 'permission', label: '权限管理', icon: '🔐' },
-] as const;
+/** 企业微信侧栏深蓝 */
+const SIDEBAR_BG = '#1b2d4a';
+const SIDEBAR_HEADER_CARD = 'rgba(255,255,255,0.12)';
+const SIDEBAR_TEXT_WHITE = '#fff';
+const SIDEBAR_TEXT_MUTED = 'rgba(255,255,255,0.7)';
 
 export default function Sidebar() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { visible, closeSidebar } = useSidebar();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,28 +65,9 @@ export default function Sidebar() {
 
   const handleClose = () => closeSidebar();
 
-  const handleMenu = (key: string) => {
+  const handleSettings = () => {
     closeSidebar();
-    if (key === 'profile') {
-      router.push('/(tabs)/me');
-    } else if (key === 'permission') {
-      router.push('/(tabs)/me');
-    }
-  };
-
-  const handleLogout = () => {
-    closeSidebar();
-    Alert.alert('确认退出', '确定要退出登录吗？', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '退出',
-        style: 'destructive',
-        onPress: async () => {
-          // clearAuth() 触发 subscribeAuth → tabs 布局自动 Redirect 到登录页
-          await clearAuth();
-        },
-      },
-    ]);
+    router.push('/settings');
   };
 
   if (!visible) return null;
@@ -97,56 +80,70 @@ export default function Sidebar() {
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
       </Animated.View>
-      <Animated.View style={[styles.drawer, { width: SIDEBAR_WIDTH, transform: [{ translateX: slideAnim }] }]}>
+      <Animated.View
+        style={[
+          styles.drawer,
+          { width: SIDEBAR_WIDTH, paddingTop: insets.top + 16, transform: [{ translateX: slideAnim }] },
+        ]}
+      >
         <View style={styles.header}>
-          {loading ? (
-            <View style={styles.avatarWrap}>
-              <ActivityIndicator color="#fff" size="small" />
-            </View>
-          ) : (
-            <View style={styles.avatarWrap}>
-              {profile?.avatar ? (
-                <Image source={{ uri: profile.avatar }} style={styles.avatar} />
+          <View style={styles.headerRow}>
+            {loading ? (
+              <View style={styles.avatarWrap}>
+                <ActivityIndicator color={SIDEBAR_TEXT_WHITE} size="small" />
+              </View>
+            ) : (
+              <View style={styles.avatarWrap}>
+                {profile?.avatar ? (
+                  <Image source={{ uri: profile.avatar }} style={styles.avatar} />
+                ) : (
+                  <Text style={styles.avatarPlaceholder}>
+                    {(profile?.nickname || profile?.username || '?').slice(0, 1)}
+                  </Text>
+                )}
+              </View>
+            )}
+            <View style={styles.headerInfo}>
+              {loading ? (
+                <Text style={styles.name}>加载中...</Text>
               ) : (
-                <Text style={styles.avatarPlaceholder}>
-                  {(profile?.nickname || profile?.username || '?').slice(0, 1)}
-                </Text>
+                <>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {profile?.nickname || profile?.username || '未获取'}
+                  </Text>
+                  {profile?.dept?.name ? (
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {profile.dept.name}
+                    </Text>
+                  ) : null}
+                  {profile?.posts?.length ? (
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {profile.posts.map((p) => p.name).join('、')}
+                    </Text>
+                  ) : null}
+                </>
               )}
             </View>
-          )}
-          {loading ? (
-            <Text style={styles.name}>加载中...</Text>
-          ) : (
-            <>
-              <Text style={styles.name} numberOfLines={1}>
-                {profile?.nickname || profile?.username || '未获取'}
-              </Text>
-              <Text style={styles.meta} numberOfLines={1}>
-                {profile?.username ? `@${profile.username}` : ''}
-                {profile?.dept?.name ? ` · ${profile.dept.name}` : ''}
-              </Text>
-              {profile?.roles?.length ? (
-                <Text style={styles.meta} numberOfLines={1}>
-                  {profile.roles.map((r) => r.name).join('、')}
-                </Text>
-              ) : null}
-            </>
-          )}
+          </View>
         </View>
-        <View style={styles.menu}>
-          {MENU_ITEMS.map((item) => (
-            <Pressable
-              key={item.key}
-              style={styles.menuItem}
-              onPress={() => handleMenu(item.key)}
-            >
-              <Text style={styles.menuIcon}>{item.icon}</Text>
-              <Text style={styles.menuLabel}>{item.label}</Text>
-            </Pressable>
-          ))}
-          <Pressable style={[styles.menuItem, styles.menuItemLogout]} onPress={handleLogout}>
-            <Text style={styles.menuIcon}>🚪</Text>
-            <Text style={styles.menuLabelLogout}>退出登录</Text>
+        <View style={styles.headerDivider} />
+        {!loading && (profile?.dept?.name != null) && (
+          <View style={styles.companyRow}>
+            <Text style={styles.companyName} numberOfLines={1}>
+              {profile.dept.name}
+            </Text>
+            <FontAwesome name="check-circle" size={rpx(32)} color={SIDEBAR_TEXT_WHITE} style={styles.verifiedIcon} />
+          </View>
+        )}
+        <View style={styles.menuSpacer} />
+        <View style={styles.menuDivider} />
+        <View style={[styles.menu, { paddingBottom: insets.bottom + rpx(16) }]}>
+          <Pressable
+            style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
+            onPress={handleSettings}
+          >
+            <FontAwesome name="cog" size={22} color={SIDEBAR_TEXT_MUTED} style={styles.menuIcon} />
+            <Text style={styles.menuLabelMuted}>设置</Text>
           </Pressable>
         </View>
       </Animated.View>
@@ -157,7 +154,7 @@ export default function Sidebar() {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'rgba(0,0,0,0.5)',
     zIndex: 999,
   },
   drawer: {
@@ -165,68 +162,102 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: Theme.bgWhite,
+    backgroundColor: SIDEBAR_BG,
     zIndex: 1000,
-    paddingTop: 56,
   },
   header: {
-    paddingHorizontal: rpx(32),
-    paddingBottom: rpx(24),
-    borderBottomWidth: 1,
-    borderBottomColor: Theme.border,
+    paddingHorizontal: rpx(28),
+    paddingBottom: rpx(20),
   },
-  avatarWrap: {
-    width: rpx(120),
-    height: rpx(120),
-    borderRadius: rpx(60),
-    backgroundColor: Theme.primary,
+  headerDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.5)',
+    marginHorizontal: rpx(28),
+    marginBottom: rpx(20),
+  },
+  companyRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    marginHorizontal: rpx(28),
+    paddingHorizontal: rpx(20),
+    paddingVertical: rpx(16),
+    borderRadius: rpx(8),
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  companyName: {
+    flex: 1,
+    fontSize: rpx(28),
+    color: SIDEBAR_TEXT_WHITE,
+  },
+  verifiedIcon: {
+    marginLeft: rpx(8),
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  headerInfo: {
+    flex: 1,
+    marginLeft: rpx(20),
     justifyContent: 'center',
-    marginBottom: rpx(16),
-  },
-  avatar: {
-    width: rpx(120),
-    height: rpx(120),
-    borderRadius: rpx(60),
-  },
-  avatarPlaceholder: {
-    fontSize: rpx(48),
-    color: '#fff',
-    fontWeight: '600',
+    minWidth: 0,
   },
   name: {
-    fontSize: rpx(32),
+    fontSize: rpx(34),
     fontWeight: '600',
-    color: Theme.textPrimary,
-    marginBottom: rpx(4),
+    color: SIDEBAR_TEXT_WHITE,
+    marginBottom: rpx(6),
   },
   meta: {
     fontSize: rpx(24),
-    color: Theme.textSecondary,
+    color: SIDEBAR_TEXT_MUTED,
     marginBottom: rpx(2),
   },
+  avatarWrap: {
+    width: rpx(100),
+    height: rpx(100),
+    borderRadius: rpx(8),
+    backgroundColor: SIDEBAR_HEADER_CARD,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatar: {
+    width: rpx(100),
+    height: rpx(100),
+    borderRadius: rpx(8),
+  },
+  avatarPlaceholder: {
+    fontSize: rpx(40),
+    color: SIDEBAR_TEXT_WHITE,
+    fontWeight: '600',
+  },
+  menuSpacer: {
+    flex: 1,
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.5)',
+    marginHorizontal: rpx(28),
+  },
   menu: {
-    paddingVertical: rpx(16),
+    paddingHorizontal: rpx(28),
+    paddingVertical: rpx(8),
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: rpx(24),
-    paddingHorizontal: rpx(32),
+    paddingVertical: rpx(28),
+    paddingHorizontal: rpx(8),
+  },
+  menuItemPressed: {
+    opacity: 0.8,
   },
   menuIcon: {
-    fontSize: rpx(36),
-    marginRight: rpx(16),
+    marginRight: rpx(20),
   },
-  menuLabel: {
-    fontSize: rpx(28),
-    color: Theme.textPrimary,
-  },
-  menuItemLogout: {
-    marginTop: rpx(8),
-  },
-  menuLabelLogout: {
-    fontSize: rpx(28),
-    color: Theme.textSecondary,
+  menuLabelMuted: {
+    fontSize: rpx(30),
+    color: SIDEBAR_TEXT_MUTED,
   },
 });
