@@ -1,17 +1,19 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
 import { isLoggedIn } from '@/src/store/auth';
 import { getAnnouncementListLatest, type AnnouncementVO } from '@/src/services/hr/announcement';
 import { getNewsListLatest, type NewsVO } from '@/src/services/hr/news';
 
-const INTERNAL_ITEMS = [
-  { icon: '📍', name: '打卡' },
-  { icon: '✓', name: '审批' },
-  { icon: '📋', name: '汇报' },
-  { icon: '🚪', name: '会议室' },
-  { icon: '☁️', name: '企业云盘' },
+type FaName = React.ComponentProps<typeof FontAwesome>['name'];
+const INTERNAL_ITEMS: { iconName: FaName; name: string }[] = [
+  { iconName: 'thumb-tack', name: '打卡' },
+  { iconName: 'check-square-o', name: '审批' },
+  { iconName: 'list-alt', name: '汇报' },
+  { iconName: 'building', name: '会议室' },
+  { iconName: 'cloud', name: '企业云盘' },
 ];
 
 /** 工作台每块最多展示条数 */
@@ -28,6 +30,7 @@ function formatDate(s?: string): string {
 /** 公告/新闻类列表区块：标题行（左侧标题 + 右侧「更多」仅当条数>5时显示）+ 最多 5 条列表 */
 function ListSection({
   title,
+  iconName,
   list,
   loading,
   onItemPress,
@@ -35,6 +38,7 @@ function ListSection({
   emptyText = '暂无数据',
 }: {
   title: string;
+  iconName?: FaName;
   list: { id: number; title: string; createTime?: string }[];
   loading?: boolean;
   onItemPress: (item: { id: number; title: string }) => void;
@@ -47,7 +51,10 @@ function ListSection({
   return (
     <View style={styles.section}>
       <View style={styles.sectionTitleRow}>
-        <Text style={styles.sectionTitle}>{title}</Text>
+        <View style={styles.sectionTitleWithIcon}>
+          {iconName ? <FontAwesome name={iconName} size={rpx(28)} color={Theme.textSecondary} style={styles.sectionIcon} /> : null}
+          <Text style={styles.sectionTitle}>{title}</Text>
+        </View>
         {showMore ? (
           <Pressable onPress={onMore} hitSlop={12} style={styles.moreBtn}>
             <Text style={styles.moreText}>更多</Text>
@@ -78,21 +85,26 @@ function ListSection({
 
 function GridSection({
   title,
+  iconName,
   items,
   onItemPress,
 }: {
   title: string;
-  items: { icon: string; name: string }[];
-  onItemPress?: (item: { icon: string; name: string }) => void;
+  iconName?: FaName;
+  items: { iconName: FaName; name: string }[];
+  onItemPress?: (item: { iconName: FaName; name: string }) => void;
 }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={styles.sectionTitleWithIcon}>
+        {iconName ? <FontAwesome name={iconName} size={rpx(28)} color={Theme.textSecondary} style={styles.sectionIcon} /> : null}
+        <Text style={styles.sectionTitle}>{title}</Text>
+      </View>
       <View style={styles.grid}>
         {items.map((item) => (
           <Pressable key={item.name} style={styles.gridItem} onPress={() => onItemPress?.(item)}>
-            <View style={[styles.gridIcon, styles.gridIconYellow]}>
-              <Text style={styles.gridIconText}>{item.icon}</Text>
+            <View style={[styles.gridIcon, styles.gridIconHollow]}>
+              <FontAwesome name={item.iconName} size={rpx(44)} color={Theme.textPrimary} />
             </View>
             <Text style={styles.gridName}>{item.name}</Text>
           </Pressable>
@@ -140,7 +152,7 @@ export default function WorkbenchScreen() {
     }
   }, [loadAnnouncements, loadNews]);
 
-  const onInternalItemPress = (item: { icon: string; name: string }) => {
+  const onInternalItemPress = (item: { iconName: FaName; name: string }) => {
     if (!isLoggedIn()) {
       router.push('/login');
       return;
@@ -193,8 +205,10 @@ export default function WorkbenchScreen() {
   return (
     <View style={styles.page}>
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
+        <GridSection title="内部管理" iconName="sitemap" items={INTERNAL_ITEMS} onItemPress={onInternalItemPress} />
         <ListSection
           title="公告"
+          iconName="bullhorn"
           list={announcements}
           loading={annLoading}
           onItemPress={goAnnouncementDetail}
@@ -203,13 +217,13 @@ export default function WorkbenchScreen() {
         />
         <ListSection
           title="新闻"
+          iconName="newspaper-o"
           list={newsList}
           loading={newsLoading}
           onItemPress={goNewsDetail}
           onMore={goNewsList}
           emptyText="暂无新闻"
         />
-        <GridSection title="内部管理" items={INTERNAL_ITEMS} onItemPress={onInternalItemPress} />
       </ScrollView>
     </View>
   );
@@ -242,7 +256,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: rpx(24),
   },
-  sectionTitle: { fontSize: rpx(26), color: Theme.textSecondary, textAlign: 'left', marginBottom: rpx(24) },
+  sectionTitleWithIcon: { flexDirection: 'row', alignItems: 'center', marginBottom: rpx(24) },
+  sectionIcon: { marginRight: rpx(8) },
+  sectionTitle: { fontSize: rpx(26), color: Theme.textSecondary, textAlign: 'left' },
   moreBtn: { paddingVertical: 4, paddingLeft: 8 },
   moreText: { fontSize: rpx(26), color: '#409eff' },
   listLoading: { paddingVertical: rpx(24), alignItems: 'center' },
@@ -259,8 +275,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -rpx(12) },
   gridItem: { width: '25%', alignItems: 'center', marginBottom: rpx(32), paddingHorizontal: rpx(12) },
   gridIcon: { width: rpx(96), height: rpx(96), borderRadius: rpx(12), alignItems: 'center', justifyContent: 'center', marginBottom: rpx(12) },
-  gridIconYellow: { backgroundColor: '#fff7e6' },
-  gridIconBlue: { backgroundColor: '#e6f4ff' },
-  gridIconText: { fontSize: rpx(48) },
+  gridIconHollow: { backgroundColor: '#f5f5f5' },
   gridName: { fontSize: rpx(24), color: Theme.textPrimary },
 });

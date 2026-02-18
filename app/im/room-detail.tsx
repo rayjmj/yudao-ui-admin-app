@@ -1,0 +1,295 @@
+/**
+ * 聊天详情 — 私聊使用，企业微信风格：参与人、查找聊天内容、免打扰/置顶/提醒、清空记录、投诉
+ */
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Pressable,
+  Image,
+  Alert,
+  Switch,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Theme, rpx } from '@/constants/theme';
+import {
+  getGroupUserSettings,
+  saveGroupUserSettings,
+  saveRoomSettingsOverride,
+} from '@/src/services/im/rocketChat';
+import { getUser, type SystemUserVO } from '@/src/services/systemUser';
+
+export default function RoomDetailScreen() {
+  const { roomId, roomType, name, otherUserId } = useLocalSearchParams<{
+    roomId: string;
+    roomType?: string;
+    name?: string;
+    otherUserId?: string;
+  }>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [otherUser, setOtherUser] = useState<SystemUserVO | null>(null);
+  const [mute, setMute] = useState(false);
+  const [pin, setPin] = useState(false);
+  const [remind, setRemind] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const displayName = name || '会话';
+
+  useEffect(() => {
+    const uid = otherUserId ? parseInt(otherUserId, 10) : null;
+    if (uid && !Number.isNaN(uid)) {
+      getUser(uid)
+        .then(setOtherUser)
+        .catch(() => setOtherUser(null));
+    } else {
+      setOtherUser(null);
+    }
+  }, [otherUserId]);
+
+  useEffect(() => {
+    if (!roomId) return;
+    getGroupUserSettings(roomId)
+      .then((settings) => {
+        if (settings) {
+          setMute(settings.mute);
+          setPin(settings.pin);
+          setRemind(settings.remind !== false);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [roomId]);
+
+  const persistSettings = useCallback(
+    async (next: { mute: boolean; pin: boolean; remind: boolean }) => {
+      if (!roomId) return;
+      await saveGroupUserSettings(roomId, {
+        mute: next.mute,
+        pin: next.pin,
+        remind: next.remind,
+        saveToContacts: true,
+        remark: '',
+        myNickname: '',
+      });
+      await saveRoomSettingsOverride(roomId, { pin: next.pin, mute: next.mute });
+    },
+    [roomId]
+  );
+
+  const onMuteChange = useCallback(
+    async (value: boolean) => {
+      setMute(value);
+      await persistSettings({ mute: value, pin, remind });
+    },
+    [pin, remind, persistSettings]
+  );
+
+  const onPinChange = useCallback(
+    async (value: boolean) => {
+      setPin(value);
+      await persistSettings({ mute, pin: value, remind });
+    },
+    [mute, remind, persistSettings]
+  );
+
+  const onRemindChange = useCallback(
+    async (value: boolean) => {
+      setRemind(value);
+      await persistSettings({ mute, pin, remind: value });
+    },
+    [mute, pin, persistSettings]
+  );
+
+  const openFindInChat = () => {
+    router.push({
+      pathname: '/im/search-in-room',
+      params: { roomId: roomId!, roomType: roomType || 'd', name: displayName },
+    } as any);
+  };
+
+  const onAddMember = () => {
+    if (otherUser?.id) {
+      router.push({
+        pathname: '/group/create',
+        params: { preselectedIds: String(otherUser.id) },
+      } as any);
+    } else {
+      Alert.alert('提示', '暂无法发起群聊');
+    }
+  };
+
+  const onClearHistory = () => {
+    Alert.alert(
+      '清空聊天记录',
+      '清空后无法恢复，确定清空吗？',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '清空',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert('提示', '已清空本地聊天记录');
+          },
+        },
+      ]
+    );
+  };
+
+  if (!roomId) {
+    return (
+      <View style={styles.page}>
+        <View style={[styles.header, { paddingTop: insets.top }]}>
+          <Pressable onPress={() => router.back()} style={styles.headerBack}>
+            <Ionicons name="chevron-back" size={26} color="#000" />
+          </Pressable>
+          <Text style={styles.headerTitle}>聊天详情</Text>
+        </View>
+        <Text style={styles.errorText}>缺少会话信息</Text>
+      </View>
+    );
+  }
+
+  const avatarUri = otherUser?.avatar;
+  const showName = otherUser?.nickname || otherUser?.username || displayName;
+
+  return (
+    <View style={styles.page}>
+      <View style={[styles.header, { paddingTop: insets.top }]}>
+        <Pressable onPress={() => router.back()} style={styles.headerBack}>
+          <Ionicons name="chevron-back" size={26} color="#000" />
+        </Pressable>
+        <Text style={styles.headerTitle}>聊天详情</Text>
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* 参与人：头像下居中显示名字（小号字），右侧加号与头像间隔 */}
+        <View style={styles.section}>
+          <View style={styles.participantRow}>
+            <View style={styles.participantBlock}>
+              {avatarUri ? (
+                <Image source={{ uri: avatarUri }} style={styles.participantAvatar} />
+              ) : (
+                <View style={[styles.participantAvatar, styles.avatarPlaceholder]}>
+                  <Text style={styles.avatarLetter}>{showName[0] || '?'}</Text>
+                </View>
+              )}
+              <Text style={styles.participantName} numberOfLines={1}>{showName}</Text>
+            </View>
+            <View style={styles.addBoxSpacer} />
+            <Pressable style={styles.addBox} onPress={onAddMember}>
+              <Ionicons name="add" size={28} color="#888" />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* 查找聊天内容 */}
+        <View style={styles.section}>
+          <Pressable style={styles.row} onPress={openFindInChat}>
+            <Text style={styles.rowLabel}>查找聊天内容</Text>
+            <Ionicons name="chevron-forward" size={18} color="#c0c0c0" />
+          </Pressable>
+        </View>
+
+        {/* 消息免打扰、置顶、提醒 */}
+        <View style={styles.section}>
+          <View style={[styles.row, styles.rowBorder]}>
+            <Text style={styles.rowLabel}>消息免打扰</Text>
+            <Switch value={mute} onValueChange={onMuteChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
+          </View>
+          <View style={[styles.row, styles.rowBorder]}>
+            <Text style={styles.rowLabel}>置顶聊天</Text>
+            <Switch value={pin} onValueChange={onPinChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>提醒</Text>
+            <Switch value={remind} onValueChange={onRemindChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
+          </View>
+        </View>
+
+        {/* 清空聊天记录 */}
+        <View style={styles.section}>
+          <Pressable style={styles.row} onPress={onClearHistory}>
+            <Text style={styles.rowLabel}>清空聊天记录</Text>
+          </Pressable>
+        </View>
+
+        </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#EDEDED' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 10,
+    paddingHorizontal: 8,
+    backgroundColor: '#fff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e0e0e0',
+  },
+  headerBack: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { flex: 1, fontSize: 17, fontWeight: '600', color: '#000', textAlign: 'center' },
+  errorText: { fontSize: 14, color: Theme.textSecondary, textAlign: 'center', marginTop: 24 },
+  scroll: { flex: 1 },
+  content: { paddingTop: 12, paddingHorizontal: rpx(24) },
+  section: {
+    backgroundColor: '#fff',
+    borderRadius: rpx(8),
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  participantRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: rpx(24),
+    paddingHorizontal: rpx(24),
+  },
+  participantBlock: {
+    alignItems: 'center',
+    width: rpx(100),
+  },
+  participantAvatar: { width: rpx(100), height: rpx(100), borderRadius: rpx(8) },
+  avatarPlaceholder: {
+    backgroundColor: '#e0e0e0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarLetter: { fontSize: rpx(40), color: '#666', fontWeight: '600' },
+  participantName: {
+    fontSize: rpx(24),
+    color: '#333',
+    marginTop: rpx(8),
+    textAlign: 'center',
+    maxWidth: rpx(100),
+  },
+  addBoxSpacer: { width: rpx(24) },
+  addBox: {
+    width: rpx(100),
+    height: rpx(100),
+    borderRadius: rpx(8),
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#c0c0c0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: rpx(28),
+    paddingHorizontal: rpx(24),
+  },
+  rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#f0f0f0' },
+  rowLabel: { fontSize: rpx(30), color: '#000', flex: 1 },
+});

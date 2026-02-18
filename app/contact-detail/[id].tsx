@@ -18,6 +18,7 @@ import {
   Platform,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
 import { getUser, type SystemUserVO } from '@/src/services/systemUser';
@@ -85,30 +86,24 @@ export default function ContactDetailScreen() {
     }
   };
 
-  const handleMessage = async () => {
-    if (!user?.mobile) {
-      Alert.alert('提示', '该用户未设置手机号');
-      return;
-    }
-    const url = `sms:${user.mobile}`;
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        Alert.alert('提示', `当前设备不支持发送短信，号码：${user.mobile}`);
-      }
-    } catch {
-      Alert.alert('提示', `无法发送短信到 ${user.mobile}`);
-    }
+  const handleMessage = () => {
+    if (!user) return;
+    // 微信风格：不立即创建会话，跳转到聊天界面，等用户发送首条消息时再 createDm
+    router.push({
+      pathname: '/im/room/new',
+      params: {
+        roomType: 'd',
+        name: user.nickname || user.username || '会话',
+        otherUserId: String(user.id),
+      },
+    });
   };
 
   /** 复制文本到剪贴板 */
   const copyToClipboard = async (text: string) => {
     try {
-      const Clipboard = require('expo-clipboard');
+      const Clipboard = await import('expo-clipboard');
       await Clipboard.setStringAsync(text);
-      Alert.alert('提示', '已复制到剪贴板');
     } catch {
       Alert.alert('号码', text);
     }
@@ -173,14 +168,14 @@ export default function ContactDetailScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>联系方式</Text>
             <InfoRow
-              icon="📱"
+              iconName="phone"
               label="手机"
               value={user.mobile || '未设置'}
               highlight={!!user.mobile}
               onPress={user.mobile ? handleCall : undefined}
             />
             <InfoRow
-              icon="📧"
+              iconName="envelope-o"
               label="邮箱"
               value={user.email || '未设置'}
               last
@@ -190,18 +185,18 @@ export default function ContactDetailScreen() {
           {/* ======== 组织信息卡片 ======== */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>组织信息</Text>
-            <InfoRow icon="🏢" label="部门" value={deptName || '未分配'} />
-            <InfoRow icon="💼" label="职位" value={postName} />
-            <InfoRow icon="🔢" label="工号" value={getEmployeeNo(user.id)} />
-            <InfoRow icon="📅" label="入职时间" value={formatDate(user.createTime)} last />
+            <InfoRow iconName="building-o" label="部门" value={deptName || '未分配'} />
+            <InfoRow iconName="briefcase" label="职位" value={postName} />
+            <InfoRow iconName="sort-numeric-asc" label="工号" value={getEmployeeNo(user.id)} />
+            <InfoRow iconName="calendar-o" label="入职时间" value={formatDate(user.createTime)} last />
           </View>
 
           {/* ======== 账号信息卡片 ======== */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>其他信息</Text>
-            <InfoRow icon="👤" label="账号" value={user.username} />
+            <InfoRow iconName="user-o" label="账号" value={user.username} />
             <InfoRow
-              icon="⏱"
+              iconName="clock-o"
               label="最近登录"
               value={formatDate(user.loginDate)}
               last
@@ -212,12 +207,12 @@ export default function ContactDetailScreen() {
         {/* ======== 底部操作栏 ======== */}
         <View style={styles.bottomBar}>
           <Pressable style={styles.actionBtn} onPress={handleMessage}>
-            <Text style={styles.actionIcon}>💬</Text>
+            <FontAwesome name="comment-o" size={rpx(40)} color={Theme.textPrimary} style={styles.actionIconWrap} />
             <Text style={styles.actionLabel}>发消息</Text>
           </Pressable>
           <View style={styles.actionDivider} />
           <Pressable style={styles.actionBtn} onPress={handleCall}>
-            <Text style={styles.actionIcon}>📞</Text>
+            <FontAwesome name="phone" size={rpx(40)} color={Theme.textPrimary} style={styles.actionIconWrap} />
             <Text style={styles.actionLabel}>拨打电话</Text>
           </Pressable>
         </View>
@@ -227,14 +222,14 @@ export default function ContactDetailScreen() {
 }
 
 function InfoRow({
-  icon,
+  iconName,
   label,
   value,
   last,
   highlight,
   onPress,
 }: {
-  icon: string;
+  iconName: React.ComponentProps<typeof FontAwesome>['name'];
   label: string;
   value: string;
   last?: boolean;
@@ -243,7 +238,7 @@ function InfoRow({
 }) {
   const content = (
     <View style={[styles.infoRow, !last && styles.infoRowBorder]}>
-      <Text style={styles.infoIcon}>{icon}</Text>
+      <FontAwesome name={iconName} size={rpx(36)} color={Theme.textSecondary} style={styles.infoIcon} />
       <Text style={styles.infoLabel}>{label}</Text>
       <Text
         style={[styles.infoValue, highlight && styles.infoValueHighlight]}
@@ -322,7 +317,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.border,
   },
-  infoIcon: { fontSize: rpx(28), marginRight: rpx(12), width: rpx(36) },
+  infoIcon: { marginRight: rpx(16), width: rpx(36), textAlign: 'center' },
   infoLabel: { fontSize: rpx(28), color: Theme.textSecondary, width: rpx(120) },
   infoValue: {
     flex: 1,
@@ -347,7 +342,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: rpx(12),
   },
-  actionIcon: { fontSize: rpx(40), marginBottom: rpx(4) },
+  actionIconWrap: { marginBottom: rpx(4) },
   actionLabel: { fontSize: rpx(24), color: Theme.textPrimary },
   actionDivider: {
     width: StyleSheet.hairlineWidth,

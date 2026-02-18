@@ -1,0 +1,2277 @@
+/**
+ * IM 聊天室页 — 企业微信风格
+ */
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  ScrollView,
+  TextInput,
+  Pressable,
+  TouchableOpacity,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Image,
+  Linking,
+  Alert,
+  Modal,
+  Dimensions,
+  Keyboard,
+  useWindowDimensions,
+  InteractionManager,
+} from 'react-native';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import NetInfo from '@react-native-community/netinfo';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  useAudioRecorder,
+  useAudioRecorderState,
+  RecordingPresets,
+  setAudioModeAsync,
+  requestRecordingPermissionsAsync,
+  createAudioPlayer,
+} from 'expo-audio';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  getRoomHistory,
+  sendMessage,
+  markRoomRead,
+  uploadFile,
+  getRcToken,
+  getGroupDisplayNames,
+  getGroupMembers,
+  createDm,
+  deleteMessage,
+  updateMessage,
+  getMessageReadReceipts,
+  type RcMessage,
+} from '@/src/services/im/rocketChat';
+import { getRcRealtimeClient } from '@/src/services/im/rocketChatRealtime';
+import { useRcRealtime } from '@/src/hooks/useRcRealtime';
+import { getSimpleUserList } from '@/src/services/systemUser';
+import { getDraftMap, saveDraft, clearDraft, getDraftKey } from '@/src/utils/imDrafts';
+import {
+  saveRecallPlaceholder,
+  getRecallPlaceholders,
+  mergePlaceholdersWithHistory,
+  type RecallPlaceholder,
+} from '@/src/utils/imRecallPlaceholders';
+import { saveRecentSent } from '@/src/utils/imRecentSent';
+import { addToSendQueue, processSendQueue } from '@/src/utils/imSendQueue';
+import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForwardPayload';
+import { getUserId } from '@/src/store/auth';
+
+// ═══════════════════════════════════════════════════
+// 常量 & 工具函数
+// ═══════════════════════════════════════════════════
+
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+const PAGE_BG = '#EDEDED';
+const SELF_BUBBLE = '#95EC69';
+const OTHER_BUBBLE = '#FFFFFF';
+const INPUT_BAR_BG = '#F7F7F8';
+const ACTION_PANEL_BG = '#F7F7F8';
+const AVATAR_SIZE = 40;
+const BUBBLE_MAX_W = SCREEN_W * 0.6;
+
+const AVATAR_COLORS = [
+  '#7CB342', '#5C6BC0', '#26A69A', '#EF5350',
+  '#AB47BC', '#FFA726', '#42A5F5', '#EC407A',
+];
+
+/** 超过此时长的消息不可撤回/编辑（毫秒） */
+const RECALL_EDIT_MAX_AGE_MS = 3 * 60 * 1000;
+
+/** 解析消息 ts（兼容 ISO 字符串、毫秒数、MongoDB {$date} 对象） */
+function parseMessageTs(msg: RcMessage | null): number | null {
+  if (!msg?.ts) return null;
+  const raw = msg.ts as string | number | { $date?: string };
+  let ms: number;
+  if (typeof raw === 'number') {
+    ms = raw;
+  } else if (typeof raw === 'string') {
+    ms = new Date(raw).getTime();
+  } else if (raw && typeof raw === 'object' && typeof (raw as { $date?: string }).$date === 'string') {
+    ms = new Date((raw as { $date: string }).$date).getTime();
+  } else {
+    return null;
+  }
+  return Number.isFinite(ms) ? ms : null;
+}
+
+const canRecallOrEdit = (msg: RcMessage | null): boolean => {
+  const ts = parseMessageTs(msg);
+  if (ts == null) return false;
+  const age = Date.now() - ts;
+  return age >= 0 && age <= RECALL_EDIT_MAX_AGE_MS;
+};
+
+/** 常用表情（Unicode emoji），点击插入到输入框 */
+const EMOJI_LIST = [
+  '😀', '😃', '😄', '😁', '😅', '😂', '🤣', '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '😗', '😋', '😛', '😜', '🤪', '😝',
+  '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨', '😐', '😑', '😶', '🙄', '😏', '😣', '😥', '😮', '🤐', '😯', '😪', '😫', '😴',
+  '👍', '👎', '👌', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️', '🙌', '👏', '🙏', '💪', '❤️', '🧡', '💛',
+  '💚', '💙', '💜', '🖤', '💔', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '☮️', '✝️', '☪️', '🕉️', '☸️', '✡️',
+  '🎉', '🎊', '🎈', '🎁', '🏆', '🥇', '🥈', '🥉', '⚽', '🏀', '🏈', '⚾', '🎾', '🎱', '🎳', '🎯', '🀄', '🎮', '👾', '🕹️',
+  '📱', '📲', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '💽', '💾', '💿', '📀', '🎵', '🎶', '🎼', '🎤', '🎧', '📻', '🎷', '🎸', '🎹',
+];
+
+function avatarColor(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h);
+  return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
+}
+
+/** 微信风格时间分割 */
+function formatTimeDivider(ts: string): string {
+  try {
+    const d = new Date(ts);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const yest = new Date(today.getTime() - 86400000);
+    const msgD = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const t = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    if (msgD.getTime() === today.getTime()) return t;
+    if (msgD.getTime() === yest.getTime()) return `昨天 ${t}`;
+    if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日 ${t}`;
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${t}`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 间隔 > 5 分钟显示时间（inverted 列表：index 0 = 最新，index 越大越旧）
+ * 时间线显示在当前消息上方 = inverted 中显示在当前消息下方
+ * 比较当前消息和比它更旧的下一条消息（index + 1）
+ */
+function needTimeDivider(msgs: RcMessage[], idx: number): boolean {
+  // 最旧的一条始终显示时间
+  if (idx === msgs.length - 1) return true;
+  try {
+    // msgs[idx] 比 msgs[idx+1] 新，如果差距 > 5分钟则显示
+    return new Date(msgs[idx].ts).getTime() - new Date(msgs[idx + 1].ts).getTime() > 300000;
+  } catch {
+    return false;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// 主组件
+// ═══════════════════════════════════════════════════
+
+export default function ImRoomScreen() {
+  const { client, isConnected } = useRcRealtime();
+  const { roomId, roomType, name, otherUserId } = useLocalSearchParams<{
+    roomId: string;
+    roomType: string;
+    name: string;
+    otherUserId?: string;
+  }>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const type = roomType || 'd';
+  /** 微信风格：新会话（仅从通讯录进入，未发过消息），首条消息时才 createDm */
+  const isNewChat = roomId === 'new' && !!otherUserId && type === 'd';
+  // 群聊时从后端拉取最新展示名，改完群名返回会刷新
+  const [headerName, setHeaderName] = useState(name || (type === 'p' ? '群聊' : '会话'));
+
+  useFocusEffect(
+    useCallback(() => {
+      if (type === 'p' && roomId) {
+        getGroupDisplayNames([roomId]).then((map) => {
+          if (map[roomId]) setHeaderName(map[roomId]);
+        });
+      } else if (name) {
+        setHeaderName(name);
+      }
+      // 进入时加载草稿
+      const key = getDraftKey(roomId, otherUserId);
+      if (key) {
+        getDraftMap().then((map) => {
+          const draft = map[key];
+          if (draft) setInput(draft);
+        });
+      }
+      return () => {
+        // 离开时保存草稿（微信风格）
+        const text = inputValueRef.current;
+        if (text && text.trim()) {
+          const k = getDraftKey(roomId, otherUserId);
+          if (k) saveDraft(k, text);
+        }
+      };
+    }, [type, roomId, name, otherUserId])
+  );
+
+  // ---------- RC 鉴权 & 头像映射 ----------
+  const [rcServerUrl, setRcServerUrl] = useState('');
+  const [rcAuthHeaders, setRcAuthHeaders] = useState<Record<string, string>>({});
+  const [currentRcUserId, setCurrentRcUserId] = useState('');
+  // RC username (yu_xxx) → 头像 URL 映射；→ 展示名（群聊气泡旁昵称用）
+  const avatarMapRef = useRef<Record<string, string>>({});
+  const nameMapRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    getRcToken().then((t) => {
+      if (t) {
+        setRcServerUrl(t.serverUrl);
+        setRcAuthHeaders({ 'X-Auth-Token': t.authToken, 'X-User-Id': t.userId });
+        setCurrentRcUserId(t.userId);
+      }
+    });
+    getSimpleUserList()
+      .then((users) => {
+        const avatarMap: Record<string, string> = {};
+        const nameMap: Record<string, string> = {};
+        for (const u of users) {
+          if (u.avatar) avatarMap['yu_' + u.id] = u.avatar;
+          nameMap['yu_' + u.id] = u.nickname || u.username || String(u.id);
+        }
+        avatarMapRef.current = avatarMap;
+        nameMapRef.current = nameMap;
+      })
+      .catch(() => {});
+  }, []);
+
+  // ---------- 消息（inverted FlatList：数据最新在前，列表从底部渲染） ----------
+  const [messages, setMessages] = useState<RcMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMoreHistory, setHasMoreHistory] = useState(true);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0); // 0-100，0 表示未上传
+  const [isOnline, setIsOnline] = useState(true);
+  const [typingUsername, setTypingUsername] = useState<string | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 长按选中的消息（用于操作菜单：复制/转发/删除/多选/引用） */
+  const [longPressMsg, setLongPressMsg] = useState<RcMessage | null>(null);
+  /** 菜单定位：消息气泡的 measureInWindow 结果 */
+  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  /** 引用回复的消息 */
+  const [quotedMsg, setQuotedMsg] = useState<RcMessage | null>(null);
+  /** 多选模式及已选消息 ID */
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedMsgIds, setSelectedMsgIds] = useState<Set<string>>(new Set());
+  /** 正在编辑的消息 */
+  const [editMsg, setEditMsg] = useState<RcMessage | null>(null);
+  const [editText, setEditText] = useState('');
+  const msgMeasureRef = useRef<Record<string, { measure: (f: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void } | null>>({});
+  const { width: winW, height: winH } = useWindowDimensions();
+  const [menuRenderedHeight, setMenuRenderedHeight] = useState(72); // 菜单实际高度，消除与气泡间空隙
+  /** 已读回执：msgId -> 是否已读（仅私聊自己的消息） */
+  const [readReceiptMap, setReadReceiptMap] = useState<Record<string, boolean>>({});
+  /** 群聊参与人展示名（用于系统消息「群聊参与人：xxx」） */
+  const [groupMemberNames, setGroupMemberNames] = useState<string[]>([]);
+  const flatListRef = useRef<FlatList>(null);
+  const inputRef = useRef<TextInput>(null);
+  /** 多选模式「选择到这里」：记录当前可见的消息 index */
+  const viewableIndicesRef = useRef<Set<number>>(new Set());
+  const multiSelectModeRef = useRef(false);
+  const selectedMsgIdsRef = useRef<Set<string>>(new Set());
+  multiSelectModeRef.current = multiSelectMode;
+  selectedMsgIdsRef.current = selectedMsgIds;
+  const inputValueRef = useRef('');
+  /** 每分钟 tick，用于撤回消息 3 分钟后切换为图二样式（只显示「你撤回了一条消息」，隐藏「重新编辑」） */
+  const [recallTick, setRecallTick] = useState(0);
+  useEffect(() => {
+    inputValueRef.current = input;
+  }, [input]);
+
+  // 输入时实时保存草稿（防竞态：离开时再存可能未完成，列表已先加载）
+  useEffect(() => {
+    const key = getDraftKey(roomId, otherUserId);
+    if (!key) return;
+    const t = setTimeout(() => saveDraft(key, input), 300);
+    return () => clearTimeout(t);
+  }, [input, roomId, otherUserId]);
+
+  const loadHistory = useCallback(async () => {
+    if (!roomId || roomId === 'new') return;
+    setLoading(true);
+    setHasMoreHistory(true);
+    try {
+      const list = await getRoomHistory(roomId, type, 50);
+      const placeholders = await getRecallPlaceholders(roomId);
+      const merged = mergePlaceholdersWithHistory(list, placeholders) as RcMessage[];
+      setMessages(merged);
+      setHasMoreHistory(list.length >= 50);
+    } catch {
+      setMessages([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [roomId, type]);
+
+  /** 上拉加载更多（更早消息）：合并撤回占位，确保加载更多时也能看到撤回记录 */
+  const loadMoreHistory = useCallback(async () => {
+    if (!roomId || roomId === 'new' || loadingMore || !hasMoreHistory || messages.length === 0) return;
+    const oldestTs = messages[messages.length - 1]?.ts;
+    if (!oldestTs) return;
+    setLoadingMore(true);
+    try {
+      const list = await getRoomHistory(roomId, type, 50, oldestTs);
+      if (list.length < 50) setHasMoreHistory(false);
+      const placeholders = await getRecallPlaceholders(roomId);
+      const oldestTime = new Date(oldestTs).getTime();
+      const placeholdersInRange = placeholders.filter((p) => new Date(p.ts).getTime() < oldestTime);
+      const merged = mergePlaceholdersWithHistory(list, placeholdersInRange) as RcMessage[];
+      if (merged.length > 0) {
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m._id));
+          const newOnes = merged.filter((m) => !existingIds.has(m._id));
+          return newOnes.length > 0 ? [...prev, ...newOnes] : prev;
+        });
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [roomId, type, loadingMore, hasMoreHistory, messages]);
+
+  useEffect(() => {
+    if (isNewChat) {
+      setLoading(false);
+      return;
+    }
+    setReadReceiptMap({}); // 切换房间时清空已读缓存
+    loadHistory();
+    if (roomId) markRoomRead(roomId);
+  }, [loadHistory, roomId, isNewChat]);
+
+  // 撤回消息：有 recalledAt 且在 3 分钟内时每分钟 tick 一次，用于 3 分钟后切换为图二样式
+  useEffect(() => {
+    const hasRecentRecall = messages.some(
+      (m) => m.t === 'recalled' && (m as RcMessage & { recalledAt?: string }).recalledAt
+    );
+    if (!hasRecentRecall) return;
+    const t = setInterval(() => setRecallTick((v) => v + 1), 60000);
+    return () => clearInterval(t);
+  }, [messages]);
+
+  // 网络状态感知（仅用 isConnected：isInternetReachable 在 Android 上常误报 false）
+  useEffect(() => {
+    NetInfo.fetch().then((s) => setIsOnline(s.isConnected === true));
+    const unsub = NetInfo.addEventListener((state) => {
+      setIsOnline(state.isConnected === true);
+      if (!state.isConnected) return;
+      const rid = roomId && roomId !== 'new' ? roomId : null;
+      processSendQueue((sentRoomId, msg) => {
+        if (sentRoomId === rid) {
+          setMessages((p) => {
+            if (p.some((m) => m._id === msg._id)) return p;
+            return [msg, ...p];
+          });
+          saveRecentSent(sentRoomId, msg.msg, msg.ts).catch(() => {});
+        }
+      }).catch(() => {});
+    });
+    return () => unsub();
+  }, [roomId]);
+
+  // 打字状态：输入时发送 typing，3 秒无输入发送 not typing
+  useEffect(() => {
+    if (!roomId || roomId === 'new' || !isConnected) return;
+    if (!input.trim()) {
+      client.sendTyping(roomId, false);
+      return;
+    }
+    client.sendTyping(roomId, true);
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
+      typingTimeoutRef.current = null;
+      client.sendTyping(roomId, false);
+    }, 3000);
+    return () => {
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
+      }
+    };
+  }, [roomId, isConnected, client, input]);
+
+  // 订阅对方打字状态
+  useEffect(() => {
+    if (!roomId || roomId === 'new' || !isConnected) return;
+    const myUsername = `yu_${getUserId() ?? 0}`;
+    const unsub = client.subscribeTyping(roomId, (username, isTyping) => {
+      if (username === myUsername) return; // 忽略自己的打字
+      if (username.startsWith('yu_')) {
+        const displayName = nameMapRef.current[username] || username;
+        setTypingUsername(isTyping ? displayName : null);
+      } else {
+        setTypingUsername(isTyping ? username : null);
+      }
+    });
+    return unsub;
+  }, [roomId, isConnected, client]);
+
+  // 订阅房间新消息（WebSocket 实时推送）
+  useEffect(() => {
+    if (!roomId || roomId === 'new' || !isConnected) return;
+    const unsub = client.subscribeRoom(roomId, (msg) => {
+      setMessages((prev) => {
+        if (prev.some((m) => m._id === msg._id)) return prev;
+        return [msg, ...prev];
+      });
+    });
+    return unsub;
+  }, [roomId, isConnected, client]);
+
+  // 已读回执：私聊时拉取自己消息的已读状态（限制最近 10 条，避免请求过多）
+  useEffect(() => {
+    if (type !== 'd' || !roomId || roomId === 'new' || !currentRcUserId) return;
+    const selfMsgIds = messages
+      .filter((m) => m.u?._id === currentRcUserId)
+      .slice(0, 10)
+      .map((m) => m._id);
+    if (selfMsgIds.length === 0) return;
+    Promise.all(selfMsgIds.map((id) => getMessageReadReceipts(id)))
+      .then((results) => {
+        const next: Record<string, boolean> = {};
+        results.forEach((receipts, i) => {
+          const msgId = selfMsgIds[i];
+          // 若 receipts 中有非本人的用户，则对方已读
+          const isRead = receipts.some((r) => r.user?._id && r.user._id !== currentRcUserId);
+          next[msgId] = isRead;
+        });
+        setReadReceiptMap((prev) => ({ ...prev, ...next }));
+      })
+      .catch(() => {});
+  }, [messages, type, roomId, currentRcUserId]);
+
+  // 群聊时拉取成员列表，用于系统消息展示「群聊参与人」
+  useEffect(() => {
+    if (type !== 'p' || !roomId) return;
+    Promise.all([getGroupMembers(roomId), getSimpleUserList()]).then(([res, users]) => {
+      const list = (res?.members as Array<{ username?: string; name?: string }>) ?? [];
+      const nameMap: Record<string, string> = {};
+      users.forEach((u) => { nameMap['yu_' + u.id] = u.nickname || u.username || String(u.id); });
+      const displayNames = list.map((m) => {
+        const u = m.username || m.name || '';
+        return nameMap[u] || m.name || m.username || u || '未知';
+      });
+      setGroupMemberNames(displayNames);
+    });
+  }, [type, roomId]);
+
+  /** 新会话模式：首次发送时 createDm，返回真实 roomId 并 router.replace */
+  const ensureRoomId = useCallback(async (): Promise<string | null> => {
+    if (roomId && roomId !== 'new') return roomId;
+    if (!otherUserId || type !== 'd') return null;
+    const res = await createDm(Number(otherUserId));
+    if (!res?.roomId) return null;
+    router.replace({
+      pathname: `/im/room/${res.roomId}`,
+      params: { roomType: 'd', name: res.displayName || name || '会话', otherUserId },
+    });
+    return res.roomId;
+  }, [roomId, otherUserId, type, name, router]);
+
+  // ---------- 发送文本 ----------
+  const handleSend = async () => {
+    const text = input.trim();
+    if (!text || sending) return;
+    if (!isOnline) {
+      Alert.alert('提示', '网络不可用，请检查网络连接后重试');
+      return;
+    }
+    setSending(true);
+    setInput('');
+    try {
+      const rid = await ensureRoomId();
+      if (!rid) {
+        Alert.alert('提示', 'IM 未就绪或无法创建会话，请稍后重试');
+        setInput(text);
+        return;
+      }
+      let textToSend = text;
+      if (quotedMsg) {
+        const q = quotedMsg.msg?.slice(0, 50) || '[引用]';
+        textToSend = `「引用」${q}${(quotedMsg.msg?.length ?? 0) > 50 ? '…' : ''}\n\n${text}`;
+        setQuotedMsg(null);
+      }
+      const msg = await sendMessage(rid, textToSend);
+      if (msg) {
+        setMessages((p) => [msg, ...p]);
+        clearDraft(rid);
+        if (otherUserId) clearDraft(`new:${otherUserId}`);
+        saveRecentSent(rid, textToSend, msg.ts);
+      } else {
+        addToSendQueue(rid, textToSend).catch(() => {});
+        setInput('');
+        Alert.alert('提示', '网络异常，已加入待发送队列，联网后将自动重试');
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // ---------- 上传后追加 ----------
+  const appendUploaded = (msg: RcMessage | null, rid?: string) => {
+    if (msg) {
+      setMessages((p) => [msg, ...p]);
+      const roomRid = rid ?? (roomId && roomId !== 'new' ? roomId : null);
+      if (roomRid) {
+        const preview = msg.msg?.trim() || (msg.attachments?.some((a) => a.image_url) ? '[图片]' : '[文件]');
+        saveRecentSent(roomRid, preview, msg.ts);
+      }
+    } else {
+      loadHistory();
+    }
+  };
+
+  const onUploadProgress = useCallback((loaded: number, total: number) => {
+    if (total > 0) {
+      setUploadProgress(Math.round((loaded / total) * 100));
+    }
+  }, []);
+
+  // ---------- 图片选择 ----------
+  const handlePickImage = async () => {
+    setShowPanel(false);
+    const rid = await ensureRoomId();
+    if (!rid) {
+      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const a = result.assets[0];
+    setSending(true);
+    setUploadProgress(0);
+    try {
+      const msg = await uploadFile(rid, a.uri, a.fileName || 'image.jpg', a.mimeType || 'image/jpeg', undefined, onUploadProgress);
+      appendUploaded(msg, rid);
+    } catch {
+      Alert.alert('提示', '图片上传失败');
+    } finally {
+      setSending(false);
+      setUploadProgress(0);
+    }
+  };
+
+  // ---------- 拍摄 ----------
+  const handleCamera = async () => {
+    setShowPanel(false);
+    const rid = await ensureRoomId();
+    if (!rid) {
+      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      return;
+    }
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('提示', '需要相机权限');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
+    if (result.canceled || !result.assets?.[0]) return;
+    const a = result.assets[0];
+    setSending(true);
+    setUploadProgress(0);
+    try {
+      const msg = await uploadFile(rid, a.uri, a.fileName || `photo_${Date.now()}.jpg`, a.mimeType || 'image/jpeg', undefined, onUploadProgress);
+      appendUploaded(msg, rid);
+    } catch {
+      Alert.alert('提示', '拍摄上传失败');
+    } finally {
+      setSending(false);
+      setUploadProgress(0);
+    }
+  };
+
+  // ---------- 文件选择 ----------
+  const handlePickFile = async () => {
+    setShowPanel(false);
+    const rid = await ensureRoomId();
+    if (!rid) {
+      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      return;
+    }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.[0]) return;
+      const a = result.assets[0];
+      setSending(true);
+      setUploadProgress(0);
+      const msg = await uploadFile(rid, a.uri, a.name || 'file', a.mimeType || 'application/octet-stream', undefined, onUploadProgress);
+      appendUploaded(msg, rid);
+    } catch {
+      Alert.alert('提示', '文件上传失败');
+    } finally {
+      setSending(false);
+      setUploadProgress(0);
+    }
+  };
+
+  // ---------- 语音录制 ----------
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(audioRecorder, 500);
+  const [isRecording, setIsRecording] = useState(false);
+  const isRecordingRef = useRef(false);
+  const recordDurationSec = Math.round((recorderState.durationMillis || 0) / 1000);
+
+  const [voiceMode, setVoiceMode] = useState(false);
+
+  const handleVoiceToggle = async () => {
+    if (voiceMode) {
+      setVoiceMode(false);
+      setTimeout(() => inputRef.current?.focus(), 100);
+      return;
+    }
+    const perm = await requestRecordingPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('提示', '需要麦克风权限才能录音');
+      return;
+    }
+    Keyboard.dismiss();
+    setShowPanel(false);
+    setVoiceMode(true);
+  };
+
+  const handleVoicePressIn = async () => {
+    isRecordingRef.current = true;
+    setIsRecording(true);
+    try {
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (!isRecordingRef.current) return;
+      await audioRecorder.prepareToRecordAsync();
+      if (!isRecordingRef.current) return;
+      audioRecorder.record();
+    } catch {
+      isRecordingRef.current = false;
+      setIsRecording(false);
+    }
+  };
+
+  const handleVoicePressOut = async () => {
+    if (!isRecordingRef.current) return;
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    const rid = await ensureRoomId();
+    if (!rid) {
+      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      return;
+    }
+    try {
+      await audioRecorder.stop();
+      const uri = audioRecorder.uri;
+      if (!uri) return;
+      const dur = Math.round((recorderState.durationMillis || 0) / 1000);
+      if (dur < 1) {
+        Alert.alert('提示', '录音时间过短');
+        return;
+      }
+      setSending(true);
+      setUploadProgress(0);
+      const msg = await uploadFile(rid, uri, `voice_${Date.now()}.m4a`, 'audio/mp4', '语音消息', onUploadProgress);
+      appendUploaded(msg, rid);
+    } catch {
+      Alert.alert('提示', '语音发送失败');
+    } finally {
+      setSending(false);
+      setUploadProgress(0);
+    }
+  };
+
+  // ---------- 长按菜单：复制 / 转发 / 删除 / 多选 / 引用 ----------
+  const closeMenu = useCallback(() => {
+    setLongPressMsg(null);
+    setMenuPosition(null);
+  }, []);
+
+  const handleCopy = useCallback(async () => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg) return;
+    let text = msg.msg || '';
+    if (msg.attachments?.length) {
+      const parts = msg.attachments.map((a) => a.description || a.title || '[附件]');
+      if (text) text += '\n' + parts.join('\n');
+      else text = parts.join('\n');
+    }
+    if (!text.trim()) {
+      Alert.alert('提示', '该消息无文本内容，无法复制');
+      return;
+    }
+    try {
+      const Clipboard = await import('expo-clipboard');
+      await Clipboard.setStringAsync(text.trim());
+    } catch {
+      Alert.alert('提示', '复制失败，请重试');
+    }
+  }, [longPressMsg, closeMenu]);
+
+  const handleForward = useCallback(() => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg) return;
+    setPendingForwardPayload({
+      messages: [{ msg: extractForwardText(msg), attachments: msg.attachments }],
+    });
+    router.push('/im/forward');
+  }, [longPressMsg, closeMenu, router]);
+
+  const handleDelete = useCallback(async () => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg || !roomId || roomId === 'new') return;
+    const self = msg.u?._id === currentRcUserId;
+    const canRecall = self && canRecallOrEdit(msg);
+    if (canRecall && !isOnline) {
+      Alert.alert('提示', '网络不可用，请检查网络连接');
+      return;
+    }
+    if (canRecall) {
+      try {
+        const ok = await deleteMessage(msg._id, roomId);
+        if (ok) {
+          setMessages((p) => p.filter((m) => m._id !== msg._id));
+        } else {
+          Alert.alert('提示', '删除失败，请重试');
+        }
+      } catch {
+        Alert.alert('提示', '删除失败，请重试');
+      }
+    } else {
+      setMessages((p) => p.filter((m) => m._id !== msg._id));
+    }
+  }, [longPressMsg, closeMenu, roomId, currentRcUserId, isOnline]);
+
+  const handleMultiSelect = useCallback(() => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg) return;
+    setMultiSelectMode(true);
+    setSelectedMsgIds(new Set([msg._id]));
+  }, [longPressMsg, closeMenu]);
+
+  /** 多选时根据当前可见范围取消勾选范围外的消息；按钮下面的消息（index < minVis）一律取消 */
+  const trimSelectionToVisibleRange = useCallback(() => {
+    if (!multiSelectModeRef.current || selectedMsgIdsRef.current.size === 0 || messages.length === 0) return;
+    const indices = viewableIndicesRef.current;
+    if (indices.size === 0) return;
+    const selectedIndices = messages
+      .map((m, i) => (selectedMsgIdsRef.current.has(m._id) ? i : -1))
+      .filter((i) => i >= 0);
+    if (selectedIndices.length === 0) return;
+    const minSel = Math.min(...selectedIndices);
+    const maxSel = Math.max(...selectedIndices);
+    const minVis = Math.min(...indices);
+    const minI = Math.max(Math.min(minSel, minVis), minVis);
+    const maxI = Math.max(maxSel, minVis);
+    const keep = new Set<string>();
+    for (let i = minI; i <= maxI; i++) {
+      if (messages[i] && selectedMsgIdsRef.current.has(messages[i]._id)) keep.add(messages[i]._id);
+    }
+    setSelectedMsgIds((prev) => {
+      if (prev.size === keep.size && [...prev].every((id) => keep.has(id))) return prev;
+      return keep;
+    });
+  }, [messages]);
+
+  const onViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
+      viewableIndicesRef.current = new Set(
+        viewableItems.map((v) => v.index).filter((i): i is number => i != null)
+      );
+      trimSelectionToVisibleRange();
+    },
+    [trimSelectionToVisibleRange]
+  );
+
+  /** 选择到这里：只选勾选消息与按钮位置之间的消息；按钮下面的消息（index < minVis）一律取消勾选（列表 inverted，index 0=最新，minVis=底部可见） */
+  const handleSelectToHere = useCallback(() => {
+    if (selectedMsgIds.size === 0 || viewableIndicesRef.current.size === 0 || messages.length === 0) return;
+    const selectedIndices = messages
+      .map((m, i) => (selectedMsgIds.has(m._id) ? i : -1))
+      .filter((i) => i >= 0);
+    if (selectedIndices.length === 0) return;
+    const minSel = Math.min(...selectedIndices);
+    const maxSel = Math.max(...selectedIndices);
+    const minVis = Math.min(...viewableIndicesRef.current);
+    const minI = Math.max(Math.min(minSel, minVis), minVis);
+    const maxI = Math.max(maxSel, minVis);
+    const next = new Set<string>();
+    for (let i = minI; i <= maxI; i++) {
+      if (messages[i]) next.add(messages[i]._id);
+    }
+    setSelectedMsgIds(next);
+  }, [messages, selectedMsgIds]);
+
+  const handleQuote = useCallback(() => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg) return;
+    setQuotedMsg(msg);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  }, [longPressMsg, closeMenu]);
+
+  /** 从消息中提取可编辑的文本（用于撤回后重新编辑） */
+  const getMessageEditableText = useCallback((m: RcMessage): string => {
+    let text = m.msg || '';
+    if (m.attachments?.length) {
+      const parts = m.attachments.map((a) => a.description || a.title || '[附件]');
+      if (text) text += '\n' + parts.join('\n');
+      else text = parts.join('\n');
+    }
+    return text;
+  }, []);
+
+  const handleRecall = useCallback(async () => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg || !roomId || roomId === 'new') return;
+    if (!isOnline) {
+      Alert.alert('提示', '网络不可用，请检查网络连接');
+      return;
+    }
+    const originalText = getMessageEditableText(msg);
+    try {
+      const ok = await deleteMessage(msg._id, roomId);
+      if (ok) {
+        const placeholder: RecallPlaceholder = {
+          _id: `recall_${msg._id}`,
+          t: 'recalled',
+          msg: originalText,
+          ts: msg.ts,
+          u: msg.u,
+          recalledAt: new Date().toISOString(),
+        };
+        setMessages((p) => p.map((m) => (m._id === msg._id ? placeholder : m)));
+        await saveRecallPlaceholder(roomId, placeholder);
+        const { clearRecentSent } = await import('@/src/utils/imRecentSent');
+        await clearRecentSent(roomId);
+        const { notifyMessageRecalled } = await import('@/src/utils/imRecallNotify');
+        notifyMessageRecalled(roomId);
+      } else {
+        Alert.alert('提示', '撤回失败，请重试');
+      }
+    } catch {
+      Alert.alert('提示', '撤回失败，请重试');
+    }
+  }, [longPressMsg, closeMenu, roomId, isOnline, getMessageEditableText]);
+
+  /** 点击「重新编辑」：将撤回的消息内容填入输入框并聚焦 */
+  const handleReEdit = useCallback((recalledText: string) => {
+    setInput(recalledText);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  }, []);
+
+  const handleEditConfirm = useCallback(async () => {
+    const msg = editMsg;
+    if (!msg || !roomId || roomId === 'new') return;
+    const text = editText.trim();
+    if (!text) {
+      Alert.alert('提示', '请输入修改后的内容');
+      return;
+    }
+    if (text === (msg.msg || '')) {
+      setEditMsg(null);
+      setEditText('');
+      return;
+    }
+    if (!isOnline) {
+      Alert.alert('提示', '网络不可用，请检查网络连接');
+      return;
+    }
+    try {
+      const updated = await updateMessage(msg._id, roomId, text);
+      setEditMsg(null);
+      setEditText('');
+      if (updated) {
+        setMessages((p) =>
+          p.map((m) => (m._id === msg._id ? { ...m, msg: text, editedAt: updated.editedAt ?? m.editedAt } : m))
+        );
+      } else {
+        Alert.alert('提示', '编辑失败，请重试');
+      }
+    } catch {
+      Alert.alert('提示', '编辑失败，请重试');
+    }
+  }, [editMsg, editText, roomId, isOnline]);
+
+  // ---------- 音频播放 ----------
+  const [playingUrl, setPlayingUrl] = useState<string | null>(null);
+  const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+
+  /** 构建带认证参数的 RC 文件 URL（用于音频播放等不支持 headers 的场景） */
+  const getAuthenticatedUrl = (path: string): string => {
+    const base = path.startsWith('http') ? path : rcServerUrl + path;
+    const sep = base.includes('?') ? '&' : '?';
+    const uid = rcAuthHeaders['X-User-Id'] || '';
+    const tok = rcAuthHeaders['X-Auth-Token'] || '';
+    return `${base}${sep}rc_uid=${encodeURIComponent(uid)}&rc_token=${encodeURIComponent(tok)}`;
+  };
+
+  const playAudio = async (url: string) => {
+    try {
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      const fullUrl = getAuthenticatedUrl(url);
+      if (playerRef.current) {
+        playerRef.current.remove();
+        playerRef.current = null;
+      }
+      setPlayingUrl(fullUrl);
+      const player = createAudioPlayer(fullUrl);
+      playerRef.current = player;
+      player.play();
+      const iv = setInterval(() => {
+        if (!player.playing && player.currentTime > 0) {
+          clearInterval(iv);
+          setPlayingUrl(null);
+          player.remove();
+          playerRef.current = null;
+        }
+      }, 500);
+    } catch {
+      setPlayingUrl(null);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      playerRef.current?.remove();
+    };
+  }, []);
+
+  // ---------- 底部面板 & 键盘 ----------
+  const [showPanel, setShowPanel] = useState(false);
+  const [showEmojiPanel, setShowEmojiPanel] = useState(false);
+
+  useEffect(() => {
+    const ev = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const sub = Keyboard.addListener(ev, () => {
+      setShowPanel(false);
+      setShowEmojiPanel(false);
+    });
+    return () => sub.remove();
+  }, []);
+
+  const handlePlusPress = () => {
+    if (showPanel) {
+      setShowPanel(false);
+    } else {
+      Keyboard.dismiss();
+      setShowEmojiPanel(false);
+      setShowPanel(true);
+    }
+  };
+
+  const handleEmojiToggle = useCallback(() => {
+    setShowEmojiPanel((prev) => {
+      if (prev) return false;
+      Keyboard.dismiss();
+      setShowPanel(false);
+      return true;
+    });
+  }, []);
+
+  /** 点击空白区域：收起键盘与面板，取消表情/加号选中状态 */
+  const dismissPanels = useCallback(() => {
+    Keyboard.dismiss();
+    setShowPanel(false);
+    setShowEmojiPanel(false);
+  }, []);
+
+  const onEmojiPress = (emoji: string) => {
+    setInput((prev) => {
+      const next = prev + emoji;
+      return next.length > 2000 ? prev : next;
+    });
+  };
+
+  // ---------- 图片预览 ----------
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  // ---------- RC 文件工具 ----------
+  const getRcFileUrl = (path?: string): string => {
+    if (!path) return '';
+    return path.startsWith('http') ? path : rcServerUrl + path;
+  };
+  const getRcImageSource = (path?: string) => {
+    const uri = getRcFileUrl(path);
+    if (!uri) return undefined;
+    return { uri, headers: rcAuthHeaders };
+  };
+
+  const isSelf = (m: RcMessage) => m.u?._id === currentRcUserId;
+
+  // ═══════════════════════════════════════════════════
+  // 渲染：消息气泡
+  // ═══════════════════════════════════════════════════
+
+  const renderMessage = ({ item, index }: { item: RcMessage; index: number }) => {
+    const showTime = needTimeDivider(messages, index);
+
+    // 系统消息：仅建群时显示「群聊参与人：xxx」；改群名等其它系统消息不展示
+    if (item.t) {
+      if (item.t === 'room_created') {
+        const systemText =
+          groupMemberNames.length > 0
+            ? `群聊参与人：${groupMemberNames.join('、')}`
+            : '群聊已创建';
+        return (
+          <View>
+            {showTime && (
+              <View style={s.timeDivider}>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts)}</Text>
+              </View>
+            )}
+            <View style={s.systemMsgWrap}>
+              <Text style={s.systemMsgText}>{systemText}</Text>
+            </View>
+          </View>
+        );
+      }
+      if (item.t === 'recalled') {
+        const recalledAt = (item as RcMessage & { recalledAt?: string }).recalledAt;
+        const within3Min = recalledAt && Date.now() - new Date(recalledAt).getTime() <= RECALL_EDIT_MAX_AGE_MS;
+        return (
+          <View>
+            {showTime && (
+              <View style={s.timeDivider}>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts)}</Text>
+              </View>
+            )}
+            <View style={[s.systemMsgWrap, { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }]}>
+              <Text style={s.systemMsgText}>你撤回了一条消息</Text>
+              {within3Min && (
+                <>
+                  <Text style={s.systemMsgText}> </Text>
+                  <Pressable onPress={() => handleReEdit(item.msg || '')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Text style={s.recallReEditText}>重新编辑</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          </View>
+        );
+      }
+      return null;
+    }
+
+    const self = isSelf(item);
+    const senderName = item.u?.name || item.u?.username || '?';
+    const color = avatarColor(senderName);
+    const initial = senderName.charAt(0);
+
+    const imageAtts = item.attachments?.filter((a) => a.image_url) ?? [];
+    const audioAtts = item.attachments?.filter((a) => a.audio_url) ?? [];
+    const fileAtts =
+      item.attachments?.filter((a) => a.title_link && !a.image_url && !a.audio_url) ?? [];
+    const hasAttachments = imageAtts.length > 0 || audioAtts.length > 0 || fileAtts.length > 0;
+    const hasText = !!(item.msg && String(item.msg).trim()) && !hasAttachments;
+    /** 空消息（无文本无附件）不渲染，避免显示空白气泡 */
+    if (!hasText && !hasAttachments) return null;
+
+    // 头像：有系统用户真实头像则显示，否则显示姓名首字
+    const rcUsername = item.u?.username || '';
+    const avatarUri = avatarMapRef.current[rcUsername] || null;
+    const AvatarView = avatarUri ? (
+      <Image source={{ uri: avatarUri }} style={s.avatarImg} />
+    ) : (
+      <View style={[s.avatar, { backgroundColor: color }]}>
+        <Text style={s.avatarText}>{initial}</Text>
+      </View>
+    );
+    // 对方头像可点击进入用户资料（仅芋道用户 yu_<id>）
+    const yudaoIdFromRc = rcUsername.startsWith('yu_') ? parseInt(rcUsername.slice(3), 10) : null;
+    const canGoProfile = !self && typeof yudaoIdFromRc === 'number' && !Number.isNaN(yudaoIdFromRc);
+    const AvatarWrap = canGoProfile ? (
+      <Pressable onPress={() => router.push(`/contact-detail/${yudaoIdFromRc}`)}>{AvatarView}</Pressable>
+    ) : (
+      AvatarView
+    );
+
+    // 群聊：仅他人消息在头像上方显示昵称，与气泡上边对齐；自己发的不显示昵称
+    const isGroup = type === 'p';
+    const showSenderName = isGroup && !self;
+    const displayName = showSenderName
+      ? (nameMapRef.current[rcUsername] || item.u?.name || item.u?.username || '?')
+      : '';
+    const AvatarBlock = showSenderName ? (
+      <View style={s.avatarCol}>
+        <Text style={s.senderName} numberOfLines={1}>{displayName}</Text>
+        {AvatarWrap}
+      </View>
+    ) : (
+      AvatarWrap
+    );
+
+    const isSelected = multiSelectMode && selectedMsgIds.has(item._id);
+    const handleMsgLongPress = () => {
+      if (multiSelectMode) return;
+      setLongPressMsg(item);
+      const ref = msgMeasureRef.current[item._id] as { measure?: (f: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void } | null;
+      const doMeasure = () => {
+        if (ref?.measure) {
+          ref.measure((_x, _y, w, h, pageX, pageY) => {
+            setMenuPosition({ x: pageX, y: pageY, w, h });
+          });
+        } else {
+          setMenuPosition(null);
+        }
+      };
+      InteractionManager.runAfterInteractions(() => {
+        requestAnimationFrame(doMeasure);
+      });
+    };
+    const toggleSelect = () => {
+      if (!multiSelectMode) return;
+      setSelectedMsgIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(item._id)) next.delete(item._id);
+        else next.add(item._id);
+        return next;
+      });
+    };
+
+    return (
+      <View>
+        {/* 时间分割线 */}
+        {showTime && (
+          <View style={s.timeDivider}>
+            <Text style={s.timeDividerText}>{formatTimeDivider(item.ts)}</Text>
+          </View>
+        )}
+
+        {/* 消息行：群聊时昵称与气泡顶部对齐；多选模式下可点击切换选中 */}
+        <Pressable
+          style={[
+            s.msgRow,
+            self && s.msgRowSelf,
+            isSelected && s.msgRowSelected,
+            multiSelectMode && s.msgRowMultiSelect,
+          ]}
+          onPress={multiSelectMode ? toggleSelect : undefined}
+        >
+          {!self && AvatarBlock}
+
+          <Pressable
+            style={[s.msgContent, self && s.msgContentSelf]}
+            onPress={multiSelectMode ? toggleSelect : undefined}
+            onLongPress={handleMsgLongPress}
+            delayLongPress={400}
+          >
+            {/* 文本气泡（作为首个内容时用于菜单定位测量） */}
+            {hasText && (
+              <View
+                ref={(r) => { if (r) (msgMeasureRef.current as Record<string, unknown>)[item._id] = r; }}
+                collapsable={false}
+                style={[s.bubble, self ? s.bubbleSelf : s.bubbleOther]}
+              >
+                <Text style={s.bubbleText}>{item.msg}</Text>
+              </View>
+            )}
+
+            {/* 图片（仅图片无文本时，首图用于菜单定位测量） */}
+            {imageAtts.map((att, i) => {
+              const src = getRcImageSource(att.image_url);
+              if (!src) return null;
+              const isFirst = !hasText && i === 0;
+              return (
+                <Pressable
+                  key={`img-${i}`}
+                  ref={isFirst ? (r) => { if (r) (msgMeasureRef.current as Record<string, unknown>)[item._id] = r; } : undefined}
+                  {...(isFirst && { collapsable: false })}
+                  onPress={multiSelectMode ? toggleSelect : () => setPreviewUrl(getRcFileUrl(att.image_url))}
+                  onLongPress={handleMsgLongPress}
+                  delayLongPress={400}
+                  style={!isFirst && { marginTop: 4 }}
+                >
+                  <Image source={src} style={s.imgAtt} resizeMode="cover" />
+                </Pressable>
+              );
+            })}
+
+            {/* 语音（仅语音无文本图片时，首条用于菜单定位测量） */}
+            {audioAtts.map((att, i) => {
+              const full = getAuthenticatedUrl(att.audio_url!);
+              const playing = playingUrl === full;
+              const isFirstContent = !hasText && imageAtts.length === 0 && i === 0;
+              return (
+                <Pressable
+                  key={`aud-${i}`}
+                  ref={isFirstContent ? (r) => { if (r) (msgMeasureRef.current as Record<string, unknown>)[item._id] = r; } : undefined}
+                  {...(isFirstContent && { collapsable: false })}
+                  style={[s.audioBubble, self ? s.bubbleSelf : s.bubbleOther]}
+                  onPress={multiSelectMode ? toggleSelect : () => !playing && playAudio(att.audio_url!)}
+                  onLongPress={handleMsgLongPress}
+                  delayLongPress={400}
+                >
+                  <Ionicons
+                    name={playing ? 'volume-high' : 'play'}
+                    size={16}
+                    color="#000"
+                  />
+                  <Text style={s.audioText}>
+                    {playing ? '播放中...' : att.description || '语音消息'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+
+            {/* 文件（仅文件无文本图片语音时，首条用于菜单定位测量） */}
+            {fileAtts.map((att, i) => {
+              const isFirstContent = !hasText && imageAtts.length === 0 && audioAtts.length === 0 && i === 0;
+              return (
+              <Pressable
+                key={`f-${i}`}
+                ref={isFirstContent ? (r) => { if (r) (msgMeasureRef.current as Record<string, unknown>)[item._id] = r; } : undefined}
+                {...(isFirstContent && { collapsable: false })}
+                style={[s.fileBubble, self ? s.bubbleSelf : s.bubbleOther]}
+                onPress={multiSelectMode ? toggleSelect : () => Linking.openURL(getRcFileUrl(att.title_link))}
+                onLongPress={handleMsgLongPress}
+                delayLongPress={400}
+              >
+                <Ionicons name="document-outline" size={20} color="#666" />
+                <Text style={s.fileText} numberOfLines={2}>
+                  {att.title || '文件'}
+                </Text>
+              </Pressable>
+            );})}
+            {/* 私聊自己的消息：已读/未读 */}
+            {self && type === 'd' && (
+              <Text
+                style={[
+                  s.readReceiptText,
+                  readReceiptMap[item._id] ? s.readReceiptRead : s.readReceiptUnread,
+                ]}
+              >
+                {readReceiptMap[item._id] ? '已读' : '未读'}
+              </Text>
+            )}
+          </Pressable>
+
+          {self && AvatarBlock}
+          {multiSelectMode && (
+            <View style={s.msgCheckWrap}>
+              <Ionicons
+                name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+                size={22}
+                color={isSelected ? '#07C160' : '#999'}
+              />
+            </View>
+          )}
+        </Pressable>
+      </View>
+    );
+  };
+
+  // ═══════════════════════════════════════════════════
+  // 操作面板项
+  // ═══════════════════════════════════════════════════
+
+  const actionItems: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }[] = [
+    { icon: 'image-outline', label: '照片', onPress: handlePickImage },
+    { icon: 'camera-outline', label: '拍摄', onPress: handleCamera },
+    { icon: 'folder-outline', label: '文件', onPress: handlePickFile },
+  ];
+
+  // ═══════════════════════════════════════════════════
+  // 主渲染
+  // ═══════════════════════════════════════════════════
+
+  if (!roomId) {
+    return (
+      <View style={s.centered}>
+        <Text style={s.emptyText}>无效房间</Text>
+      </View>
+    );
+  }
+
+  const hasText = input.trim().length > 0;
+
+  return (
+    <View style={s.page}>
+      {/* 顶部安全区域（白色） */}
+      <View style={{ height: insets.top, backgroundColor: '#fff' }} />
+      {/* ========== 自定义 Header ========== */}
+      <View style={s.header}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          activeOpacity={0.5}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          style={s.headerBack}
+        >
+          <Text style={s.headerBackIcon}>{'‹'}</Text>
+        </TouchableOpacity>
+        <Text style={s.headerTitle} numberOfLines={1}>
+          {type === 'p' && groupMemberNames.length > 0 ? `${headerName}(${groupMemberNames.length})` : headerName}
+        </Text>
+        {type === 'p' ? (
+          <TouchableOpacity
+            onPress={() => router.push({ pathname: '/im/group/[roomId]', params: { roomId: roomId!, name: headerName } })}
+            style={s.headerBack}
+          >
+            <Ionicons name="ellipsis-horizontal" size={22} color="#333" />
+          </TouchableOpacity>
+        ) : type === 'd' ? (
+          <TouchableOpacity
+            onPress={() =>
+              router.push({
+                pathname: '/im/room-detail',
+                params: { roomId: roomId!, roomType: type, name: headerName, otherUserId: otherUserId || '' },
+              } as any)
+            }
+            style={s.headerBack}
+          >
+            <Ionicons name="ellipsis-horizontal" size={22} color="#333" />
+          </TouchableOpacity>
+        ) : (
+          <View style={s.headerBack} />
+        )}
+      </View>
+
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
+      >
+      {/* ========== 群聊参与人（固定顶部） ========== */}
+      {!loading && type === 'p' && groupMemberNames.length > 0 && (
+        <View style={s.membersBlockTop}>
+          <Text style={s.systemMsgText}>群聊参与人：{groupMemberNames.join('、')}</Text>
+        </View>
+      )}
+      {/* ========== 消息列表 ========== */}
+      {loading ? (
+        <View style={s.centered}>
+          <ActivityIndicator size="large" color="#999" />
+        </View>
+      ) : (
+        <View style={s.flatListWrap}>
+          {/* 选择到这里：多选时浮动在聊天区左下角 */}
+          {multiSelectMode && (
+            <TouchableOpacity
+              style={[s.selectToHereFloating, { bottom: 16, left: 12 }, selectedMsgIds.size === 0 && s.multiSelectBtnDisabled]}
+              onPress={handleSelectToHere}
+              disabled={selectedMsgIds.size === 0}
+            >
+              <Ionicons name="arrow-up" size={16} color="#fff" style={{ marginRight: 4 }} />
+              <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>选择到这里</Text>
+            </TouchableOpacity>
+          )}
+          <FlatList
+            ref={flatListRef}
+            style={s.flatList}
+            inverted
+            data={messages}
+            keyExtractor={(m) => m._id}
+            contentContainerStyle={s.listContent}
+            renderItem={renderMessage}
+            onEndReached={loadMoreHistory}
+            onEndReachedThreshold={0.3}
+            viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+            onViewableItemsChanged={onViewableItemsChanged}
+            onMomentumScrollEnd={trimSelectionToVisibleRange}
+            onScrollEndDrag={trimSelectionToVisibleRange}
+            ListFooterComponent={
+              loadingMore ? (
+                <View style={s.loadMoreWrap}>
+                  <ActivityIndicator size="small" color="#999" />
+                  <Text style={s.loadMoreText}>加载更多...</Text>
+                </View>
+              ) : null
+            }
+            ListEmptyComponent={
+              <View style={s.centered}>
+                <Text style={s.emptyText}>暂无消息</Text>
+              </View>
+            }
+            keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={() => {
+              Keyboard.dismiss();
+              setShowPanel(false);
+              setShowEmojiPanel(false);
+              setLongPressMsg(null);
+              setMenuPosition(null);
+            }}
+          />
+          {/* 面板打开时：列表区域盖一层透明可点击层，点击即关闭面板 */}
+          {(showPanel || showEmojiPanel) && (
+            <Pressable
+              style={s.panelOverlay}
+              onPress={dismissPanels}
+            />
+          )}
+        </View>
+      )}
+
+      {/* ========== 录音浮层 ========== */}
+      {isRecording && (
+        <View style={s.recordOverlay}>
+          <View style={s.recordPanel}>
+            <View style={s.recordMicCircle}>
+              <Ionicons name="mic" size={36} color="#fff" />
+            </View>
+            <Text style={s.recordTimer}>{recordDurationSec}″</Text>
+            <Text style={s.recordHint}>松开发送</Text>
+          </View>
+        </View>
+      )}
+
+      {/* ========== 图片全屏预览 ========== */}
+      {!!previewUrl && (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setPreviewUrl(null)}>
+          <Pressable style={s.previewOverlay} onPress={() => setPreviewUrl(null)}>
+            <Image
+              source={{ uri: previewUrl, headers: rcAuthHeaders }}
+              style={s.previewImage}
+              resizeMode="contain"
+            />
+            <Text style={s.previewHint}>点击任意区域关闭</Text>
+          </Pressable>
+        </Modal>
+      )}
+
+      {/* ========== 对方正在输入 ========== */}
+      {typingUsername && (
+        <View style={s.typingWrap}>
+          <Text style={s.typingText}>{typingUsername}正在输入...</Text>
+        </View>
+      )}
+      {/* ========== 上传进度条 ========== */}
+      {uploadProgress > 0 && uploadProgress < 100 && (
+        <View style={s.uploadProgressWrap}>
+          <View style={s.uploadProgressBar}>
+            <View style={[s.uploadProgressFill, { width: `${uploadProgress}%` }]} />
+          </View>
+          <Text style={s.uploadProgressText}>{uploadProgress}%</Text>
+        </View>
+      )}
+      {/* ========== 多选模式底部栏 ========== */}
+      {multiSelectMode && (
+        <View style={[s.multiSelectBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <TouchableOpacity style={s.multiSelectBtn} onPress={() => setMultiSelectMode(false)}>
+            <Text style={s.multiSelectBtnText}>取消</Text>
+          </TouchableOpacity>
+          <Text style={s.multiSelectCount}>已选 {selectedMsgIds.size} 条</Text>
+          <TouchableOpacity
+            style={[s.multiSelectBtn, s.multiSelectBtnPrimary]}
+            onPress={async () => {
+              if (selectedMsgIds.size === 0) return;
+              const ids = Array.from(selectedMsgIds);
+              const self = ids.every((id) => {
+                const m = messages.find((mm) => mm._id === id);
+                return m?.u?._id === currentRcUserId;
+              });
+              const canRecall = self && ids.every((id) => {
+                const m = messages.find((mm) => mm._id === id);
+                return m && canRecallOrEdit(m);
+              });
+              if (canRecall && isOnline && roomId && roomId !== 'new') {
+                for (const id of ids) {
+                  const ok = await deleteMessage(id, roomId);
+                  if (ok) setMessages((p) => p.filter((m) => m._id !== id));
+                }
+              } else {
+                setMessages((p) => p.filter((m) => !selectedMsgIds.has(m._id)));
+              }
+              setMultiSelectMode(false);
+              setSelectedMsgIds(new Set());
+            }}
+          >
+            <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>删除</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.multiSelectBtn, s.multiSelectBtnPrimary]}
+            onPress={() => {
+              const toForward = messages.filter((m) => selectedMsgIds.has(m._id));
+              if (toForward.length === 0) return;
+              setPendingForwardPayload({
+                messages: toForward.map((m) => ({ msg: extractForwardText(m), attachments: m.attachments })),
+              });
+              setMultiSelectMode(false);
+              setSelectedMsgIds(new Set());
+              router.push('/im/forward');
+            }}
+          >
+            <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>转发</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {/* ========== 引用消息栏（多选模式下隐藏）========== */}
+      {quotedMsg && !multiSelectMode && (
+        <View style={s.quotedBar}>
+          <View style={s.quotedContent}>
+            <Text style={s.quotedLabel}>引用</Text>
+            <Text style={s.quotedText} numberOfLines={1}>
+              {quotedMsg.msg || (quotedMsg.attachments?.length ? '[图片/文件]' : '')}
+            </Text>
+          </View>
+          <TouchableOpacity onPress={() => setQuotedMsg(null)} style={s.quotedClose}>
+            <Ionicons name="close-circle" size={22} color="#999" />
+          </TouchableOpacity>
+        </View>
+      )}
+      {/* ========== 输入栏（多选模式下隐藏）========== */}
+      {!multiSelectMode && (
+      <>
+      <View style={s.inputBar}>
+        {/* 语音/键盘切换 */}
+        <Pressable style={s.inputIcon} onPress={handleVoiceToggle}>
+          <Ionicons
+            name={voiceMode ? 'keypad-outline' : 'mic-outline'}
+            size={26}
+            color="#333"
+          />
+        </Pressable>
+
+        {/* 中间区域：文本输入 或 按住说话 */}
+        {voiceMode ? (
+          <Pressable
+            style={({ pressed }) => [s.holdToTalk, pressed && s.holdToTalkActive]}
+            onPressIn={handleVoicePressIn}
+            onPressOut={handleVoicePressOut}
+          >
+            <Text style={s.holdToTalkText}>
+              {isRecording ? '松开 发送' : '按住 说话'}
+            </Text>
+          </Pressable>
+        ) : (
+          <TextInput
+            ref={inputRef}
+            style={s.textInput}
+            placeholder="输入消息..."
+            placeholderTextColor="#bbb"
+            value={input}
+            onChangeText={setInput}
+            multiline
+            maxLength={2000}
+            editable={!sending}
+            onFocus={() => { setShowPanel(false); setShowEmojiPanel(false); }}
+          />
+        )}
+
+        {/* 表情：TouchableOpacity + hitSlop 确保点击有反应 */}
+        <TouchableOpacity
+          style={s.inputIcon}
+          onPress={handleEmojiToggle}
+          activeOpacity={0.6}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        >
+          <Ionicons
+            name="happy-outline"
+            size={26}
+            color={showEmojiPanel ? '#1aad19' : '#333'}
+          />
+        </TouchableOpacity>
+
+        {/* +  / 发送 */}
+        {hasText && !voiceMode ? (
+          <Pressable
+            style={[s.sendBtn, sending && s.sendBtnDisabled]}
+            onPress={handleSend}
+            disabled={sending}
+          >
+            <Text style={s.sendBtnText}>发送</Text>
+          </Pressable>
+        ) : (
+          <Pressable style={s.inputIcon} onPress={handlePlusPress}>
+            <Ionicons name="add-circle-outline" size={28} color="#333" />
+          </Pressable>
+        )}
+      </View>
+
+      {/* ========== 操作面板 ========== */}
+      {showPanel && (
+        <View style={[s.actionPanel, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <View style={s.actionGrid}>
+            {actionItems.map((item) => (
+              <Pressable key={item.label} style={s.actionItem} onPress={item.onPress}>
+                <View style={s.actionIconWrap}>
+                  <Ionicons name={item.icon} size={28} color="#333" />
+                </View>
+                <Text style={s.actionLabel}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* ========== 表情面板 ========== */}
+      {showEmojiPanel && (
+        <View style={[s.emojiPanel, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <ScrollView
+            style={s.emojiScroll}
+            contentContainerStyle={s.emojiGrid}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {EMOJI_LIST.map((emoji, index) => (
+              <TouchableOpacity
+                key={`${emoji}-${index}`}
+                style={s.emojiItem}
+                onPress={() => onEmojiPress(emoji)}
+                activeOpacity={0.5}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={s.emojiChar}>{emoji}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* ========== 消息长按菜单（气泡上方，微信风格）========== */}
+      {longPressMsg && (
+        <Modal visible transparent animationType="fade">
+          <Pressable style={s.actionMenuOverlay} onPress={closeMenu}>
+            {menuPosition && (() => {
+              const menuWidth = 280;
+              const offsetAbove = menuRenderedHeight;
+              let top = menuPosition.y - offsetAbove;
+              const minTop = insets.top + 12;
+              const maxTop = winH - menuRenderedHeight - insets.bottom - 20;
+              top = Math.max(minTop, Math.min(top, maxTop));
+              const leftRaw = menuPosition.x + menuPosition.w / 2 - menuWidth / 2;
+              const left = Math.max(12, Math.min(leftRaw, winW - menuWidth - 12));
+              return (
+              <Pressable
+                style={[
+                  s.msgActionMenuWrap,
+                  { top, left },
+                ]}
+                onPress={() => {}}
+                onLayout={(e) => {
+                  const { height } = e.nativeEvent.layout;
+                  if (height > 0 && Math.abs(height - menuRenderedHeight) > 1) setMenuRenderedHeight(height);
+                }}
+              >
+                <View style={s.msgActionMenu}>
+                  <View style={s.msgActionRow}>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleCopy} activeOpacity={0.6}>
+                      <Ionicons name="copy-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>复制</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleForward} activeOpacity={0.6}>
+                      <Ionicons name="arrow-redo-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>转发</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleDelete} activeOpacity={0.6}>
+                      <Ionicons name="trash-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>删除</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleQuote} activeOpacity={0.6}>
+                      <Ionicons name="chatbubble-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>引用</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleMultiSelect} activeOpacity={0.6}>
+                      <Ionicons name="checkbox-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>多选</Text>
+                    </TouchableOpacity>
+                    {longPressMsg && longPressMsg.u?._id === currentRcUserId && canRecallOrEdit(longPressMsg) && (
+                      <TouchableOpacity style={s.msgActionItem} onPress={handleRecall} activeOpacity={0.6}>
+                        <Ionicons name="arrow-undo-outline" size={20} color="#fff" />
+                        <Text style={s.msgActionLabel}>撤回</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+                <View style={s.msgActionArrow} />
+              </Pressable>
+            );})()}
+            {!menuPosition && (
+              <View style={[s.msgActionMenuWrap, s.msgActionMenuFallback]}>
+                <View style={s.msgActionMenu}>
+                  <View style={s.msgActionRow}>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleCopy} activeOpacity={0.6}>
+                      <Ionicons name="copy-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>复制</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleForward} activeOpacity={0.6}>
+                      <Ionicons name="arrow-redo-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>转发</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleDelete} activeOpacity={0.6}>
+                      <Ionicons name="trash-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>删除</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleQuote} activeOpacity={0.6}>
+                      <Ionicons name="chatbubble-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>引用</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.msgActionItem} onPress={handleMultiSelect} activeOpacity={0.6}>
+                      <Ionicons name="checkbox-outline" size={20} color="#fff" />
+                      <Text style={s.msgActionLabel}>多选</Text>
+                    </TouchableOpacity>
+                    {longPressMsg && longPressMsg.u?._id === currentRcUserId && canRecallOrEdit(longPressMsg) && (
+                      <TouchableOpacity style={s.msgActionItem} onPress={handleRecall} activeOpacity={0.6}>
+                        <Ionicons name="arrow-undo-outline" size={20} color="#fff" />
+                        <Text style={s.msgActionLabel}>撤回</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+                <View style={s.msgActionArrow} />
+              </View>
+            )}
+          </Pressable>
+        </Modal>
+      )}
+
+      {/* 没有面板时的底部安全区留白 */}
+      {!showPanel && !showEmojiPanel && insets.bottom > 0 && (
+        <View style={{ height: insets.bottom, backgroundColor: INPUT_BAR_BG }} />
+      )}
+      </>
+      )}
+
+      {/* ========== 编辑消息弹窗 ========== */}
+      {editMsg && (
+        <Modal visible transparent animationType="slide">
+          <View style={s.editOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => { setEditMsg(null); setEditText(''); }} />
+            <Pressable style={[s.editBox, { paddingBottom: insets.bottom + 16 }]} onPress={() => {}}>
+              <Text style={s.editTitle}>编辑消息</Text>
+              <TextInput
+                style={s.editInput}
+                value={editText}
+                onChangeText={setEditText}
+                multiline
+                maxLength={2000}
+                placeholder="请输入修改后的内容"
+                placeholderTextColor="#999"
+                autoFocus
+              />
+              <View style={s.editActions}>
+                <TouchableOpacity style={s.editBtnCancel} onPress={() => { setEditMsg(null); setEditText(''); }}>
+                  <Text style={s.editBtnCancelText}>取消</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[s.editBtnOk, !editText.trim() && s.editBtnDisabled]}
+                  onPress={handleEditConfirm}
+                  disabled={!editText.trim()}
+                >
+                  <Text style={s.editBtnOkText}>确定</Text>
+                </TouchableOpacity>
+              </View>
+            </Pressable>
+          </View>
+        </Modal>
+      )}
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// 样式
+// ═══════════════════════════════════════════════════
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: PAGE_BG },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { fontSize: 14, color: '#999' },
+  membersBlockTop: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    backgroundColor: PAGE_BG,
+  },
+  listContent: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 },
+  loadMoreWrap: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 8,
+  },
+  loadMoreText: { fontSize: 12, color: '#999' },
+  flatListWrap: { flex: 1, position: 'relative' },
+  flatList: { flex: 1 },
+  /** 表情/加号面板打开时覆盖在列表上的透明层，点击即关闭面板 */
+  panelOverlay: {
+    ...StyleSheet.absoluteFillObject,
+  },
+
+  // -------- 自定义 Header --------
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+    backgroundColor: '#fff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E0E0E0',
+  },
+  headerBack: {
+    width: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerBackIcon: {
+    fontSize: 32,
+    lineHeight: 34,
+    color: '#333',
+    fontWeight: '300',
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#333',
+  },
+
+  // -------- 时间分割 --------
+  timeDivider: { alignItems: 'center', marginVertical: 12 },
+  timeDividerText: {
+    fontSize: 12,
+    color: '#BBBBBB',
+    backgroundColor: '#DEDEDE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+
+  systemMsgWrap: { alignItems: 'center', marginVertical: 10, paddingHorizontal: 16 },
+  systemMsgText: { fontSize: 12, color: '#999', textAlign: 'center' },
+  recallReEditText: { fontSize: 12, color: '#576B95' },
+
+  // -------- 消息行 --------
+  msgRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 16,
+    position: 'relative',
+  },
+  msgRowSelf: { justifyContent: 'flex-end' },
+  msgRowSelected: { backgroundColor: 'rgba(7,193,96,0.08)', borderRadius: 4 },
+  msgRowMultiSelect: { paddingLeft: 32 },
+  msgCheckWrap: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  msgContent: { marginHorizontal: 8, maxWidth: BUBBLE_MAX_W, alignSelf: 'flex-start' },
+  msgContentSelf: { alignItems: 'flex-end' },
+
+  // -------- 头像（群聊时外包一层：昵称 + 头像）--------
+  avatarCol: {
+    width: AVATAR_SIZE,
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+  },
+  senderName: {
+    fontSize: 11,
+    color: '#888',
+    marginBottom: 2,
+    textAlign: 'center',
+    maxWidth: AVATAR_SIZE,
+  },
+  avatar: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarImg: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: 6,
+  },
+  avatarText: { color: '#fff', fontSize: 18, fontWeight: '600' },
+
+  // -------- 气泡 --------
+  bubble: {
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    maxWidth: '100%',
+  },
+  bubbleSelf: { backgroundColor: SELF_BUBBLE },
+  bubbleOther: { backgroundColor: OTHER_BUBBLE },
+  bubbleText: { fontSize: 16, color: '#111', lineHeight: 22 },
+
+  readReceiptText: {
+    fontSize: 11,
+    marginTop: 2,
+    alignSelf: 'flex-end',
+  },
+  readReceiptRead: { color: '#07C160' },
+  readReceiptUnread: { color: '#999' },
+
+  quotedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#f5f5f5',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#e0e0e0',
+  },
+  quotedContent: { flex: 1 },
+  quotedLabel: { fontSize: 12, color: '#07C160', marginBottom: 2 },
+  quotedText: { fontSize: 14, color: '#333' },
+  quotedClose: { padding: 8 },
+
+  multiSelectBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#fff',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#e0e0e0',
+    gap: 12,
+  },
+  multiSelectBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 6,
+    backgroundColor: '#eee',
+  },
+  multiSelectBtnPrimary: { backgroundColor: '#07C160' },
+  selectToHereFloating: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    backgroundColor: '#FF9A3C',
+    zIndex: 10,
+  },
+  multiSelectBtnSelectToHere: {
+    backgroundColor: '#FF9A3C',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  multiSelectBtnDisabled: { opacity: 0.5 },
+  multiSelectBtnText: { fontSize: 15, color: '#333', fontWeight: '500' },
+  multiSelectCount: { flex: 1, fontSize: 14, color: '#666', textAlign: 'center' },
+
+  editOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+  },
+  editBox: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    padding: 20,
+  },
+  editTitle: { fontSize: 17, fontWeight: '600', color: '#333', marginBottom: 12 },
+  editInput: {
+    backgroundColor: '#F5F5F5',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: '#111',
+    minHeight: 80,
+    maxHeight: 150,
+    textAlignVertical: 'top',
+  },
+  editActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 16,
+    gap: 12,
+  },
+  editBtnCancel: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
+  editBtnCancelText: { fontSize: 16, color: '#666' },
+  editBtnOk: {
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    backgroundColor: '#07C160',
+    borderRadius: 8,
+  },
+  editBtnDisabled: { opacity: 0.5 },
+  editBtnOkText: { fontSize: 16, color: '#fff', fontWeight: '600' },
+
+  // -------- 图片附件 --------
+  imgAtt: {
+    width: 180,
+    height: 180,
+    borderRadius: 4,
+    backgroundColor: '#ddd',
+  },
+
+  // -------- 语音气泡 --------
+  audioBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 4,
+    gap: 6,
+    minWidth: 100,
+  },
+  audioText: { fontSize: 15, color: '#111' },
+
+  // -------- 文件气泡 --------
+  fileBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 4,
+    gap: 8,
+    maxWidth: '100%',
+  },
+  fileText: { fontSize: 14, color: '#333', flex: 1 },
+
+  // -------- 录音浮层 --------
+  recordOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    zIndex: 100,
+  },
+  recordPanel: {
+    width: 160,
+    height: 160,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  recordMicCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  recordTimer: { color: '#fff', fontSize: 22, fontWeight: '600' },
+  recordHint: { color: 'rgba(255,255,255,0.65)', fontSize: 13 },
+
+  // -------- 图片预览 --------
+  previewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.93)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewImage: {
+    width: SCREEN_W,
+    height: Dimensions.get('window').height * 0.75,
+  },
+  previewHint: {
+    position: 'absolute',
+    bottom: 60,
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 13,
+  },
+
+  // -------- 打字状态 --------
+  typingWrap: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    backgroundColor: INPUT_BAR_BG,
+  },
+  typingText: {
+    fontSize: 12,
+    color: '#07C160',
+  },
+  // -------- 上传进度 --------
+  uploadProgressWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: INPUT_BAR_BG,
+    gap: 8,
+  },
+  uploadProgressBar: {
+    flex: 1,
+    height: 4,
+    backgroundColor: '#ddd',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  uploadProgressFill: {
+    height: '100%',
+    backgroundColor: '#07C160',
+    borderRadius: 2,
+  },
+  uploadProgressText: {
+    fontSize: 12,
+    color: '#666',
+    minWidth: 36,
+  },
+  // -------- 输入栏 --------
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    backgroundColor: INPUT_BAR_BG,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#D9D9D9',
+    zIndex: 10,
+    ...(Platform.OS === 'android' ? { elevation: 4 } : {}),
+  },
+  inputIcon: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  textInput: {
+    flex: 1,
+    minHeight: 36,
+    maxHeight: 100,
+    backgroundColor: '#fff',
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 16,
+    color: '#111',
+    lineHeight: 22,
+  },
+  holdToTalk: {
+    flex: 1,
+    height: 36,
+    backgroundColor: '#fff',
+    borderRadius: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#D9D9D9',
+  },
+  holdToTalkActive: {
+    backgroundColor: '#C8C8C8',
+  },
+  holdToTalkText: { fontSize: 16, color: '#333', fontWeight: '500' },
+  sendBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+    backgroundColor: '#07C160',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 4,
+  },
+  sendBtnDisabled: { opacity: 0.5 },
+  sendBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+
+  // -------- 操作面板 --------
+  actionPanel: {
+    backgroundColor: ACTION_PANEL_BG,
+    paddingVertical: 20,
+    paddingHorizontal: 24,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#D9D9D9',
+  },
+  actionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 20,
+  },
+  actionItem: {
+    width: (SCREEN_W - 48 - 60) / 4,
+    alignItems: 'center',
+    gap: 8,
+  },
+  actionIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  actionLabel: { fontSize: 12, color: '#666' },
+
+  // -------- 表情面板 --------
+  emojiPanel: {
+    height: 260,
+    backgroundColor: ACTION_PANEL_BG,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#D9D9D9',
+  },
+  emojiScroll: { flex: 1, minHeight: 0 },
+  emojiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 10,
+    paddingVertical: 12,
+    gap: 4,
+  },
+  emojiItem: {
+    width: 48,
+    height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emojiChar: { fontSize: 30 },
+
+  // -------- 消息操作菜单（长按，气泡正上方，无蒙版）--------
+  actionMenuOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  msgActionMenuWrap: {
+    position: 'absolute',
+    alignItems: 'center',
+    alignSelf: 'center',
+  },
+  msgActionMenuFallback: {
+    top: '30%',
+    left: (SCREEN_W - 280) / 2,
+  },
+  msgActionMenu: {
+    backgroundColor: 'rgba(55,55,55,0.96)',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    width: 280,
+  },
+  msgActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  msgActionItem: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+    minWidth: 36,
+    paddingHorizontal: 2,
+  },
+  msgActionLabel: {
+    fontSize: 12,
+    color: '#fff',
+    marginTop: 4,
+  },
+  msgActionArrow: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: 'rgba(55,55,55,0.96)',
+    marginTop: -1,
+  },
+
+});

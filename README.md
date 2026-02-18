@@ -90,8 +90,37 @@ npm run android:auto
    ```
 3. 若 CocoaPods 本身慢，可确认 Podfile 顶部有：
    `source 'https://mirrors.tuna.tsinghua.edu.cn/git/CocoaPods/Specs.git'`
+4. 若报错 `Unable to find a specification for AlicloudPush`，需在 Podfile 顶部添加阿里云 specs 源：
+   `source 'https://github.com/aliyun/aliyun-specs.git'`（项目已配置）
 
 海外用户若不需要镜像，可不设 `ENTERPRISE_REPOSITORY`（或注释掉 Podfile 里 `source` 那一行），直接 `npx expo run:ios`。
+
+### iOS：xcodebuild 报 "Unable to find a destination matching the provided destination specifier"
+
+**原因**：Expo 会从系统（simctl）拿到当前/已启动的模拟器 UDID，并传给 `xcodebuild -destination id=...`。在部分 Xcode 版本（尤其是 Xcode 16 搭配较新 iOS 模拟器运行时），`xcodebuild -showdestinations` 只返回占位符（如 "Any iOS Simulator Device"），不返回具体模拟器 ID，因此 xcodebuild 会报「找不到该 destination」，即便模拟器在 simctl 里是存在且已启动的。
+
+**正规解决办法（按顺序尝试）**：
+
+1. **让 Xcode 正确识别模拟器**
+   - 用 Xcode 打开工程：`open ios/App.xcworkspace`
+   - 在顶部设备选择器中选择 **"Any iOS Simulator Device"** 或 **"My Mac (Designed for iPad, iPhone)"**
+   - 执行一次 **Product → Build**（或 Product → Run）
+   - 关闭 Xcode 后，再在终端执行 `npm run ios` 或 `npm run ios:simulator`。有时这样跑一次后，命令行 `xcodebuild` 会正确枚举模拟器。
+
+2. **确认 Xcode 与模拟器环境**
+   - 打开 **Xcode → Settings → Platforms**，确认已安装的 iOS 版本与当前模拟器一致（如 iOS 26.x）。
+   - 完全退出 **Xcode** 和 **Simulator**，再重新打开后重试。
+   - 若装过多个 Xcode，确认当前命令行用的是目标版本：`xcode-select -p`（需指向包含该模拟器运行时的 Xcode）。
+
+3. **改用 Xcode 构建 + Expo 仅负责 Metro**
+   - 在 Xcode 中打开 `ios/App.xcworkspace`，选择 **Any iOS Simulator Device** 或具体模拟器，**Product → Run** 构建并安装到模拟器。
+   - 在项目根目录另开终端执行 `npm start`，按 `i` 在已安装的 App 中打开并连接 Metro。之后日常开发可继续用该方式，无需再依赖 `expo run:ios` 传 destination。
+
+4. **清除 Simulator 缓存的无效设备偏好（设备被删或升级 Xcode 后）**
+   - 若错误是因为「之前选过的模拟器已被删除」导致 Simulator.app 仍记住旧 UDID，可执行：`npm run ios:clear`，再重试 `npm run ios`。
+
+5. **Xcode 运行目标里不显示具体模拟器、但终端里 `xcrun simctl list devices available` 能看到设备时**
+   - 可直接用命令行构建并安装到模拟器，不依赖 Xcode 下拉列表：`npm run ios:generic`。脚本会用 `generic/platform=iOS Simulator` 构建，再安装并启动到第一台可用 iPhone 模拟器。如需热更新，请另开终端执行 `npm start`。
 
 ### 配置后端地址
 

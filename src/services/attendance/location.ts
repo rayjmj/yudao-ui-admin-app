@@ -2,9 +2,13 @@
  * 定位 & WiFi 工具封装
  * 集成 expo-location 获取真实 GPS 定位
  * WiFi 信息获取（需要原生模块支持）
+ * iOS/Android 均支持运行时权限请求
  */
 import * as Location from 'expo-location';
-import { Platform, Alert } from 'react-native';
+import Constants from 'expo-constants';
+import { Platform, Alert, Linking } from 'react-native';
+
+const APP_NAME = Constants.expoConfig?.name ?? '芋道 App';
 
 // ─── 类型 ───────────────────────────────────────────────────────
 
@@ -22,14 +26,18 @@ export type WifiInfo = {
 
 // ─── 定位 ───────────────────────────────────────────────────────
 
-/** 请求定位权限 */
+/** 请求定位权限（iOS/Android 会弹出系统授权框） */
 export async function requestLocationPermission(): Promise<boolean> {
   const { status: foreground } = await Location.requestForegroundPermissionsAsync();
   if (foreground !== 'granted') {
-    Alert.alert(
-      '定位权限',
-      '打卡需要获取您的位置信息，请在设置中开启定位权限',
-    );
+    const message =
+      Platform.OS === 'android'
+        ? `打卡需要获取您的位置信息。请允许位置权限，或在 设置 → 应用 → ${APP_NAME} → 权限 中开启定位。`
+        : '打卡需要获取您的位置信息，请在设置中开启定位权限。';
+    Alert.alert('定位权限', message, [
+      { text: '取消', style: 'cancel' },
+      { text: '去设置', onPress: () => Linking.openSettings() },
+    ]);
     return false;
   }
   return true;

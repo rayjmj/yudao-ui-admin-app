@@ -1,9 +1,74 @@
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/** 与聊天页 room/[roomId] 一致的自定义 Header（无系统白底） */
+function NotifyHeader() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View style={[styles.headerWrap, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          activeOpacity={0.5}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          style={styles.headerBack}
+        >
+          <Text style={styles.headerBackIcon}>{'‹'}</Text>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle} numberOfLines={1}>
+          工作通知
+        </Text>
+        <View style={styles.headerBack} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  headerWrap: {
+    backgroundColor: '#fff',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+    backgroundColor: '#fff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E0E0E0',
+  },
+  headerBack: {
+    width: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerBackIcon: {
+    fontSize: 32,
+    lineHeight: 34,
+    color: '#333',
+    fontWeight: '300',
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#333',
+  },
+});
 
 export default function NotifyLayout() {
   return (
-    <Stack>
-      <Stack.Screen name="index" options={{ title: '站内信' }} />
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen
+        name="index"
+        options={{
+          headerShown: true,
+          header: () => <NotifyHeader />,
+        }}
+      />
     </Stack>
   );
 }

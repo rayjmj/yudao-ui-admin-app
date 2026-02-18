@@ -1,34 +1,72 @@
 /**
  * 扫一扫 — 使用 expo-camera 扫描二维码
+ * 支持：1) Web 扫码登录二维码 yudaoapp://scan-login?ticketId=xxx
+ *       2) 普通 http(s) URL 打开浏览器
+ *       3) 其他内容展示
  */
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert, Linking } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { View, Text, StyleSheet, Pressable, Alert, Linking, ActivityIndicator } from 'react-native';
+import { useRouter } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Theme, rpx } from '@/constants/theme';
+import { post } from '@/src/services/api';
+import { getToken } from '@/src/store/auth';
+
+const SCAN_LOGIN_PREFIX = 'yudaoapp://scan-login';
+
+function parseScanLoginTicketId(data: string): string | null {
+  if (!data.startsWith(SCAN_LOGIN_PREFIX)) return null;
+  try {
+    const url = new URL(data);
+    return url.searchParams.get('ticketId');
+  } catch {
+    return null;
+  }
+}
 
 export default function ScanScreen() {
   const router = useRouter();
   const [scanned, setScanned] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
 
   const handleBarCodeScanned = useCallback(
-    ({ type, data }: { type: string; data: string }) => {
-      if (scanned) return;
+    async ({ type, data }: { type: string; data: string }) => {
+      if (scanned || confirming) return;
       setScanned(true);
-      // URL 直接打开
+
+      const ticketId = parseScanLoginTicketId(data);
+      if (ticketId) {
+        // Web 扫码登录：需已登录，调用 confirm 接口
+        const token = getToken();
+        if (!token) {
+          Alert.alert('提示', '请先登录后再扫码登录电脑端', [{ text: '确定', onPress: () => router.back() }]);
+          return;
+        }
+        setConfirming(true);
+        try {
+          await post(`/system/auth/scan-login/confirm?ticketId=${encodeURIComponent(ticketId)}`);
+          Alert.alert('登录成功', '电脑端已登录成功', [{ text: '确定', onPress: () => router.back() }]);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : '确认失败';
+          Alert.alert('确认失败', msg, [{ text: '确定', onPress: () => setScanned(false) }]);
+        } finally {
+          setConfirming(false);
+        }
+        return;
+      }
+
+      // 普通 http(s) URL 直接打开
       if (data.startsWith('http://') || data.startsWith('https://')) {
         Linking.canOpenURL(data).then((ok) => {
-          if (ok) {
-            Linking.openURL(data);
-          }
+          if (ok) Linking.openURL(data);
           router.back();
         });
       } else {
         Alert.alert('扫码结果', data, [{ text: '确定', onPress: () => router.back() }]);
       }
     },
-    [scanned, router]
+    [scanned, confirming, router]
   );
 
   if (!permission) {
@@ -67,7 +105,13 @@ export default function ScanScreen() {
       <View style={styles.mask} pointerEvents="none">
         <View style={styles.scanFrame} />
       </View>
-      {scanned && (
+      {confirming && (
+        <View style={styles.confirmOverlay}>
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.confirmText}>确认登录中...</Text>
+        </View>
+      )}
+      {scanned && !confirming && (
         <Pressable style={styles.rescanBtn} onPress={() => setScanned(false)}>
           <Text style={styles.btnText}>再次扫描</Text>
         </Pressable>
@@ -118,4 +162,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 8,
   },
+  confirmOverlay: {
+    position: 'absolute',
+    bottom: 48,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  confirmText: { color: '#fff', fontSize: 14, marginTop: 8, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
 });

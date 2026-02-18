@@ -7,6 +7,13 @@ import { config } from '@/src/config';
 const LOGIN_URL = `${config.API_BASE_URL}/system/auth/login`;
 const SEND_SMS_CODE_URL = `${config.API_BASE_URL}/system/auth/send-sms-code`;
 const SMS_LOGIN_URL = `${config.API_BASE_URL}/system/auth/sms-login`;
+const GET_SOCIAL_CLIENT_CONFIG_URL = `${config.API_BASE_URL}/system/auth/get-social-client-config`;
+const SOCIAL_LOGIN_URL = `${config.API_BASE_URL}/system/auth/social-login`;
+
+/** 社交平台类型：32=微信开放平台（移动应用） */
+export const SOCIAL_TYPE_WECHAT_OPEN = 32;
+/** 用户类型：2=管理员（本 App 为管理端） */
+export const USER_TYPE_ADMIN = 2;
 
 export type LoginParams = {
   username: string;
@@ -76,6 +83,74 @@ export type LoginResult = {
   userId?: number;
   tenantId?: string | number;
 };
+
+/** 社交客户端配置（从 Web 端【三方应用】获取，供 App 初始化 SDK） */
+export type SocialClientConfig = {
+  clientId: string | null;
+  enabled: boolean;
+};
+
+/** 获取社交客户端配置（从 Web 管理后台【三方应用】读取，无需在 App 内单独配置） */
+export async function getSocialClientConfig(
+  socialType: number,
+  userType: number
+): Promise<SocialClientConfig> {
+  const url = `${GET_SOCIAL_CLIENT_CONFIG_URL}?socialType=${socialType}&userType=${userType}`;
+  const res = await fetch(url);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`请求失败 (HTTP ${res.status})`);
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(text || '{}') as Record<string, unknown>;
+  } catch {
+    return { clientId: null, enabled: false };
+  }
+  const code = json.code != null ? Number(json.code) : null;
+  if (code !== null && code !== 0 && code !== 200) {
+    return { clientId: null, enabled: false };
+  }
+  const payload = getPayload(json) as Record<string, unknown>;
+  const clientId = typeof payload.clientId === 'string' ? payload.clientId : null;
+  const enabled = payload.enabled === true;
+  return { clientId, enabled };
+}
+
+/** 社交登录：使用微信等第三方授权后得到的 code 完成登录 */
+export async function socialLogin(
+  type: number,
+  code: string,
+  state: string
+): Promise<LoginResult> {
+  const res = await fetch(SOCIAL_LOGIN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, code, state }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`请求失败 (HTTP ${res.status})`);
+  if (!text || !text.trim()) throw new Error('响应为空');
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new Error('社交登录失败');
+  }
+  const codeNum = json.code != null ? Number(json.code) : null;
+  if (codeNum !== null && codeNum !== 0 && codeNum !== 200) {
+    const msg = (json.msg as string) || '社交登录失败';
+    throw new Error(msg);
+  }
+  const payload = getPayload(json);
+  const accessToken = getStr(payload, 'accessToken', 'access_token');
+  const refreshToken = getStr(payload, 'refreshToken', 'refresh_token');
+  if (!accessToken) throw new Error('社交登录失败，未返回有效凭证');
+  return {
+    accessToken,
+    refreshToken: refreshToken || '',
+    userId: getNum(payload, 'userId', 'user_id'),
+    tenantId: getNum(payload, 'tenantId', 'tenant_id') ?? (getStr(payload, 'tenantId', 'tenant_id') || undefined),
+  };
+}
 
 function getPayload(obj: Record<string, unknown>): Record<string, unknown> {
   const data = obj.data;

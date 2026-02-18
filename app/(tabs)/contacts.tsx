@@ -1,9 +1,8 @@
 /**
  * 通讯录（参照企业微信）
- * - 顶部搜索栏：按姓名检索用户
- * - 平铺结构：部门 → 该部门下员工列表，逐部门展示
+ * - 按人员姓/名首字母分组排序（A-Z、#）
+ * - 右侧首字母滑动检索条，点击/滑动联动列表
  * - 点击人员进入详情
- * - 右侧首字母滑动检索条
  */
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -22,22 +21,21 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { pinyin } from 'pinyin-pro';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
-import { getSimpleDeptList, type DeptVO } from '@/src/services/dept';
-import { getSimpleUserList, getUserPage, type SystemUserVO } from '@/src/services/systemUser';
+import { getUserPage, type SystemUserVO } from '@/src/services/systemUser';
 import { getSimplePostList } from '@/src/services/post';
 
-interface DeptSection {
-  deptId: number;
-  deptName: string;
-  users: SystemUserVO[];
+interface LetterSection {
+  letter: string;
+  data: SystemUserVO[];
 }
 
 /** 首字母（A-Z、#），# 放最下面 */
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '#'];
 
-/** 取姓名首字母：英文取首字，数字为 #，中文等暂归 # */
+/** 取姓名首字母：英文取首字，数字为 #，中文取拼音首字母（含零声母如 阿→A、欧→O） */
 function getInitial(name: string): string {
   const s = (name || '').trim()[0];
   if (!s) return '#';
@@ -45,6 +43,24 @@ function getInitial(name: string): string {
   if (code >= 65 && code <= 90) return s;
   if (code >= 97 && code <= 122) return s.toUpperCase();
   if (code >= 48 && code <= 57) return '#';
+  try {
+    // 先取声母（阿、欧等零声母会得到空）
+    const initial = pinyin(s, { pattern: 'initial' });
+    let first = (initial || '').trim()[0];
+    if (first) {
+      const upper = first.toUpperCase();
+      if (upper >= 'A' && upper <= 'Z') return upper;
+    }
+    // 声母为空时取完整拼音首字（零声母如 阿ā、欧ōu、伊yī → A、O、Y）
+    const full = pinyin(s, { toneType: 'none' });
+    first = (full || '').trim()[0];
+    if (first) {
+      const upper = first.toUpperCase();
+      if (upper >= 'A' && upper <= 'Z') return upper;
+    }
+  } catch {
+    // ignore
+  }
   return '#';
 }
 
@@ -67,7 +83,6 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 
 export default function ContactsScreen() {
   const router = useRouter();
-  const [depts, setDepts] = useState<DeptVO[]>([]);
   const [allUsers, setAllUsers] = useState<SystemUserVO[]>([]);
   const [postMap, setPostMap] = useState<Map<number | string, string>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -80,11 +95,7 @@ export default function ContactsScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [deptList, posts] = await Promise.all([
-        getSimpleDeptList(),
-        loadPostsMap(),
-      ]);
-      setDepts(deptList);
+      const posts = await loadPostsMap();
       setPostMap(posts);
       // 分页接口含 postIds，后端每页最多 100 条，分页拉全量
       const list: SystemUserVO[] = [];
@@ -111,44 +122,29 @@ export default function ContactsScreen() {
 
   const onRefresh = () => { setRefreshing(true); loadData(); };
 
-  /* ---- 按部门分组（搜索已移至全局搜索页） ---- */
-  const sections: DeptSection[] = useMemo(() => {
-    const usersByDept = new Map<number, SystemUserVO[]>();
+  /* ---- 按姓名首字母分组排序 ---- */
+  const sections: LetterSection[] = useMemo(() => {
+    const byLetter = new Map<string, SystemUserVO[]>();
     allUsers.forEach((u) => {
-      const deptId = u.deptId ?? 0;
-      if (!usersByDept.has(deptId)) usersByDept.set(deptId, []);
-      usersByDept.get(deptId)!.push(u);
+      const displayName = u.nickname || u.username || '';
+      const letter = getInitial(displayName);
+      if (!byLetter.has(letter)) byLetter.set(letter, []);
+      byLetter.get(letter)!.push(u);
     });
-
-    const sortedDepts = [...depts].sort((a, b) => a.sort - b.sort);
-    const deptIdSet = new Set(depts.map((d) => d.id));
-
-    const result: DeptSection[] = sortedDepts
-      .filter((d) => (usersByDept.get(d.id)?.length ?? 0) > 0)
-      .map((d) => ({
-        deptId: d.id,
-        deptName: d.name,
-        users: (usersByDept.get(d.id) ?? []).sort((a, b) =>
-          (a.nickname || a.username || '').localeCompare(b.nickname || b.username || '', 'zh-Hans')
-        ),
-      }));
-
-    const otherDeptIds = [...usersByDept.keys()].filter((id) => !deptIdSet.has(id));
-    otherDeptIds.forEach((deptId) => {
-      const list = usersByDept.get(deptId) ?? [];
-      if (list.length > 0) {
+    const result: LetterSection[] = [];
+    LETTERS.forEach((letter) => {
+      const list = byLetter.get(letter);
+      if (list && list.length > 0) {
         result.push({
-          deptId,
-          deptName: '未分配部门',
-          users: list.sort((a, b) =>
+          letter,
+          data: list.sort((a, b) =>
             (a.nickname || a.username || '').localeCompare(b.nickname || b.username || '', 'zh-Hans')
           ),
         });
       }
     });
-
     return result;
-  }, [depts, allUsers]);
+  }, [allUsers]);
 
   const handleUserPress = (user: SystemUserVO) => {
     router.push(`/contact-detail/${user.id}`);
@@ -160,13 +156,11 @@ export default function ContactsScreen() {
     return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
   };
 
-  /* 首字母 -> 最小 section 索引（该字母下第一个 section） */
+  /* 首字母 -> section 索引（按字母分组后一一对应） */
   const letterToSectionIdx = useMemo(() => {
     const map: Record<string, number> = {};
     sections.forEach((sec, idx) => {
-      const firstName = sec.users[0]?.nickname || sec.users[0]?.username || '';
-      const letter = getInitial(firstName);
-      if (map[letter] === undefined || idx < map[letter]) map[letter] = idx;
+      map[sec.letter] = idx;
     });
     return map;
   }, [sections]);
@@ -269,7 +263,7 @@ export default function ContactsScreen() {
           ref={sectionListRef}
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
-          sections={sections.map((s) => ({ title: s.deptName, data: s.users, deptId: s.deptId }))}
+          sections={sections.map((s) => ({ title: s.letter, data: s.data }))}
           keyExtractor={(u) => String(u.id)}
           renderItem={({ item: u }) => (
             <Pressable style={styles.userRow} onPress={() => handleUserPress(u)}>
@@ -289,8 +283,8 @@ export default function ContactsScreen() {
             </Pressable>
           )}
           renderSectionHeader={({ section }) => (
-            <View style={styles.deptHeader}>
-              <Text style={styles.deptName}>{section.title}</Text>
+            <View style={styles.letterHeader}>
+              <Text style={styles.letterHeaderText}>{section.title}</Text>
             </View>
           )}
           stickySectionHeadersEnabled={false}
@@ -303,8 +297,8 @@ export default function ContactsScreen() {
           }
         />
 
-        {/* 右侧首字母检索条（整条响应触摸与滑动） */}
-        {false && sections.length > 0 && (
+        {/* 右侧首字母检索条（整条响应触摸与滑动，点击/滑动联动列表） */}
+        {sections.length > 0 && (
           <View
             ref={letterIndexRef}
             style={styles.letterIndex}
@@ -375,12 +369,12 @@ const styles = StyleSheet.create({
     color: '#409EFF',
   },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
-  deptHeader: {
+  letterHeader: {
     backgroundColor: '#f5f8fa',
     paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
   },
-  deptName: {
+  letterHeaderText: {
     fontSize: rpx(26),
     color: Theme.textSecondary,
     fontWeight: '600',

@@ -10,12 +10,16 @@ import { AppState, type AppStateStatus } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
-import { initAuthFromStorage, isLoggedIn } from '@/src/store/auth';
+import { NoNetworkOverlay } from '@/src/components/NoNetworkOverlay';
+import { clearRcTokenCache } from '@/src/services/im/rocketChat';
+import { clearImCache } from '@/src/services/im/imCache';
+import { initAuthFromStorage, isLoggedIn, subscribeAuth } from '@/src/store/auth';
+import { clearUserProfile, initUserProfileFromStorage } from '@/src/store/userProfile';
 import {
   addAliyunNotificationOpenListener,
   addNotificationResponseListener,
-  registerForPushNotificationsAsync,
 } from '@/src/utils/notificationSetup';
+import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/utils/initPermissions';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -55,15 +59,34 @@ function RootLayoutNav() {
   const colorScheme = useColorScheme();
   const [authReady, setAuthReady] = useState(false);
 
+  // 尽早触发网络请求，以唤起 iOS「是否允许使用无线局域网与蜂窝数据」弹窗（恢复「两个弹窗」：网络+通知）
   useEffect(() => {
-    initAuthFromStorage().then(() => setAuthReady(true));
+    triggerNetworkPermissionPrompt();
   }, []);
 
-  // App 从后台回前台时重新从本地恢复 token 到内存
+  useEffect(() => {
+    initAuthFromStorage()
+      .then(() => initUserProfileFromStorage())
+      .then(() => setAuthReady(true));
+  }, []);
+
+  // 监听登录态变化：登出时清除 RC Token 与用户资料缓存
+  useEffect(() => {
+    const unsub = subscribeAuth(() => {
+      if (!isLoggedIn()) {
+        clearRcTokenCache();
+        clearImCache();
+        clearUserProfile();
+      }
+    });
+    return unsub;
+  }, []);
+
+  // App 从后台回前台时重新从本地恢复 token 与用户资料到内存
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
       if (state === 'active') {
-        initAuthFromStorage();
+        initAuthFromStorage().then(() => initUserProfileFromStorage());
       }
     });
     return () => sub.remove();
@@ -79,10 +102,10 @@ function RootLayoutNav() {
     };
   }, []);
 
-  // 登录状态下请求推送权限并上报 Token
+  // App 初始化：依次弹出三项授权（推送、位置、使用无线数据）
   useEffect(() => {
-    if (!authReady || !isLoggedIn()) return;
-    registerForPushNotificationsAsync();
+    if (!authReady) return;
+    requestInitPermissions();
   }, [authReady]);
 
   if (!authReady) {
@@ -91,12 +114,15 @@ function RootLayoutNav() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <NoNetworkOverlay />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="attendance" options={{ headerShown: false }} />
         <Stack.Screen name="approval" options={{ headerShown: false }} />
         <Stack.Screen name="report" options={{ headerShown: false }} />
         <Stack.Screen name="contact-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="group" options={{ headerShown: false }} />
+        <Stack.Screen name="im" options={{ headerShown: false }} />
         <Stack.Screen name="notify" options={{ headerShown: false }} />
         <Stack.Screen name="meeting" options={{ headerShown: false }} />
         <Stack.Screen name="cloud" options={{ headerShown: false }} />
@@ -104,6 +130,7 @@ function RootLayoutNav() {
         <Stack.Screen name="news" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="agreement" options={{ headerShown: false }} />
         <Stack.Screen name="phone-code" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal' }} />

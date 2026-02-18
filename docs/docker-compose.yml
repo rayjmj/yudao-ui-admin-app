@@ -1,0 +1,29 @@
+# Apple Silicon (M1/M2/M3) 需指定 platform，否则镜像无 arm64 会报错
+services:
+  mongo:
+    image: mongo:7
+    platform: linux/amd64
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - rocketchat-mongo-data:/data/db
+    environment:
+      MONGO_INITDB_REPLICA_SET: rs0
+    command: mongod --replSet rs0 --bind_ip_all
+
+  rocketchat:
+    image: registry.rocket.chat/rocketchat/rocket.chat:latest
+    platform: linux/amd64
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      ROOT_URL: http://localhost:3000
+      MONGO_URL: mongodb://mongo:27017/rocketchat?replicaSet=rs0
+      MONGO_OPLOG_URL: mongodb://mongo:27017/local?replicaSet=rs0
+    depends_on:
+      - mongo
+
+volumes:
+  rocketchat-mongo-data:

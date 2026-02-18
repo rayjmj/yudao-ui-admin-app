@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,14 +7,25 @@ import {
   Pressable,
   ActivityIndicator,
   RefreshControl,
+  ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Theme, rpx } from '@/constants/theme';
 import {
   getUnreadNotifyMessageList,
   parseNotifyBpmParams,
+  getNotifyCategory,
+  NOTIFY_CATEGORY_LABELS,
   type NotifyMessageVO,
+  type NotifyCategory,
 } from '@/src/services/notify';
+
+const TABS: { key: 'all' | NotifyCategory; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'approval', label: '审批' },
+  { key: 'attendance', label: '打卡' },
+  { key: 'report', label: '汇报' },
+];
 
 function formatDate(s?: string): string {
   if (!s) return '';
@@ -26,11 +37,12 @@ export default function NotifyListScreen() {
   const [list, setList] = useState<NotifyMessageVO[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState(0);
 
   const load = useCallback(async () => {
     try {
       const data = await getUnreadNotifyMessageList();
-      setList(data);
+      setList(Array.isArray(data) ? data : []);
     } catch {
       setList([]);
     } finally {
@@ -42,6 +54,47 @@ export default function NotifyListScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const { counts, filteredList } = useMemo(() => {
+    const approval: NotifyMessageVO[] = [];
+    const attendance: NotifyMessageVO[] = [];
+    const report: NotifyMessageVO[] = [];
+    const other: NotifyMessageVO[] = [];
+    list.forEach((msg) => {
+      const cat = getNotifyCategory(msg);
+      switch (cat) {
+        case 'approval':
+          approval.push(msg);
+          break;
+        case 'attendance':
+          attendance.push(msg);
+          break;
+        case 'report':
+          report.push(msg);
+          break;
+        default:
+          other.push(msg);
+      }
+    });
+    const counts = {
+      all: list.length,
+      approval: approval.length,
+      attendance: attendance.length,
+      report: report.length,
+    };
+    const tabKey = TABS[activeTab]?.key ?? 'all';
+    const filtered =
+      tabKey === 'all'
+        ? [...list]
+        : tabKey === 'approval'
+          ? approval
+          : tabKey === 'attendance'
+            ? attendance
+            : tabKey === 'report'
+              ? report
+              : [];
+    return { counts, filteredList: filtered };
+  }, [list, activeTab]);
 
   const onItemPress = (item: NotifyMessageVO) => {
     const bpm = parseNotifyBpmParams(item);
@@ -61,45 +114,103 @@ export default function NotifyListScreen() {
     );
   }
 
-  if (list.length === 0) {
-    return (
-      <View style={styles.centered}>
-        <Text style={styles.emptyText}>暂无消息</Text>
-      </View>
-    );
-  }
+  const showEmpty = filteredList.length === 0;
+  const emptyLabel =
+    activeTab === 0 ? '暂无消息' : `暂无${TABS[activeTab]?.label ?? ''}类消息`;
 
   return (
-    <FlatList
-      data={list}
-      keyExtractor={(item) => String(item.id)}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />
-      }
-      renderItem={({ item }) => {
-        const bpm = parseNotifyBpmParams(item);
-        return (
-          <Pressable
-            style={styles.item}
-            onPress={() => onItemPress(item)}
-          >
-            <Text style={styles.itemTitle} numberOfLines={2}>
-              {item.templateNickname}：{item.templateContent}
-            </Text>
-            <View style={styles.itemRow}>
-              <Text style={styles.itemTime}>{formatDate(item.createTime)}</Text>
-              {bpm && (
-                <Text style={styles.itemAction}>去审批</Text>
-              )}
-            </View>
-          </Pressable>
-        );
-      }}
-    />
+    <View style={styles.container}>
+      <View style={styles.tabBar}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabScrollContent}
+        >
+          {TABS.map((tab, index) => {
+            const count =
+              tab.key === 'all'
+                ? counts.all
+                : counts[tab.key as keyof typeof counts];
+            const isActive = activeTab === index;
+            return (
+              <React.Fragment key={tab.key}>
+                <Pressable
+                  style={[styles.tab, isActive && styles.tabActive]}
+                  onPress={() => setActiveTab(index)}
+                >
+                  <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                    {tab.label}
+                  </Text>
+                  <Text style={[styles.tabCount, isActive && styles.tabCountActive]}>
+                    {count}
+                  </Text>
+                </Pressable>
+                {index < TABS.length - 1 && <View style={styles.tabSeparator} />}
+              </React.Fragment>
+            );
+          })}
+        </ScrollView>
+      </View>
+      {showEmpty ? (
+        <View style={styles.centered}>
+          <Text style={styles.emptyText}>{emptyLabel}</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={filteredList}
+          keyExtractor={(item) => String(item.id)}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                load();
+              }}
+            />
+          }
+          renderItem={({ item }) => {
+            const bpm = parseNotifyBpmParams(item);
+            const category = getNotifyCategory(item);
+            const showTag = activeTab === 0;
+            return (
+              <Pressable
+                style={styles.item}
+                onPress={() => onItemPress(item)}
+              >
+                <View style={styles.itemTitleRow}>
+                  {showTag && (
+                    <View style={styles.tagWrap}>
+                      <Text style={styles.tagText}>
+                        {NOTIFY_CATEGORY_LABELS[category]}
+                      </Text>
+                    </View>
+                  )}
+                  <Text style={styles.itemTitle} numberOfLines={2}>
+                    {item.templateNickname}：{item.templateContent}
+                  </Text>
+                </View>
+                <View style={styles.itemRow}>
+                  <Text style={styles.itemTime}>
+                    {formatDate(item.createTime)}
+                  </Text>
+                  {bpm && (
+                    <Text style={styles.itemAction}>去审批</Text>
+                  )}
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Theme.bgPage,
+  },
   centered: {
     flex: 1,
     justifyContent: 'center',
@@ -110,17 +221,69 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Theme.textSecondary,
   },
-  emptyHint: {
+  tabBar: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+    backgroundColor: Theme.bgPage,
+  },
+  tabScrollContent: {
+    paddingHorizontal: rpx(16),
+    paddingVertical: rpx(12),
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tab: {
+    paddingHorizontal: rpx(16),
+    paddingVertical: rpx(8),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tabActive: {},
+  tabSeparator: {
+    width: 1,
+    height: 14,
+    backgroundColor: Theme.border,
+    marginHorizontal: rpx(4),
+  },
+  tabText: {
+    fontSize: 14,
+    color: Theme.textSecondary,
+  },
+  tabTextActive: {
+    color: '#1E6FFF',
+    fontWeight: '600',
+  },
+  tabCount: {
     fontSize: 12,
     color: Theme.textSecondary,
-    marginTop: 8,
+  },
+  tabCountActive: {
+    color: '#1E6FFF',
   },
   item: {
     padding: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.border,
   },
+  itemTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  tagWrap: {
+    backgroundColor: Theme.border,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginTop: 2,
+  },
+  tagText: {
+    fontSize: 11,
+    color: Theme.textSecondary,
+  },
   itemTitle: {
+    flex: 1,
     fontSize: 15,
     color: Theme.text,
   },

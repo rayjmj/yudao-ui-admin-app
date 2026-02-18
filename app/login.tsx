@@ -15,8 +15,14 @@ import { useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
-import { login, sendSmsCode, smsLogin } from '@/src/services/auth';
+import {
+  login,
+  sendSmsCode,
+  smsLogin,
+} from '@/src/services/auth';
 import { saveAuth, isLoggedIn } from '@/src/store/auth';
+import { setCachedUserProfile } from '@/src/store/userProfile';
+import { getUserProfile } from '@/src/services/user';
 import { getPhoneCode } from '@/src/store/phoneCode';
 import type { PhoneCodeItem } from '@/src/data/phoneCodes';
 import { registerForPushNotificationsAsync } from '@/src/utils/notificationSetup';
@@ -90,6 +96,12 @@ export default function LoginScreen() {
         tenantId: res.tenantId,
         userId: res.userId,
       });
+      try {
+        const profile = await getUserProfile();
+        await setCachedUserProfile(profile);
+      } catch {
+        // 忽略，侧栏用缓存无则显示「未获取」
+      }
       registerForPushNotificationsAsync();
       router.replace('/(tabs)');
     } catch (e) {
@@ -160,6 +172,12 @@ export default function LoginScreen() {
         tenantId: res.tenantId,
         userId: res.userId,
       });
+      try {
+        const profile = await getUserProfile();
+        await setCachedUserProfile(profile);
+      } catch {
+        // 忽略
+      }
       registerForPushNotificationsAsync();
       router.replace('/(tabs)');
     } catch (e) {
@@ -171,8 +189,7 @@ export default function LoginScreen() {
   };
 
   const handleWechatLogin = () => {
-    if (!requireAgreed()) return;
-    Alert.alert('微信登录', '微信登录需配置微信开放平台，敬请期待');
+    Alert.alert('微信登录', '敬请期待，后续版本将支持');
   };
 
   const openEmail = () => {
@@ -366,9 +383,13 @@ export default function LoginScreen() {
           >
             <Text style={styles.agreementText}>
               已阅读并同意{' '}
-              <Text style={styles.agreementLink}>软件许可及服务协议</Text>
+              <Text style={styles.agreementLink} onPress={() => router.push('/agreement?type=software_agreement')}>
+                软件许可及服务协议
+              </Text>
               {' '}和{' '}
-              <Text style={styles.agreementLink}>隐私政策</Text>
+              <Text style={styles.agreementLink} onPress={() => router.push('/agreement?type=privacy_policy')}>
+                隐私政策
+              </Text>
             </Text>
           </ScrollView>
         </Pressable>

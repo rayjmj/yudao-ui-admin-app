@@ -30,6 +30,10 @@ const TENCENT_MAP_KEY =
   process.env.EXPO_PUBLIC_TENCENT_MAP_KEY ||
   "OB4BZ-D4W3U-B7VVO-4PJWW-6TKDJ-WPB77";
 
+/** 阿里云移动推送（Android 审批/站内信推送，需在 https://emas.console.aliyun.com 获取） */
+const ALIYUN_PUSH_APP_KEY = process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_KEY || "";
+const ALIYUN_PUSH_APP_SECRET = process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_SECRET || "";
+
 export const config = {
   /** 后端 API 根地址（含 /admin-api，与 Web 端 VITE_BASE_URL+VITE_API_URL 一致） */
   get API_BASE_URL() {
@@ -41,4 +45,8 @@ export const config = {
   ENV,
   /** 腾讯地图 Key（为空则打卡页使用系统地图） */
   TENCENT_MAP_KEY: TENCENT_MAP_KEY || "",
+  /** 阿里云推送 AppKey（Android，为空则不上报 DeviceId） */
+  ALIYUN_PUSH_APP_KEY,
+  /** 阿里云推送 AppSecret（Android） */
+  ALIYUN_PUSH_APP_SECRET,
 } as const;

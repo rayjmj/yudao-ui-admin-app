@@ -3,6 +3,7 @@
  * 持久化到 AsyncStorage，启动时恢复；登录成功写入，登出清空。
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearUserProfile } from '@/src/store/userProfile';
 
 const AUTH_STORAGE_KEY = '@yudao_app_auth';
 
@@ -143,7 +144,9 @@ export async function updateTokens(accessToken: string, refreshToken: string): P
 }
 
 /**
- * 登出：清空内存与本地存储，并通知订阅方（Redirect 到登录页由调用方或订阅方处理）
+ * 登出：清空内存与本地存储，并通知订阅方。
+ * RC Token 缓存由 _layout.tsx 中的 subscribeAuth 监听器自动清理。
+ * 跳转登录页由调用方或订阅方处理。
  */
 export async function clearAuth(): Promise<void> {
   setAuthInMemory(null);
@@ -153,4 +156,5 @@ export async function clearAuth(): Promise<void> {
   } catch {
     // 存储清除失败不影响登出，内存已清空
   }
+  await clearUserProfile();
 }
