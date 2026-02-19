@@ -121,6 +121,7 @@ function RootLayoutNav() {
         <Stack.Screen name="approval" options={{ headerShown: false }} />
         <Stack.Screen name="report" options={{ headerShown: false }} />
         <Stack.Screen name="contact-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="org-structure" options={{ headerShown: false }} />
         <Stack.Screen name="group" options={{ headerShown: false }} />
         <Stack.Screen name="im" options={{ headerShown: false }} />
         <Stack.Screen name="notify" options={{ headerShown: false }} />

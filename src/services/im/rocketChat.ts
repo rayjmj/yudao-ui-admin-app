@@ -1,7 +1,10 @@
 /**
- * Rocket.Chat IM 服务：通过 yudao 获取 Token，直连 RC REST API
+ * Rocket.Chat IM 服务：全部经 yudao 后端代理，不直连 RC
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { config } from '@/src/config';
+import { getToken, getTenantId } from '@/src/store/auth';
 import { get, post, put } from '@/src/services/api';
 
 const IM_ROOM_SETTINGS_OVERRIDES_KEY = 'im_room_settings_overrides';
@@ -16,13 +19,11 @@ export interface RcTokenResult {
 
 let cachedToken: RcTokenResult | null = null;
 let cacheTs = 0;
-const CACHE_TTL_MS = 55 * 60 * 1000; // 55 分钟
+const CACHE_TTL_MS = 55 * 60 * 1000;
 
-/** 从 yudao 获取 RC 登录 Token（带短期缓存） */
+/** 从 yudao 获取 RC 登录 Token（WebSocket 等仍需） */
 export async function getRcToken(): Promise<RcTokenResult | null> {
-  if (cachedToken && Date.now() - cacheTs < CACHE_TTL_MS) {
-    return cachedToken;
-  }
+  if (cachedToken && Date.now() - cacheTs < CACHE_TTL_MS) return cachedToken;
   try {
     const res = await get<{ authToken: string; userId: string; serverUrl: string }>(TOKEN_PATH);
     if (res?.authToken && res?.userId && res?.serverUrl) {
@@ -36,15 +37,11 @@ export async function getRcToken(): Promise<RcTokenResult | null> {
   return null;
 }
 
-/** 从 init 聚合结果更新本地 Token 缓存（避免重复请求 token） */
+/** 从 init 聚合结果更新本地 Token 缓存 */
 export function updateTokenFromInit(init: ImInitResult): void {
   const t = init?.token;
   if (t?.authToken && t?.userId && t?.serverUrl) {
-    cachedToken = {
-      authToken: t.authToken,
-      userId: t.userId,
-      serverUrl: t.serverUrl.replace(/\/$/, ''),
-    };
+    cachedToken = { authToken: t.authToken, userId: t.userId, serverUrl: t.serverUrl.replace(/\/$/, '') };
     cacheTs = Date.now();
   }
 }
@@ -57,39 +54,24 @@ export function clearRcTokenCache(): void {
     const { getRcRealtimeClient } = require('./rocketChatRealtime');
     getRcRealtimeClient().disconnect();
   } catch {
-    // 模块未加载时忽略
+    // 忽略
   }
 }
 
-/** 带 RC 鉴权头的请求 */
-async function rcRequest<T>(
-  serverUrl: string,
-  authToken: string,
-  userId: string,
+/** 全部经 yudao 后端代理请求 RC */
+async function rcProxy<T>(
   path: string,
   options: { method?: 'GET' | 'POST'; params?: Record<string, string | number>; body?: object } = {}
 ): Promise<T | null> {
-  const { method = 'GET', params, body } = options;
-  let url = `${serverUrl.replace(/\/$/, '')}/api/v1${path}`;
-  if (params && Object.keys(params).length > 0) {
-    const search = new URLSearchParams();
-    Object.entries(params).forEach(([k, v]) => search.set(k, String(v)));
-    url += (url.includes('?') ? '&' : '?') + search.toString();
-  }
-  const headers: Record<string, string> = {
-    'X-Auth-Token': authToken,
-    'X-User-Id': userId,
-    'Content-Type': 'application/json',
-  };
   try {
-    const res = await fetch(url, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
+    const res = await post<Record<string, unknown>>('/system/rocket-chat/proxy', {
+      path,
+      method: options.method ?? 'GET',
+      params: options.params,
+      body: options.body,
     });
-    if (!res.ok) return null;
-    const json = await res.json();
-    return json as T;
+    const data = (res?.data ?? res) as T;
+    return data ?? null;
   } catch {
     return null;
   }
@@ -125,6 +107,71 @@ export async function getImInit(): Promise<ImInitResult | null> {
     // 未启用或网络错误
   }
   return null;
+}
+
+/** 获取当前用户「不显示」的会话 roomId 列表（与服务端同步，保证 iOS/Android 一致） */
+export async function getHiddenRoomIds(): Promise<string[] | null> {
+  try {
+    const res = await get<string[]>('/system/rocket-chat/hidden-rooms');
+    if (Array.isArray(res)) return res;
+  } catch {
+    // 接口未实现或网络错误时返回 null，App 端回退为仅用本地
+  }
+  return null;
+}
+
+/** 保存当前用户「不显示」的会话列表到服务端（全量覆盖） */
+export async function setHiddenRoomIds(rids: string[]): Promise<boolean> {
+  try {
+    await put<unknown>('/system/rocket-chat/hidden-rooms', { rids });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 获取当前用户 IM 草稿（与服务端同步，换设备可见） */
+export async function getDraftsFromServer(): Promise<Record<string, string> | null> {
+  try {
+    const res = await get<Record<string, string>>('/system/rocket-chat/drafts');
+    if (res && typeof res === 'object') return res;
+  } catch {
+    // 接口未实现或网络错误
+  }
+  return null;
+}
+
+/** 保存当前用户 IM 草稿到服务端（全量覆盖） */
+export async function setDraftsOnServer(drafts: Record<string, string>): Promise<boolean> {
+  try {
+    await put<unknown>('/system/rocket-chat/drafts', { drafts: drafts ?? {} });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 获取当前用户撤回占位 JSON（与服务端同步） */
+export async function getRecallPlaceholdersFromServer(): Promise<string | null> {
+  try {
+    const res = await get<string>('/system/rocket-chat/recall-placeholders');
+    if (typeof res === 'string') return res;
+  } catch {
+    // 接口未实现或网络错误
+  }
+  return null;
+}
+
+/** 保存当前用户撤回占位到服务端（全量覆盖，传入 JSON 字符串） */
+export async function setRecallPlaceholdersOnServer(placeholdersJson: string): Promise<boolean> {
+  try {
+    await put<unknown>('/system/rocket-chat/recall-placeholders', {
+      placeholders: placeholdersJson ?? '{}',
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** 获取当前用户的会话（订阅）列表（走后端代理，带 2 分钟缓存）
@@ -198,6 +245,19 @@ async function withRetry<T>(
   return null;
 }
 
+/** 获取房间历史消息（经后端代理） */
+async function fetchRoomHistory(
+  path: string,
+  params: Record<string, string | number>
+): Promise<RcMessage[] | null> {
+  const res = await withRetry(
+    () => rcProxy<HistoryRes>(path, { method: 'GET', params }),
+    (r) => !!(r?.messages && Array.isArray(r.messages))
+  );
+  if (res?.messages && Array.isArray(res.messages)) return res.messages;
+  return null;
+}
+
 /** 获取房间历史消息（指数退避重试，应对瞬时网络/限流）
  * @param latest 加载更早消息时传当前最旧消息的 ts，不传则拉取最新 count 条
  */
@@ -207,21 +267,11 @@ export async function getRoomHistory(
   count = 50,
   latest?: string
 ): Promise<RcMessage[]> {
-  const token = await getRcToken();
-  if (!token) return [];
   const path = getHistoryPath(roomType);
   const params: Record<string, string | number> = { roomId, count };
   if (latest) params.latest = latest;
-  const res = await withRetry(
-    () =>
-      rcRequest<HistoryRes>(token.serverUrl, token.authToken, token.userId, path, {
-        method: 'GET',
-        params,
-      }),
-    (r) => !!(r?.messages && Array.isArray(r.messages))
-  );
-  if (!res?.messages || !Array.isArray(res.messages)) return [];
-  return res.messages;
+  const messages = await fetchRoomHistory(path, params);
+  return messages ?? [];
 }
 
 /** 获取房间最新一条消息（用于会话列表预览） */
@@ -235,21 +285,17 @@ interface SendMessageRes {
   message?: RcMessage;
 }
 
-/** 发送文本消息（失败时自动重试一次，应对瞬时网络/限流） */
+/** 发送文本消息（经后端代理） */
 export async function sendMessage(roomId: string, text: string): Promise<RcMessage | null> {
-  const token = await getRcToken();
-  if (!token) return null;
   const doSend = () =>
-    rcRequest<SendMessageRes>(token.serverUrl, token.authToken, token.userId, '/chat.sendMessage', {
+    rcProxy<SendMessageRes>('/chat.sendMessage', {
       method: 'POST',
       body: { message: { rid: roomId, msg: text } },
     });
   let res = await doSend();
   if (!res?.message) res = await doSend();
   const msg = res?.message ?? null;
-  if (msg) {
-    notifyMessageSent(roomId, text, msg.ts).catch(() => {});
-  }
+  if (msg) notifyMessageSent(roomId, text, msg.ts).catch(() => {});
   return msg;
 }
 
@@ -314,26 +360,16 @@ export async function updateMessage(msgId: string, roomId: string, text: string)
   }
 }
 
-/** 标记房间已读 */
+/** 标记房间已读（经后端代理） */
 export async function markRoomRead(roomId: string): Promise<void> {
-  const token = await getRcToken();
-  if (!token) return;
-  await rcRequest(token.serverUrl, token.authToken, token.userId, '/subscriptions.read', {
-    method: 'POST',
-    body: { rid: roomId },
-  });
+  await rcProxy('/subscriptions.read', { method: 'POST', body: { rid: roomId } });
 }
 
-/** 离开房间（群聊/频道会真正离开，私聊仅本地隐藏） */
+/** 离开房间（经后端代理，私聊仅本地隐藏） */
 export async function leaveRoom(roomId: string, roomType: string): Promise<boolean> {
-  const token = await getRcToken();
-  if (!token) return false;
-  if (roomType === 'd') return true; // 私聊无 leave API，由前端隐藏即可
+  if (roomType === 'd') return true;
   const path = roomType === 'p' ? '/groups.leave' : '/channels.leave';
-  const res = await rcRequest<{ success?: boolean }>(token.serverUrl, token.authToken, token.userId, path, {
-    method: 'POST',
-    body: { roomId },
-  });
+  const res = await rcProxy<{ success?: boolean }>(path, { method: 'POST', body: { roomId } });
   return res?.success === true;
 }
 
@@ -341,10 +377,8 @@ export async function leaveRoom(roomId: string, roomType: string): Promise<boole
 export type UploadProgressCallback = (loaded: number, total: number) => void;
 
 /**
- * 上传文件到 RC 房间（RC 8.x 两步流程）
- * Step 1: rooms.media  — 上传文件（仅存储，不创建消息）
- * Step 2: rooms.mediaConfirm — 确认上传（创建消息 + 附件）
- * @param onProgress 可选，Step 1 上传时的进度回调
+ * 上传文件到 RC 房间（经后端 /system/rocket-chat/upload 代理）
+ * @param onProgress 可选，上传时的进度回调
  */
 export async function uploadFile(
   roomId: string,
@@ -354,24 +388,28 @@ export async function uploadFile(
   description?: string,
   onProgress?: UploadProgressCallback
 ): Promise<RcMessage | null> {
-  const token = await getRcToken();
-  if (!token) return null;
-
-  const uploadUrl = `${token.serverUrl}/api/v1/rooms.media/${roomId}`;
   const formData = new FormData();
   formData.append('file', {
     uri: fileUri,
     name: fileName,
     type: mimeType,
   } as unknown as Blob);
+  formData.append('roomId', roomId);
   if (description) formData.append('description', description);
 
-  const doUpload = (): Promise<{ fileId?: string }> =>
-    new Promise((resolve, reject) => {
+  const url = `${config.API_BASE_URL}/system/rocket-chat/upload`;
+  const headers: Record<string, string> = { 'X-Platform': Platform.OS };
+  const t = getToken();
+  if (t) headers['Authorization'] = `Bearer ${t}`;
+  const tid = getTenantId();
+  if (tid) headers['tenant-id'] = tid;
+  // FormData 不设 Content-Type，由 RN 自动添加 multipart boundary
+
+  const doUpload = (): Promise<{ message?: RcMessage }> =>
+    new Promise((resolve) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', uploadUrl, true);
-      xhr.setRequestHeader('X-Auth-Token', token!.authToken);
-      xhr.setRequestHeader('X-User-Id', token!.userId);
+      xhr.open('POST', url, true);
+      Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
       if (onProgress) {
         xhr.upload.addEventListener('progress', (e) => {
           onProgress(e.loaded, e.lengthComputable ? e.total : 0);
@@ -383,9 +421,9 @@ export async function uploadFile(
           return;
         }
         try {
-          const json = JSON.parse(xhr.responseText);
-          const fileId = json?.file?._id;
-          resolve({ fileId });
+          const json = JSON.parse(xhr.responseText) as { data?: { message?: RcMessage }; message?: RcMessage };
+          const msg = json?.data?.message ?? json?.message;
+          resolve({ message: msg ?? undefined });
         } catch {
           resolve({});
         }
@@ -395,29 +433,13 @@ export async function uploadFile(
     });
 
   try {
-    let { fileId } = await doUpload();
-    if (!fileId) {
-      const retry = await doUpload();
-      fileId = retry.fileId;
-    }
-    if (!fileId) return null;
-    const confirmUrl = `${token.serverUrl}/api/v1/rooms.mediaConfirm/${roomId}/${fileId}`;
-    const confirmBody: Record<string, string> = {};
-    if (description) confirmBody.msg = description;
-    const confirmRes = await fetch(confirmUrl, {
-      method: 'POST',
-      headers: {
-        'X-Auth-Token': token.authToken,
-        'X-User-Id': token.userId,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(confirmBody),
-    });
-    if (!confirmRes.ok) return null;
-    const confirmJson = await confirmRes.json();
-    const msg = (confirmJson?.message as RcMessage) ?? null;
+    let res = await doUpload();
+    if (!res?.message) res = await doUpload();
+    const msg = res?.message ?? null;
     if (msg) {
-      const preview = msg.msg?.trim() || (msg.attachments?.some((a) => a.image_url) ? '[图片]' : msg.attachments?.some((a) => a.audio_url) ? '语音消息' : '[文件]');
+      const preview =
+        msg.msg?.trim() ||
+        (msg.attachments?.some((a) => a.image_url) ? '[图片]' : msg.attachments?.some((a) => a.audio_url) ? '语音消息' : '[文件]');
       notifyMessageSent(roomId, preview, msg.ts).catch(() => {});
     }
     return msg;
@@ -426,10 +448,19 @@ export async function uploadFile(
   }
 }
 
-/** 获取 RC 服务器地址（用于拼接附件 URL） */
+/** 获取 RC 服务器地址（WebSocket 等仍需；附件请用 getRcFileProxyUrl） */
 export async function getRcServerUrl(): Promise<string> {
   const token = await getRcToken();
   return token?.serverUrl ?? '';
+}
+
+/** 将 RC 附件路径转为后端代理 URL（全部走后端，不直连 RC） */
+export function getRcFileProxyUrl(path?: string, accessToken?: string): string {
+  if (!path) return '';
+  if (path.startsWith('http')) return path;
+  const base = `${config.API_BASE_URL}/system/rocket-chat/file-proxy`;
+  const qs = `path=${encodeURIComponent(path)}${accessToken ? `&token=${encodeURIComponent(accessToken)}` : ''}`;
+  return `${base}?${qs}`;
 }
 
 export interface CreateDmResult {

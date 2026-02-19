@@ -82,3 +82,22 @@ export function parseNotifyBpmParams(msg: NotifyMessageVO): { processInstanceId:
   }
   return null;
 }
+
+/** 解析汇报跳转参数（businessId 或 templateParams 中的 reportId） */
+export function parseNotifyReportParams(msg: NotifyMessageVO): number | null {
+  try {
+    if (msg.businessId) {
+      const obj = typeof msg.businessId === 'string' ? JSON.parse(msg.businessId) : msg.businessId;
+      const id = obj?.reportId ?? obj?.id;
+      if (id != null) return Number(id);
+    }
+    if (msg.templateParams) {
+      const params = typeof msg.templateParams === 'string' ? JSON.parse(msg.templateParams) : msg.templateParams;
+      const id = params?.reportId ?? params?.id;
+      if (id != null) return Number(id);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}

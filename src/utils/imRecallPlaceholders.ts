@@ -2,8 +2,13 @@
  * 撤回消息占位本地持久化：贴近微信体验
  * - 聊天室：撤回后占位写入本地，进房时与历史消息合并
  * - 三分钟内显示「重新编辑」，超时后仅显示「你撤回了一条消息」
+ * - 与服务端同步，换设备显示一致
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  getRecallPlaceholdersFromServer,
+  setRecallPlaceholdersOnServer,
+} from '@/src/services/im/rocketChat';
 
 const IM_RECALL_PLACEHOLDERS_KEY = 'im_recall_placeholders';
 
@@ -18,10 +23,9 @@ export interface RecallPlaceholder {
 
 type RoomPlaceholders = RecallPlaceholder[];
 
-async function getAll(): Promise<Record<string, RoomPlaceholders>> {
+function parsePlaceholdersMap(raw: string | null): Record<string, RoomPlaceholders> {
+  if (!raw || !raw.trim()) return {};
   try {
-    const raw = await AsyncStorage.getItem(IM_RECALL_PLACEHOLDERS_KEY);
-    if (!raw) return {};
     const obj = JSON.parse(raw) as Record<string, unknown>;
     if (!obj || typeof obj !== 'object') return {};
     const result: Record<string, RoomPlaceholders> = {};
@@ -40,9 +44,29 @@ async function getAll(): Promise<Record<string, RoomPlaceholders>> {
   }
 }
 
+async function getAll(): Promise<Record<string, RoomPlaceholders>> {
+  try {
+    const serverJson = await getRecallPlaceholdersFromServer();
+    if (typeof serverJson === 'string' && serverJson.trim()) {
+      const map = parsePlaceholdersMap(serverJson);
+      await AsyncStorage.setItem(IM_RECALL_PLACEHOLDERS_KEY, JSON.stringify(map));
+      return map;
+    }
+  } catch {
+    // ignore, fallback to local
+  }
+  try {
+    const raw = await AsyncStorage.getItem(IM_RECALL_PLACEHOLDERS_KEY);
+    return parsePlaceholdersMap(raw);
+  } catch {
+    return {};
+  }
+}
+
 async function setAll(map: Record<string, RoomPlaceholders>): Promise<void> {
   try {
     await AsyncStorage.setItem(IM_RECALL_PLACEHOLDERS_KEY, JSON.stringify(map));
+    setRecallPlaceholdersOnServer(JSON.stringify(map)).catch(() => {});
   } catch {
     // ignore
   }
@@ -108,7 +132,7 @@ export async function clearRecallPlaceholders(
   await setAll(all);
 }
 
-/** 清除所有撤回占位（登出时调用） */
+/** 清除所有撤回占位（登出时仅清本地，服务端保留以便换设备一致） */
 export async function clearAllRecallPlaceholders(): Promise<void> {
   try {
     await AsyncStorage.removeItem(IM_RECALL_PLACEHOLDERS_KEY);

@@ -19,6 +19,7 @@ import {
   Image,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Ionicons } from '@expo/vector-icons';
 import Popover from 'react-native-popover-view';
@@ -36,6 +37,8 @@ import {
   getBatchUserSettings,
   getRoomSettingsOverrides,
   getRoomLastMessage,
+  getHiddenRoomIds,
+  setHiddenRoomIds,
   type RcSubscription,
 } from '@/src/services/im/rocketChat';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
@@ -56,6 +59,8 @@ import {
   getCachedGroupDisplayNames,
   setCachedGroupDisplayNames,
 } from '@/src/services/im/imCache';
+import { prefetchRoomHistories, prefetchRoomHistoryLazy } from '@/src/services/im/prefetchRoomHistories';
+import { useRegisterSwipeMenuClose } from '@/src/contexts/SwipeMenuContext';
 
 const IM_HIDDEN_RIDS_KEY = 'im_hidden_rids';
 
@@ -258,18 +263,33 @@ function SwipeableRow({
     [runTo, rowId, onOpenChange]
   );
 
-  // 其它行被打开或用户点击行/滚动时，本行若已打开则仅做收起动画，不要清 openRowRid（否则会误关掉新打开的那条）
+  // 非当前打开行：立即收起；rowId 变化时（如 FlatList 复用）也强制同步
   React.useEffect(() => {
-    if (openRowRid !== rowId && lastOffset.current < 0) {
-      runTo(0);
+    if (openRowRid !== rowId) {
+      lastOffset.current = 0;
+      currentXRef.current = 0;
+      translateX.setValue(0);
     }
-  }, [openRowRid, rowId, runTo]);
+  }, [openRowRid, rowId, translateX]);
+
+  const prevRowIdRef = React.useRef(rowId);
+  React.useEffect(() => {
+    if (prevRowIdRef.current !== rowId) {
+      prevRowIdRef.current = rowId;
+      lastOffset.current = 0;
+      currentXRef.current = 0;
+      translateX.setValue(0);
+    }
+  }, [rowId, translateX]);
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6,
+        onPanResponderGrant: () => {
+          if (openRowRid !== rowId) onOpenChange(null);
+        },
         onPanResponderMove: (_, g) => {
           const next = lastOffset.current + g.dx;
           const clamped = Math.min(0, Math.max(-SWIPE_ACTION_WIDTH, next));
@@ -283,7 +303,7 @@ function SwipeableRow({
           snapToEnd(g.dx, g.vx);
         },
       }),
-    [translateX, rowId, onOpenChange, snapToEnd]
+    [translateX, rowId, openRowRid, onOpenChange, snapToEnd]
   );
 
   const firstLabel = hasUnread ? '标为已读' : '标为未读';
@@ -326,14 +346,15 @@ function SwipeableRow({
   );
 }
 
+/** Tab 栏高度（不含 safe area），与 React Navigation 默认一致 */
+const TAB_BAR_HEIGHT = 49;
+
 export default function MessageScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { client, isConnected } = useRcRealtime();
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const swipeBlankMinHeight = useMemo(
-    () => Math.max(120, screenHeight - 320),
-    [screenHeight]
-  );
+  const { width: screenWidth } = useWindowDimensions();
+  const listContentPaddingBottom = 0;
   const dropdownWidth = useMemo(() => getDropdownWidth(screenWidth), [screenWidth]);
   const filterBarPaddingH = useMemo(
     () => Math.min(rpx(24), screenWidth * 0.065),
@@ -375,7 +396,16 @@ export default function MessageScreen() {
   const loadingAvatarRidsRef = useRef<Set<string>>(new Set());
   const loadingLastMsgRidsRef = useRef<Set<string>>(new Set()); // 懒加载 lastMessage 时防重复请求
   const recalledRidsRef = useRef<Set<string>>(new Set()); // 本会话已撤回的房间，load/刷新后保留「你撤回了一条消息」
+  const loadRetryCountRef = useRef(0); // token 为空时重试次数（跨端一致：Android 登录后 token 可能稍晚就绪）
+  const loadRetryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const MIN_LOAD_INTERVAL_MS = 15000; // 15 秒内不重复全量拉取（限流）
+  const LOAD_RETRY_DELAYS_MS = [600, 1600]; // token 为空时两次重试延迟
+
+  const registerSwipeMenuClose = useRegisterSwipeMenuClose();
+  useEffect(() => {
+    if (!registerSwipeMenuClose) return;
+    return registerSwipeMenuClose(() => setOpenRowRid(null));
+  }, [registerSwipeMenuClose]);
 
   const mergeRecalledIntoLastMsg = useCallback(
     (map: Record<string, { msg: string; ts?: string }>) => {
@@ -550,6 +580,7 @@ export default function MessageScreen() {
           loadGroupAvatarLazy(item.rid, item.t as 'p' | 'c');
         }
         supplementLastMessageLazy(item);
+        prefetchRoomHistoryLazy(item); // 可视区进入时预取聊天历史，点开即显
       });
     },
     [loadGroupAvatarLazy, supplementLastMessageLazy]
@@ -578,14 +609,39 @@ export default function MessageScreen() {
     try {
       const token = await getRcToken();
       if (!token) {
+        const retryIndex = loadRetryCountRef.current;
+        if (retryIndex < LOAD_RETRY_DELAYS_MS.length) {
+          const delay = LOAD_RETRY_DELAYS_MS[retryIndex];
+          loadRetryCountRef.current = retryIndex + 1;
+          setLoading(true);
+          setRefreshing(false);
+          loadRetryTimeoutRef.current = setTimeout(() => {
+            loadRetryTimeoutRef.current = null;
+            load(forceRefresh);
+          }, delay);
+          return;
+        }
+        loadRetryCountRef.current = 0;
         setRcUnavailable(true);
         setList([]);
         setLoading(false);
         setRefreshing(false);
         return;
       }
+      loadRetryCountRef.current = 0;
       setRcUnavailable(false);
       if (userMapRef.current.size === 0) await loadUserMap();
+
+      // 0. 与服务端同步「不显示」列表，保证 iOS/Android 一致（接口未实现时保留本地）
+      try {
+        const serverHidden = await getHiddenRoomIds();
+        if (serverHidden && Array.isArray(serverHidden) && serverHidden.length >= 0) {
+          setHiddenRids(new Set(serverHidden));
+          await AsyncStorage.setItem(IM_HIDDEN_RIDS_KEY, JSON.stringify(serverHidden));
+        }
+      } catch {
+        // 忽略，继续用本地
+      }
 
       // 1. 缓存优先：先读本地缓存并立即展示
       const [cachedList, cachedLastMsg, cachedAvatars, cachedSettings, cachedGroupNames] = await Promise.all([
@@ -608,6 +664,7 @@ export default function MessageScreen() {
       // 2. 限流：短时间重复 focus 不重复全量拉取
       if (shouldThrottle && hasCache) {
         setRefreshing(false);
+        if (cachedList?.length) prefetchRoomHistories(cachedList);
         return;
       }
 
@@ -658,6 +715,7 @@ export default function MessageScreen() {
         setCachedList(data);
         if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
         clearRecentSentForRids(data.map((s) => s.rid));
+        prefetchRoomHistories(data); // 预取顶部会话历史，点开即显
         // 群头像改为懒加载，不在此处批量拉取
       } else {
         // 降级：聚合接口失败时走分散请求
@@ -720,6 +778,7 @@ export default function MessageScreen() {
         setCachedList(data);
         if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
         clearRecentSentForRids(data.map((s) => s.rid));
+        prefetchRoomHistories(data); // 预取顶部会话历史，点开即显
         // 群头像改为懒加载
       }
       try {
@@ -780,6 +839,10 @@ export default function MessageScreen() {
       return () => {
         isFocusedRef.current = false;
         clearTimeout(t);
+        if (loadRetryTimeoutRef.current) {
+          clearTimeout(loadRetryTimeoutRef.current);
+          loadRetryTimeoutRef.current = null;
+        }
       };
     }, [load, applyRecalledRids])
   );
@@ -808,6 +871,7 @@ export default function MessageScreen() {
         setCachedList(data);
         if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
         clearRecentSentForRids(data.map((s) => s.rid));
+        prefetchRoomHistories(data); // 增量刷新后也预取，保持顶部会话就绪
       } catch {
         // 忽略
       }
@@ -898,7 +962,18 @@ export default function MessageScreen() {
     Alert.alert(
       '不显示聊天',
       '不会删除聊天记录，当有新消息时会重新显示，也可以通过搜索找回这个聊天。',
-      [{ text: '我知道了', onPress: () => setHiddenRids((prev) => new Set(prev).add(rid)) }]
+      [
+        {
+          text: '我知道了',
+          onPress: () => {
+            setHiddenRids((prev) => {
+              const next = new Set(prev).add(rid);
+              setHiddenRoomIds([...next]).catch(() => {});
+              return next;
+            });
+          },
+        },
+      ]
     );
   }, []);
   const onDelete = useCallback(async (item: RcSubscription) => {
@@ -908,7 +983,11 @@ export default function MessageScreen() {
       return;
     }
     await leaveRoom(item.rid, item.t);
-    setHiddenRids((prev) => new Set(prev).add(item.rid));
+    setHiddenRids((prev) => {
+      const next = new Set(prev).add(item.rid);
+      setHiddenRoomIds([...next]).catch(() => {});
+      return next;
+    });
   }, []);
 
   const currentLabel = FILTER_OPTIONS.find((o) => o.key === filterKey)?.label ?? '全部';
@@ -923,6 +1002,7 @@ export default function MessageScreen() {
       });
       return;
     }
+    prefetchRoomHistoryLazy(item); // 点击瞬间即预取，与跳转并行，提高命中率
     const displayName = resolveDisplayName(item);
     const rcName = item.name || item.fname || '';
     const targetUserId = rcName.startsWith('yu_') ? parseInt(rcName.slice(3), 10) : undefined;
@@ -933,8 +1013,9 @@ export default function MessageScreen() {
 
   // 打开 / 关闭下拉框：再次点击按钮时直接切换状态；首次打开时测量按钮在窗口中的绝对位置
   const openDropdown = useCallback(() => {
-    setDropdownVisible((visible) => !visible);
-  }, []);
+    if (openRowRid != null) setOpenRowRid(null);
+    else setDropdownVisible((visible) => !visible);
+  }, [openRowRid]);
 
   if (loading && list.length === 0) {
     return (
@@ -951,7 +1032,7 @@ export default function MessageScreen() {
           isVisible={dropdownVisible}
           onRequestClose={() => setDropdownVisible(false)}
           backgroundStyle={{ backgroundColor: 'transparent' }}
-          animationConfig={{ duration: 160 }}
+          animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
           from={(
             <Pressable ref={triggerRef} style={styles.filterCapsule} onPress={openDropdown}>
               <FontAwesome
@@ -1014,6 +1095,7 @@ export default function MessageScreen() {
           <FlatList
             data={displayList}
             keyExtractor={(item) => item.rid}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: listContentPaddingBottom }}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfig}
             refreshControl={
@@ -1023,7 +1105,13 @@ export default function MessageScreen() {
             ListHeaderComponent={
               <>
                 {showNotifyRow && (
-                  <Pressable style={styles.item} onPress={() => router.push('/notify')}>
+                  <Pressable
+                    style={styles.item}
+                    onPress={() => {
+                      if (openRowRid != null) setOpenRowRid(null);
+                      else router.push('/notify');
+                    }}
+                  >
                     <View style={styles.itemInner}>
                       <View style={[styles.itemAvatar, styles.notifyAvatar]}>
                         <FontAwesome name="bell-o" size={rpx(34)} color="#FF9800" />
@@ -1038,26 +1126,32 @@ export default function MessageScreen() {
                           ) : null}
                         </View>
                         <Text style={styles.itemPreview} numberOfLines={1}>
-                          审批·打卡·汇报
+                          工作待办与提醒
                         </Text>
                       </View>
                     </View>
                   </Pressable>
                 )}
                 {displayList.length === 0 ? (
-                  <View style={styles.listEmptyWrap}>
+                  <Pressable
+                    style={styles.listEmptyWrap}
+                    onPress={() => { if (openRowRid != null) setOpenRowRid(null); }}
+                  >
                     <Text style={styles.emptyText}>暂无会话</Text>
-                  </View>
+                  </Pressable>
                 ) : null}
               </>
             }
             ListFooterComponent={
-              openRowRid != null ? (
-                <Pressable
-                  style={[styles.swipeBlankArea, { minHeight: swipeBlankMinHeight }]}
-                  onPress={() => setOpenRowRid(null)}
-                />
-              ) : null
+              <Pressable
+                style={[
+                  styles.swipeCloseArea,
+                  { opacity: openRowRid != null ? 1 : 0 },
+                  openRowRid != null && styles.swipeCloseAreaExpand,
+                ]}
+                onPress={() => setOpenRowRid(null)}
+                pointerEvents={openRowRid != null ? 'auto' : 'none'}
+              />
             }
             renderItem={({ item }) => {
               const preview = getItemPreview(item);
@@ -1198,8 +1292,9 @@ const styles = StyleSheet.create({
   },
   listWrap: { flex: 1, position: 'relative' },
   listEmptyWrap: { paddingVertical: rpx(40), alignItems: 'center' as const },
-  /** 列表底部空白区域，有滑出行打开时显示，点击即关闭；minHeight 由父组件按屏高动态传入以填满下方空白 */
-  swipeBlankArea: {},
+  /** 底部可点击关闭区：有滑出行时展开填充剩余空白，点击关闭 */
+  swipeCloseArea: { height: 0 },
+  swipeCloseAreaExpand: { flex: 1, minHeight: 80 },
   swipeRowWrap: {
     position: 'relative',
     overflow: 'hidden',

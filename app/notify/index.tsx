@@ -14,6 +14,7 @@ import { Theme, rpx } from '@/constants/theme';
 import {
   getUnreadNotifyMessageList,
   parseNotifyBpmParams,
+  parseNotifyReportParams,
   getNotifyCategory,
   NOTIFY_CATEGORY_LABELS,
   type NotifyMessageVO,
@@ -97,13 +98,33 @@ export default function NotifyListScreen() {
   }, [list, activeTab]);
 
   const onItemPress = (item: NotifyMessageVO) => {
+    const category = getNotifyCategory(item);
     const bpm = parseNotifyBpmParams(item);
+    const reportId = parseNotifyReportParams(item);
+
     if (bpm) {
       router.push({
         pathname: '/approval/[id]',
         params: { id: bpm.processInstanceId, ...(bpm.taskId && { taskId: bpm.taskId }) },
       });
+      return;
     }
+    if (reportId) {
+      router.push(`/report/detail/${reportId}` as any);
+      return;
+    }
+    if (category === 'attendance') {
+      router.push('/attendance' as any);
+      return;
+    }
+    if (category === 'report') {
+      router.push('/report' as any);
+      return;
+    }
+    router.push({
+      pathname: '/notify/detail/[id]',
+      params: { id: String(item.id), title: item.templateNickname, content: item.templateContent, time: item.createTime ?? '' },
+    });
   };
 
   if (loading && list.length === 0) {
@@ -170,8 +191,11 @@ export default function NotifyListScreen() {
           }
           renderItem={({ item }) => {
             const bpm = parseNotifyBpmParams(item);
+            const reportId = parseNotifyReportParams(item);
             const category = getNotifyCategory(item);
             const showTag = activeTab === 0;
+            const actionText =
+              bpm ? '去审批' : reportId ? '查看' : category === 'attendance' ? '去打卡' : '查看';
             return (
               <Pressable
                 style={styles.item}
@@ -193,9 +217,7 @@ export default function NotifyListScreen() {
                   <Text style={styles.itemTime}>
                     {formatDate(item.createTime)}
                   </Text>
-                  {bpm && (
-                    <Text style={styles.itemAction}>去审批</Text>
-                  )}
+                  <Text style={styles.itemAction}>{actionText}</Text>
                 </View>
               </Pressable>
             );

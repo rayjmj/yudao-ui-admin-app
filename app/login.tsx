@@ -26,6 +26,7 @@ import { getUserProfile } from '@/src/services/user';
 import { getPhoneCode } from '@/src/store/phoneCode';
 import type { PhoneCodeItem } from '@/src/data/phoneCodes';
 import { registerForPushNotificationsAsync } from '@/src/utils/notificationSetup';
+import { getImInit, updateTokenFromInit } from '@/src/services/im/rocketChat';
 
 const LOGIN_BLUE = '#409EFF';
 
@@ -102,6 +103,16 @@ export default function LoginScreen() {
       } catch {
         // 忽略，侧栏用缓存无则显示「未获取」
       }
+      // 登录后预取 IM token/init，再进 tabs，保证 iOS/Android 切换后消息列表一致
+      try {
+        const init = await Promise.race([
+          getImInit(),
+          new Promise<null>((r) => setTimeout(() => r(null), 2500)),
+        ]);
+        if (init?.token) updateTokenFromInit(init);
+      } catch {
+        // 忽略，消息页会重试拉取
+      }
       registerForPushNotificationsAsync();
       router.replace('/(tabs)');
     } catch (e) {
@@ -175,6 +186,15 @@ export default function LoginScreen() {
       try {
         const profile = await getUserProfile();
         await setCachedUserProfile(profile);
+      } catch {
+        // 忽略
+      }
+      try {
+        const init = await Promise.race([
+          getImInit(),
+          new Promise<null>((r) => setTimeout(() => r(null), 2500)),
+        ]);
+        if (init?.token) updateTokenFromInit(init);
       } catch {
         // 忽略
       }

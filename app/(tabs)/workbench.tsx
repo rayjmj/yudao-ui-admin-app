@@ -231,7 +231,7 @@ export default function WorkbenchScreen() {
 
 const CARD_RADIUS = 10;
 const PAGE_PADDING_H = 8;
-const CARD_MARGIN_TOP = 6;
+const CARD_MARGIN_TOP = 4;
 const CONTENT_TOP_PADDING = 4;
 
 const styles = StyleSheet.create({
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
   section: {
     backgroundColor: Theme.bgWhite,
     marginTop: CARD_MARGIN_TOP,
-    paddingVertical: rpx(24),
+    paddingVertical: rpx(16),
     paddingHorizontal: rpx(24),
     borderRadius: CARD_RADIUS,
     overflow: 'hidden',
@@ -254,9 +254,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: rpx(24),
+    marginBottom: rpx(16),
   },
-  sectionTitleWithIcon: { flexDirection: 'row', alignItems: 'center', marginBottom: rpx(24) },
+  sectionTitleWithIcon: { flexDirection: 'row', alignItems: 'center', marginBottom: rpx(26) },
   sectionIcon: { marginRight: rpx(8) },
   sectionTitle: { fontSize: rpx(26), color: Theme.textSecondary, textAlign: 'left' },
   moreBtn: { paddingVertical: 4, paddingLeft: 8 },
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
   listItemTitle: { flex: 1, fontSize: rpx(28), color: '#555', marginRight: rpx(12) },
   listItemDate: { fontSize: rpx(24), color: Theme.textPlaceholder },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -rpx(12) },
-  gridItem: { width: '25%', alignItems: 'center', marginBottom: rpx(32), paddingHorizontal: rpx(12) },
+  gridItem: { width: '25%', alignItems: 'center', marginBottom: rpx(20), paddingHorizontal: rpx(12) },
   gridIcon: { width: rpx(96), height: rpx(96), borderRadius: rpx(12), alignItems: 'center', justifyContent: 'center', marginBottom: rpx(12) },
   gridIconHollow: { backgroundColor: '#f5f5f5' },
   gridName: { fontSize: rpx(24), color: Theme.textPrimary },

@@ -4,11 +4,12 @@
  * 位置：基于安全区域 + 头部高度，兼容不同尺寸屏幕
  */
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Easing } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Popover from 'react-native-popover-view';
 import { Theme, rpx } from '@/constants/theme';
+import { useCloseSwipeMenu } from '@/src/contexts/SwipeMenuContext';
 
 const ICON_COLOR = '#000';
 /** 弹窗内图标与文字颜色（与图二一致：鲜艳蓝） */
@@ -17,6 +18,7 @@ const MENU_ACTIVE_COLOR = '#409eff';
 export default function MessagePlusMenu() {
   const router = useRouter();
   const [visible, setVisible] = useState(false);
+  const closeSwipeMenu = useCloseSwipeMenu();
 
   const onScan = () => {
     setVisible(false);
@@ -40,9 +42,16 @@ export default function MessagePlusMenu() {
       }}
       // 整体向右上偏移，让三角更贴近加号中心（再往上提一点）
       popoverShift={{ x: rpx(4), y: -rpx(14) }}
-      animationConfig={{ duration: 160 }}
+      animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
       from={(
-        <Pressable hitSlop={12} style={styles.trigger} onPress={() => setVisible((v) => !v)}>
+        <Pressable
+          hitSlop={12}
+          style={styles.trigger}
+          onPress={() => {
+            closeSwipeMenu?.();
+            setVisible((v) => !v);
+          }}
+        >
           <View style={styles.circlePlus}>
             <View style={styles.plusH} />
             <View style={styles.plusV} />

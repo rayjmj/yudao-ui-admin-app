@@ -43,6 +43,7 @@ import {
   markRoomRead,
   uploadFile,
   getRcToken,
+  getRcFileProxyUrl,
   getGroupDisplayNames,
   getGroupMembers,
   createDm,
@@ -63,9 +64,16 @@ import {
 } from '@/src/utils/imRecallPlaceholders';
 import { saveRecentSent } from '@/src/utils/imRecentSent';
 import { addToSendQueue, processSendQueue } from '@/src/utils/imSendQueue';
-import { getCachedRoomMessages, setCachedRoomMessages } from '@/src/services/im/imCache';
+import {
+  getCachedRoomMessages,
+  getCachedRoomMessagesAllowStale,
+  setCachedRoomMessages,
+  getRoomMessagesMemory,
+  setRoomMessagesMemory,
+} from '@/src/services/im/imCache';
+import { isPrefetchInFlight } from '@/src/services/im/prefetchRoomHistories';
 import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForwardPayload';
-import { getUserId } from '@/src/store/auth';
+import { getUserId, getToken } from '@/src/store/auth';
 import { recognizeSpeechByUrl } from '@/src/services/speech';
 
 // ═══════════════════════════════════════════════════
@@ -167,7 +175,14 @@ function needTimeDivider(msgs: RcMessage[], idx: number): boolean {
 // 主组件
 // ═══════════════════════════════════════════════════
 
+/** 按 roomId 拆分为独立实例，切换房间时 remount，便于用内存缓存做初始状态（点开即显） */
 export default function ImRoomScreen() {
+  const { roomId, roomType } = useLocalSearchParams<{ roomId: string; roomType?: string }>();
+  const type = roomType || 'd';
+  return <ImRoomContent key={`${roomId}-${type}`} />;
+}
+
+function ImRoomContent() {
   const { client, isConnected } = useRcRealtime();
   const { roomId, roomType, name, otherUserId } = useLocalSearchParams<{
     roomId: string;
@@ -178,8 +193,13 @@ export default function ImRoomScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const type = roomType || 'd';
-  /** 新会话（仅从通讯录进入）：不在此处 createDm；仅当用户发送首条消息（文本/图片/文件/语音）时调用 ensureRoomId -> createDm，保证「只打开不发送」不会创建房间或加入列表 */
+  /** 新会话（仅从通讯录进入）：不在此处 createDm；仅当用户发送首条消息时 createDm，且不跳转，留在当前页 */
   const isNewChat = roomId === 'new' && !!otherUserId && type === 'd';
+  /** 新会话首次发送后得到的真实 roomId，存起来后续都用它，不跳转 URL */
+  const [resolvedRoomId, setResolvedRoomId] = useState<string | null>(null);
+  const effectiveRoomId = roomId !== 'new' ? roomId : (resolvedRoomId || roomId);
+  // 内存缓存：有则点开即显（微信风格），无则空数组 + loading
+  const memMessages = effectiveRoomId && effectiveRoomId !== 'new' ? getRoomMessagesMemory(effectiveRoomId, type) : null;
   // 群聊时从后端拉取最新展示名，改完群名返回会刷新
   const [headerName, setHeaderName] = useState(name || (type === 'p' ? '群聊' : '会话'));
 
@@ -193,7 +213,7 @@ export default function ImRoomScreen() {
         setHeaderName(name);
       }
       // 进入时加载草稿
-      const key = getDraftKey(roomId, otherUserId);
+      const key = getDraftKey(effectiveRoomId, otherUserId);
       if (key) {
         getDraftMap().then((map) => {
           const draft = map[key];
@@ -204,16 +224,14 @@ export default function ImRoomScreen() {
         // 离开时保存草稿（微信风格）
         const text = inputValueRef.current;
         if (text && text.trim()) {
-          const k = getDraftKey(roomId, otherUserId);
+          const k = getDraftKey(effectiveRoomId, otherUserId);
           if (k) saveDraft(k, text);
         }
       };
-    }, [type, roomId, name, otherUserId])
+    }, [type, roomId, effectiveRoomId, name, otherUserId])
   );
 
   // ---------- RC 鉴权 & 头像映射 ----------
-  const [rcServerUrl, setRcServerUrl] = useState('');
-  const [rcAuthHeaders, setRcAuthHeaders] = useState<Record<string, string>>({});
   const [currentRcUserId, setCurrentRcUserId] = useState('');
   // RC username (yu_xxx) → 头像 URL 映射；→ 展示名（群聊气泡旁昵称用）
   const avatarMapRef = useRef<Record<string, string>>({});
@@ -221,11 +239,7 @@ export default function ImRoomScreen() {
 
   useEffect(() => {
     getRcToken().then((t) => {
-      if (t) {
-        setRcServerUrl(t.serverUrl);
-        setRcAuthHeaders({ 'X-Auth-Token': t.authToken, 'X-User-Id': t.userId });
-        setCurrentRcUserId(t.userId);
-      }
+      if (t) setCurrentRcUserId(t.userId);
     });
     getSimpleUserList()
       .then((users) => {
@@ -242,9 +256,11 @@ export default function ImRoomScreen() {
   }, []);
 
   // ---------- 消息（inverted FlatList：数据最新在前，列表从底部渲染） ----------
-  const [messages, setMessages] = useState<RcMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [messages, setMessages] = useState<RcMessage[]>(() => memMessages ?? []);
+  const [loading, setLoading] = useState(() => !(memMessages && memMessages.length > 0));
   const [loadingMore, setLoadingMore] = useState(false);
+  /** 加载失败（超时或网络错误且无缓存），用于展示重试入口 */
+  const [loadFailed, setLoadFailed] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -275,6 +291,8 @@ export default function ImRoomScreen() {
   const [groupMemberNames, setGroupMemberNames] = useState<string[]>([]);
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
+  /** FlatList onEndReached 首次挂载会误触发，需忽略；仅在用户真实上滑加载更多时才触发 */
+  const onEndReachedCalledRef = useRef(true);
   /** 多选模式「选择到这里」：记录当前可见的消息 index */
   const viewableIndicesRef = useRef<Set<number>>(new Set());
   const multiSelectModeRef = useRef(false);
@@ -293,39 +311,89 @@ export default function ImRoomScreen() {
 
   // 输入时实时保存草稿（防竞态：离开时再存可能未完成，列表已先加载）
   useEffect(() => {
-    const key = getDraftKey(roomId, otherUserId);
+    const key = getDraftKey(effectiveRoomId, otherUserId);
     if (!key) return;
     const t = setTimeout(() => saveDraft(key, input), 300);
     return () => clearTimeout(t);
-  }, [input, roomId, otherUserId]);
+  }, [input, effectiveRoomId, otherUserId]);
 
-  const LOAD_TIMEOUT_MS = 12000; // 12 秒超时，避免请求挂起导致一直 loading
+  const LOAD_TIMEOUT_MS = 10000; // 10 秒超时
+  const CACHE_READ_TIMEOUT_MS = 2000; // 缓存读取超过 2 秒则跳过，避免卡住
+  const SAFETY_TIMEOUT_MS = 15000; // 兜底：无论何种情况 15 秒后强制结束 loading
   const loadIdRef = useRef(0);
+
   const loadHistory = useCallback(async () => {
     if (!roomId || roomId === 'new') return;
     const loadId = ++loadIdRef.current;
-    setLoading(true);
+    const mem = getRoomMessagesMemory(roomId, type);
+    const hadMemory = !!(mem?.length);
+    if (!hadMemory) setLoading(true); // 有内存缓存时不再显示 loading，静默刷新
+    setLoadFailed(false);
     setHasMoreHistory(true);
-    // 主流 IM 方案：缓存优先，先展示再静默刷新，避免进入时白屏
-    const cached = await getCachedRoomMessages(roomId, type);
+
+    // 内存缓存优先（含通讯录发首条后跳转的预填）：直接展示，避免被空 API 覆盖为「暂无消息」
+    if (hadMemory && mem && loadId === loadIdRef.current) {
+      const placeholders = await getRecallPlaceholders(roomId);
+      if (loadId === loadIdRef.current) {
+        const merged = mergePlaceholdersWithHistory(mem, placeholders) as RcMessage[];
+        setMessages(merged);
+        setLoading(false);
+        setLoadFailed(false);
+      }
+    }
+
+    // 缓存优先：过期缓存也先用（stale-while-revalidate），避免反复 loading
+    const cachePromise = getCachedRoomMessagesAllowStale(roomId, type);
+    const cacheTimeout = new Promise<RcMessage[] | null>((resolve) => {
+      setTimeout(() => resolve(null), CACHE_READ_TIMEOUT_MS);
+    });
+    const cached = await Promise.race([cachePromise, cacheTimeout]);
     if (cached?.length && loadId === loadIdRef.current) {
       const placeholders = await getRecallPlaceholders(roomId);
       if (loadId === loadIdRef.current) {
         const merged = mergePlaceholdersWithHistory(cached, placeholders) as RcMessage[];
         setMessages(merged);
         setLoading(false);
+        setLoadFailed(false);
+        setRoomMessagesMemory(roomId, type, cached); // 写入内存，下次点开即显
       }
     }
+
+    /** 预取进行中时等待其完成，避免重复请求 getRoomHistory */
+    const waitForPrefetchMs = 4000;
+    const pollIntervalMs = 150;
+    if (isPrefetchInFlight(roomId, type)) {
+      const deadLine = Date.now() + waitForPrefetchMs;
+      while (Date.now() < deadLine && loadId === loadIdRef.current) {
+        await new Promise((r) => setTimeout(r, pollIntervalMs));
+        const mem = getRoomMessagesMemory(roomId, type);
+        if (mem?.length) {
+          const placeholders = await getRecallPlaceholders(roomId);
+          if (loadId === loadIdRef.current) {
+            const merged = mergePlaceholdersWithHistory(mem, placeholders) as RcMessage[];
+            setMessages(merged);
+            setHasMoreHistory(mem.length >= 50);
+            setLoadFailed(false);
+            setLoading(false);
+          }
+          return;
+        }
+      }
+    }
+
+    let timedOut = false;
     const doLoad = async (isRetry = false): Promise<void> => {
       try {
         const list = await getRoomHistory(roomId, type, 50);
-        if (loadId !== loadIdRef.current) return;
+        if (loadId !== loadIdRef.current || timedOut) return;
         const placeholders = await getRecallPlaceholders(roomId);
-        if (loadId !== loadIdRef.current) return;
+        if (loadId !== loadIdRef.current || timedOut) return;
         const merged = mergePlaceholdersWithHistory(list, placeholders) as RcMessage[];
         setMessages(merged);
         setHasMoreHistory(list.length >= 50);
         setCachedRoomMessages(roomId, type, list);
+        setRoomMessagesMemory(roomId, type, list); // 写入内存，下次点开即显
+        setLoadFailed(false);
         // 仅占位无真实消息且非重试：可能是 token 未就绪，延迟重试一次
         if (!isRetry && list.length === 0 && placeholders.length > 0) {
           setTimeout(() => {
@@ -335,33 +403,68 @@ export default function ImRoomScreen() {
           return;
         }
       } catch {
-        if (loadId === loadIdRef.current && !cached?.length) setMessages([]);
+        if (loadId === loadIdRef.current && !cached?.length) {
+          setMessages([]);
+          setLoadFailed(true);
+        }
       } finally {
         if (loadId === loadIdRef.current) setLoading(false);
       }
     };
-    await Promise.race([
-      doLoad(),
-      new Promise<void>((resolve) => {
-        setTimeout(() => {
-          resolve();
-        }, LOAD_TIMEOUT_MS);
-      }),
-    ]).finally(() => {
-      if (loadId === loadIdRef.current) setLoading(false);
+
+    const mainTimeout = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        timedOut = true;
+        resolve();
+      }, LOAD_TIMEOUT_MS);
     });
+
+    await Promise.race([doLoad(), mainTimeout]).finally(() => {
+      if (loadId === loadIdRef.current) {
+        setLoading(false);
+        // 超时时标记加载失败（有缓存时已展示列表，ListEmpty 不显示，无需区分）
+        if (timedOut) setLoadFailed(true);
+      }
+    });
+  }, [roomId, type]);
+
+  // 兜底：15 秒后强制结束 loading，避免极端情况下一直转圈
+  useEffect(() => {
+    if (!roomId || roomId === 'new' || isNewChat) return;
+    const t = setTimeout(() => {
+      setLoading(false);
+      setLoadFailed(true);
+    }, SAFETY_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [roomId, isNewChat]);
+
+  /** 加载失败时自动重试一次（2 秒后），应对瞬时网络/代理延迟 */
+  const loadFailedRetryRef = useRef(false);
+  useEffect(() => {
+    if (!loadFailed || !roomId || roomId === 'new' || isNewChat) return;
+    if (loadFailedRetryRef.current) return;
+    loadFailedRetryRef.current = true;
+    const t = setTimeout(() => {
+      loadHistory();
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [loadFailed, roomId, isNewChat, loadHistory]);
+
+  /** 切换房间时重置重试标记 */
+  useEffect(() => {
+    loadFailedRetryRef.current = false;
   }, [roomId, type]);
 
   /** 上拉加载更多（更早消息）：合并撤回占位，确保加载更多时也能看到撤回记录 */
   const loadMoreHistory = useCallback(async () => {
-    if (!roomId || roomId === 'new' || loadingMore || !hasMoreHistory || messages.length === 0) return;
+    if (!effectiveRoomId || effectiveRoomId === 'new' || loadingMore || !hasMoreHistory || messages.length === 0) return;
     const oldestTs = messages[messages.length - 1]?.ts;
     if (!oldestTs) return;
     setLoadingMore(true);
     try {
-      const list = await getRoomHistory(roomId, type, 50, oldestTs);
+      const list = await getRoomHistory(effectiveRoomId, type, 50, oldestTs);
       if (list.length < 50) setHasMoreHistory(false);
-      const placeholders = await getRecallPlaceholders(roomId);
+      const placeholders = await getRecallPlaceholders(effectiveRoomId);
       const oldestTime = new Date(oldestTs).getTime();
       const placeholdersInRange = placeholders.filter((p) => new Date(p.ts).getTime() < oldestTime);
       const merged = mergePlaceholdersWithHistory(list, placeholdersInRange) as RcMessage[];
@@ -375,9 +478,14 @@ export default function ImRoomScreen() {
     } finally {
       setLoadingMore(false);
     }
-  }, [roomId, type, loadingMore, hasMoreHistory, messages]);
+  }, [effectiveRoomId, type, loadingMore, hasMoreHistory, messages]);
 
   const lastFocusedRoomRef = useRef<string | null>(null);
+
+  // Token 预取：进入聊天页即拉取，减少 loadHistory 时的等待
+  useEffect(() => {
+    if (roomId && roomId !== 'new' && !isNewChat) getRcToken().catch(() => {});
+  }, [roomId, isNewChat]);
 
   useEffect(() => {
     if (isNewChat) {
@@ -386,8 +494,8 @@ export default function ImRoomScreen() {
     }
     setReadReceiptMap({}); // 切换房间时清空已读缓存
     loadHistory();
-    if (roomId) markRoomRead(roomId);
-  }, [loadHistory, roomId, isNewChat]);
+    if (effectiveRoomId && effectiveRoomId !== 'new') markRoomRead(effectiveRoomId);
+  }, [loadHistory, roomId, effectiveRoomId, isNewChat]);
 
   // 重新聚焦时重试加载：首次进入只显示占位（token 未就绪）时，返回再进可恢复
   useFocusEffect(
@@ -417,7 +525,7 @@ export default function ImRoomScreen() {
     const unsub = NetInfo.addEventListener((state) => {
       setIsOnline(state.isConnected === true);
       if (!state.isConnected) return;
-      const rid = roomId && roomId !== 'new' ? roomId : null;
+      const rid = effectiveRoomId && effectiveRoomId !== 'new' ? effectiveRoomId : null;
       processSendQueue((sentRoomId, msg) => {
         if (sentRoomId === rid) {
           setMessages((p) => {
@@ -429,20 +537,20 @@ export default function ImRoomScreen() {
       }).catch(() => {});
     });
     return () => unsub();
-  }, [roomId]);
+  }, [effectiveRoomId]);
 
   // 打字状态：输入时发送 typing，3 秒无输入发送 not typing
   useEffect(() => {
-    if (!roomId || roomId === 'new' || !isConnected) return;
+    if (!effectiveRoomId || effectiveRoomId === 'new' || !isConnected) return;
     if (!input.trim()) {
-      client.sendTyping(roomId, false);
+      client.sendTyping(effectiveRoomId, false);
       return;
     }
-    client.sendTyping(roomId, true);
+    client.sendTyping(effectiveRoomId, true);
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
     typingTimeoutRef.current = setTimeout(() => {
       typingTimeoutRef.current = null;
-      client.sendTyping(roomId, false);
+      client.sendTyping(effectiveRoomId, false);
     }, 3000);
     return () => {
       if (typingTimeoutRef.current) {
@@ -450,13 +558,13 @@ export default function ImRoomScreen() {
         typingTimeoutRef.current = null;
       }
     };
-  }, [roomId, isConnected, client, input]);
+  }, [effectiveRoomId, isConnected, client, input]);
 
   // 订阅对方打字状态
   useEffect(() => {
-    if (!roomId || roomId === 'new' || !isConnected) return;
+    if (!effectiveRoomId || effectiveRoomId === 'new' || !isConnected) return;
     const myUsername = `yu_${getUserId() ?? 0}`;
-    const unsub = client.subscribeTyping(roomId, (username, isTyping) => {
+    const unsub = client.subscribeTyping(effectiveRoomId, (username, isTyping) => {
       if (username === myUsername) return; // 忽略自己的打字
       if (username.startsWith('yu_')) {
         const displayName = nameMapRef.current[username] || username;
@@ -466,26 +574,26 @@ export default function ImRoomScreen() {
       }
     });
     return unsub;
-  }, [roomId, isConnected, client]);
+  }, [effectiveRoomId, isConnected, client]);
 
   // 订阅房间新消息（WebSocket 实时推送）
   useEffect(() => {
-    if (!roomId || roomId === 'new' || !isConnected) return;
-    const unsub = client.subscribeRoom(roomId, (msg) => {
+    if (!effectiveRoomId || effectiveRoomId === 'new' || !isConnected) return;
+    const unsub = client.subscribeRoom(effectiveRoomId, (msg) => {
       setMessages((prev) => {
         if (prev.some((m) => m._id === msg._id)) return prev;
         return [msg, ...prev];
       });
     });
     return unsub;
-  }, [roomId, isConnected, client]);
+  }, [effectiveRoomId, isConnected, client]);
 
   // 已读回执：私聊时拉取自己消息的已读状态（限最近 3 条 + 2s 防抖 + 15s 冷却，避免 429）
   const READ_RECEIPT_LIMIT = 3;
   const READ_RECEIPT_DEBOUNCE_MS = 2000;
   const READ_RECEIPT_COOLDOWN_MS = 15000;
   useEffect(() => {
-    if (type !== 'd' || !roomId || roomId === 'new' || !currentRcUserId) return;
+    if (type !== 'd' || !effectiveRoomId || effectiveRoomId === 'new' || !currentRcUserId) return;
     const selfMsgIds = messages
       .filter((m) => m.u?._id === currentRcUserId)
       .slice(0, READ_RECEIPT_LIMIT)
@@ -496,10 +604,10 @@ export default function ImRoomScreen() {
       readReceiptDebounceRef.current = null;
       const now = Date.now();
       if (
-        lastReadReceiptRoomRef.current === roomId &&
+        lastReadReceiptRoomRef.current === effectiveRoomId &&
         now - lastReadReceiptTimeRef.current < READ_RECEIPT_COOLDOWN_MS
       ) return;
-      lastReadReceiptRoomRef.current = roomId;
+      lastReadReceiptRoomRef.current = effectiveRoomId;
       lastReadReceiptTimeRef.current = now;
       Promise.all(selfMsgIds.map((id) => getMessageReadReceipts(id)))
         .then((results) => {
@@ -514,7 +622,7 @@ export default function ImRoomScreen() {
         .catch(() => {});
     }, READ_RECEIPT_DEBOUNCE_MS);
     return () => { if (readReceiptDebounceRef.current) clearTimeout(readReceiptDebounceRef.current); };
-  }, [messages, type, roomId, currentRcUserId]);
+  }, [messages, type, effectiveRoomId, currentRcUserId]);
 
   // 群聊时拉取成员列表，用于系统消息展示「群聊参与人」
   useEffect(() => {
@@ -531,18 +639,16 @@ export default function ImRoomScreen() {
     });
   }, [type, roomId]);
 
-  /** 新会话模式：首次发送（文本/图片/文件/语音）时才 createDm；仅打开页面不发送则不会调用，后端也不会创建房间 */
+  /** 新会话模式：首次发送（文本/图片/文件/语音）时才 createDm，不跳转，留在当前页 */
   const ensureRoomId = useCallback(async (): Promise<string | null> => {
     if (roomId && roomId !== 'new') return roomId;
+    if (resolvedRoomId) return resolvedRoomId;
     if (!otherUserId || type !== 'd') return null;
     const res = await createDm(Number(otherUserId));
     if (!res?.roomId) return null;
-    router.replace({
-      pathname: `/im/room/${res.roomId}`,
-      params: { roomType: 'd', name: res.displayName || name || '会话', otherUserId },
-    });
+    setResolvedRoomId(res.roomId);
     return res.roomId;
-  }, [roomId, otherUserId, type, name, router]);
+  }, [roomId, resolvedRoomId, otherUserId, type]);
 
   // ---------- 发送文本 ----------
   const handleSend = async () => {
@@ -573,6 +679,10 @@ export default function ImRoomScreen() {
         clearDraft(rid);
         if (otherUserId) clearDraft(`new:${otherUserId}`);
         saveRecentSent(rid, textToSend, msg.ts);
+        if (isNewChat) {
+          setRoomMessagesMemory(rid, 'd', [msg]);
+          setCachedRoomMessages(rid, 'd', [msg]);
+        }
       } else {
         addToSendQueue(rid, textToSend).catch(() => {});
         setInput('');
@@ -587,10 +697,14 @@ export default function ImRoomScreen() {
   const appendUploaded = (msg: RcMessage | null, rid?: string) => {
     if (msg) {
       setMessages((p) => [msg, ...p]);
-      const roomRid = rid ?? (roomId && roomId !== 'new' ? roomId : null);
+      const roomRid = rid ?? (effectiveRoomId !== 'new' ? effectiveRoomId : null);
       if (roomRid) {
         const preview = msg.msg?.trim() || (msg.attachments?.some((a) => a.image_url) ? '[图片]' : '[文件]');
         saveRecentSent(roomRid, preview, msg.ts);
+        if (isNewChat) {
+          setRoomMessagesMemory(roomRid, 'd', [msg]);
+          setCachedRoomMessages(roomRid, 'd', [msg]);
+        }
       }
     } else {
       loadHistory();
@@ -902,19 +1016,14 @@ export default function ImRoomScreen() {
     const msgId = msg._id;
     setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: 'loading' }));
     try {
-      const base = (rcServerUrl || '').replace(/\/$/, '');
-      const path = audioAtt.audio_url.startsWith('http') ? audioAtt.audio_url : base + audioAtt.audio_url;
-      const sep = path.includes('?') ? '&' : '?';
-      const uid = rcAuthHeaders['X-User-Id'] || '';
-      const tok = rcAuthHeaders['X-Auth-Token'] || '';
-      const fullUrl = `${path}${sep}rc_uid=${encodeURIComponent(uid)}&rc_token=${encodeURIComponent(tok)}`;
+      const fullUrl = getRcFileProxyUrl(audioAtt.audio_url, getToken() ?? undefined);
       const text = await recognizeSpeechByUrl(fullUrl);
       setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: text?.trim() || '' }));
     } catch (e) {
       setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: '' }));
       Alert.alert('提示', e instanceof Error ? e.message : '语音转文字失败');
     }
-  }, [longPressMsg, closeMenu, rcServerUrl, rcAuthHeaders]);
+  }, [longPressMsg, closeMenu]);
 
   /** 取消语音转文字（隐藏已转写的文本） */
   const handleCancelVoiceToText = useCallback(() => {
@@ -1016,14 +1125,8 @@ export default function ImRoomScreen() {
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
 
-  /** 构建带认证参数的 RC 文件 URL（用于音频播放等不支持 headers 的场景） */
-  const getAuthenticatedUrl = (path: string): string => {
-    const base = path.startsWith('http') ? path : rcServerUrl + path;
-    const sep = base.includes('?') ? '&' : '?';
-    const uid = rcAuthHeaders['X-User-Id'] || '';
-    const tok = rcAuthHeaders['X-Auth-Token'] || '';
-    return `${base}${sep}rc_uid=${encodeURIComponent(uid)}&rc_token=${encodeURIComponent(tok)}`;
-  };
+  /** 构建 RC 文件 URL（走后端代理） */
+  const getAuthenticatedUrl = (path: string): string => getRcFileUrl(path);
 
   const playAudio = async (url: string) => {
     try {
@@ -1105,15 +1208,15 @@ export default function ImRoomScreen() {
   // ---------- 图片预览 ----------
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  // ---------- RC 文件工具 ----------
+  // ---------- RC 文件工具（全部走后端代理，不直连 RC） ----------
   const getRcFileUrl = (path?: string): string => {
     if (!path) return '';
-    return path.startsWith('http') ? path : rcServerUrl + path;
+    return getRcFileProxyUrl(path, getToken() ?? undefined);
   };
   const getRcImageSource = (path?: string) => {
     const uri = getRcFileUrl(path);
     if (!uri) return undefined;
-    return { uri, headers: rcAuthHeaders };
+    return { uri }; // 代理 URL 已含 token，无需 headers
   };
 
   const isSelf = (m: RcMessage) => m.u?._id === currentRcUserId;
@@ -1466,8 +1569,13 @@ export default function ImRoomScreen() {
       )}
       {/* ========== 消息列表 ========== */}
       {loading ? (
-        <View style={s.centered}>
-          <ActivityIndicator size="large" color="#999" />
+        <View style={s.skeletonWrap}>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i} style={[s.skeletonRow, i % 2 === 0 ? s.skeletonRowRight : s.skeletonRowLeft]}>
+              <View style={[s.skeletonBubble, i % 2 === 0 ? s.skeletonBubbleSelf : s.skeletonBubbleOther]} />
+            </View>
+          ))}
+          <ActivityIndicator size="small" color="#ccc" style={{ marginTop: 12 }} />
         </View>
       ) : (
         <View style={s.flatListWrap}>
@@ -1490,8 +1598,13 @@ export default function ImRoomScreen() {
             keyExtractor={(m) => m._id}
             contentContainerStyle={s.listContent}
             renderItem={renderMessage}
-            onEndReached={loadMoreHistory}
-            onEndReachedThreshold={0.3}
+            onMomentumScrollBegin={() => { onEndReachedCalledRef.current = false; }}
+            onEndReached={() => {
+              if (onEndReachedCalledRef.current) return;
+              onEndReachedCalledRef.current = true;
+              loadMoreHistory();
+            }}
+            onEndReachedThreshold={0.2}
             viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
             onViewableItemsChanged={onViewableItemsChanged}
             onMomentumScrollEnd={trimSelectionToVisibleRange}
@@ -1506,11 +1619,19 @@ export default function ImRoomScreen() {
             }
             ListEmptyComponent={
               <View style={s.centered}>
-                <Text style={s.emptyText}>暂无消息</Text>
+                {loadFailed ? (
+                  <TouchableOpacity onPress={() => loadHistory()} style={{ padding: 12 }}>
+                    <Text style={s.emptyText}>加载失败</Text>
+                    <Text style={[s.emptyText, { marginTop: 4, fontSize: 13, color: '#1890ff' }]}>点击重试</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={s.emptyText}>暂无消息</Text>
+                )}
               </View>
             }
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={() => {
+              onEndReachedCalledRef.current = false; // 用户开始滑动，允许后续 onEndReached 生效
               Keyboard.dismiss();
               setShowPanel(false);
               setShowEmojiPanel(false);
@@ -1546,7 +1667,7 @@ export default function ImRoomScreen() {
         <Modal visible transparent animationType="fade" onRequestClose={() => setPreviewUrl(null)}>
           <Pressable style={s.previewOverlay} onPress={() => setPreviewUrl(null)}>
             <Image
-              source={{ uri: previewUrl, headers: rcAuthHeaders }}
+              source={{ uri: previewUrl }}
               style={s.previewImage}
               resizeMode="contain"
             />
@@ -1929,6 +2050,14 @@ export default function ImRoomScreen() {
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: PAGE_BG },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  /** 骨架屏：仿聊天气泡，减轻等待焦虑（主流 IM 方案） */
+  skeletonWrap: { flex: 1, paddingHorizontal: 12, paddingTop: 16, justifyContent: 'center', alignItems: 'center' },
+  skeletonRow: { flexDirection: 'row', width: '100%', marginBottom: 12 },
+  skeletonRowLeft: { justifyContent: 'flex-start' },
+  skeletonRowRight: { justifyContent: 'flex-end' },
+  skeletonBubble: { height: 36, borderRadius: 8 },
+  skeletonBubbleSelf: { width: SCREEN_W * 0.35, backgroundColor: '#d0e8c4' },
+  skeletonBubbleOther: { width: SCREEN_W * 0.5, backgroundColor: '#e8e8e8' },
   emptyText: { fontSize: 14, color: '#999' },
   membersBlockTop: {
     paddingVertical: 12,

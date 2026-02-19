@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** 与聊天页 room/[roomId] 一致的自定义 Header（无系统白底） */
-function NotifyHeader() {
+function NotifyHeader({ title = '工作通知' }: { title?: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -19,7 +19,7 @@ function NotifyHeader() {
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>
-          工作通知
+          {title}
         </Text>
         <View style={styles.headerBack} />
       </View>
@@ -67,6 +67,13 @@ export default function NotifyLayout() {
         options={{
           headerShown: true,
           header: () => <NotifyHeader />,
+        }}
+      />
+      <Stack.Screen
+        name="detail/[id]"
+        options={{
+          headerShown: true,
+          header: () => <NotifyHeader title="通知详情" />,
         }}
       />
     </Stack>

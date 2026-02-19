@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
 import { useSidebar } from '@/src/contexts/SidebarContext';
+import { useCloseSwipeMenu } from '@/src/contexts/SwipeMenuContext';
 
 const HEADER_BG = '#c2d6ed';
 
@@ -21,17 +22,28 @@ export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWit
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { openSidebar } = useSidebar();
+  const closeSwipeMenu = useCloseSwipeMenu();
+
+  const onMenuPress = () => {
+    closeSwipeMenu?.();
+    openSidebar();
+  };
+
+  const onSearchPress = () => {
+    closeSwipeMenu?.();
+    router.push('/search');
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header 行：菜单 | 标题（绝对居中）| 右侧 */}
       <View style={styles.headerRow}>
-        <Pressable hitSlop={12} onPress={openSidebar} style={styles.headerLeft}>
+        <Pressable hitSlop={12} onPress={onMenuPress} style={styles.headerLeft}>
           <Text style={styles.menuIcon}>☰</Text>
         </Pressable>
-        <View style={styles.titleCenter} pointerEvents="box-none">
+        <Pressable style={styles.titleCenter} onPress={() => closeSwipeMenu?.()} pointerEvents="box-only">
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
-        </View>
+        </Pressable>
         <View style={styles.headerRight}>
           {headerRight ?? null}
         </View>
@@ -40,7 +52,7 @@ export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWit
       <View style={styles.searchWrap}>
         <Pressable
           style={styles.searchBar}
-          onPress={() => router.push('/search')}
+          onPress={onSearchPress}
           hitSlop={8}
         >
           <View style={styles.searchPlaceholderWrap}>

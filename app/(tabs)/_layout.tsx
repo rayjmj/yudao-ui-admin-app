@@ -8,6 +8,7 @@ import MessagePlusMenu from '@/components/MessagePlusMenu';
 import { useColorScheme } from '@/components/useColorScheme';
 import { isLoggedIn, subscribeAuth } from '@/src/store/auth';
 import { SidebarProvider } from '@/src/contexts/SidebarContext';
+import { SwipeMenuProvider } from '@/src/contexts/SwipeMenuContext';
 import Sidebar from '@/components/Sidebar';
 import { getRcToken } from '@/src/services/im/rocketChat';
 
@@ -46,8 +47,9 @@ export default function TabLayout() {
 
   return (
     <SidebarProvider>
-      <View style={{ flex: 1 }}>
-        <Tabs
+      <SwipeMenuProvider>
+        <View style={{ flex: 1 }}>
+          <Tabs
           screenOptions={{
             ...headerStyle,
             tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
@@ -80,7 +82,8 @@ export default function TabLayout() {
           <Tabs.Screen name="me" options={{ href: null }} />
         </Tabs>
         <Sidebar />
-      </View>
+        </View>
+      </SwipeMenuProvider>
     </SidebarProvider>
   );
 }

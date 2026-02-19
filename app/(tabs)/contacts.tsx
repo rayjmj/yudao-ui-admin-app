@@ -18,9 +18,12 @@ import {
   LayoutChangeEvent,
   GestureResponderEvent,
   NativeTouchEvent,
+  Platform,
+  StatusBar,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Ionicons } from '@expo/vector-icons';
 import { pinyin } from 'pinyin-pro';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -88,9 +91,9 @@ export default function ContactsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const sectionListRef = useRef<SectionList>(null);
-  const letterIndexLayout = useRef<{ top: number; height: number; measured: boolean }>({ top: 0, height: 1, measured: false });
-  const letterBlockLayout = useRef<{ top: number; height: number }>({ top: 0, height: 1 }); // 字母块实际位置，用于触摸映射
-  const letterIndexRef = useRef<View>(null);
+  /** 字母块在窗口中的位置，用于触摸映射。使用 measureInWindow 保证 Android/iOS 及各尺寸设备坐标一致 */
+  const letterBlockWindow = useRef<{ top: number; height: number; measured: boolean }>({ top: 0, height: 1, measured: false });
+  const letterBlockRef = useRef<View>(null);
   const [activeLetter, setActiveLetter] = useState<string | null>(null); // 仅在触摸时高亮，默认无选中
 
   const loadData = useCallback(async () => {
@@ -199,24 +202,46 @@ export default function ContactsScreen() {
     [getSectionIndexForLetter]
   );
 
-  /* 字母块布局（紧凑排列的字母区域），用于触摸映射 */
-  const onLetterBlockLayout = useCallback((e: LayoutChangeEvent) => {
-    const { y, height } = e.nativeEvent.layout;
-    letterBlockLayout.current = { top: y, height };
+  /* 字母块布局：使用 measureInWindow 获取窗口坐标，Android 上 pageY 与窗口坐标一致，保证滑动定位准确 */
+  const onLetterBlockLayout = useCallback(() => {
+    // Android 布局可能稍有延迟，下一帧再测量确保坐标准确
+    const doMeasure = () => {
+      letterBlockRef.current?.measureInWindow((_x, top, _w, height) => {
+        if (height > 0) {
+          letterBlockWindow.current = { top, height, measured: true };
+        }
+      });
+    };
+    if (Platform.OS === 'android') {
+      requestAnimationFrame(() => requestAnimationFrame(doMeasure));
+    } else {
+      doMeasure();
+    }
   }, []);
 
-  /* 根据触摸位置计算当前字母索引（按字母块实际区域映射，兼容模拟器鼠标） */
+  /* 根据触摸位置计算当前字母索引：使用 pageY（窗口坐标），Android 滑动时 locationY 不可靠 */
   const getLetterFromTouch = useCallback(
     (evt: GestureResponderEvent | { nativeEvent: NativeTouchEvent }) => {
       const nativeEvt = evt.nativeEvent as NativeTouchEvent & { pageY?: number; locationY?: number };
-      const { top, height, measured } = letterIndexLayout.current;
-      const block = letterBlockLayout.current;
-      if (height <= 0 || block.height <= 0) return LETTERS[0];
+      const { top, height, measured } = letterBlockWindow.current;
+      if (height <= 0) return LETTERS[0];
+      // 优先使用 pageY，与 measureInWindow 同坐标系，Android 滑动时定位准确
       const pageY = nativeEvt.pageY;
-      const relativeY = measured && typeof pageY === 'number' ? pageY - top : (nativeEvt.locationY ?? 0);
-      // 按字母块实际区域映射
-      const relativeYInBlock = relativeY - block.top;
-      const index = Math.floor((relativeYInBlock / block.height) * LETTERS.length);
+      let relativeYInBlock: number;
+      if (measured && typeof pageY === 'number') {
+        let effectiveTop = top;
+        // Android：measureInWindow 的 Y 可能扣除了状态栏，pageY 未扣，需加回以对齐
+        if (Platform.OS === 'android' && typeof StatusBar.currentHeight === 'number') {
+          effectiveTop = top + StatusBar.currentHeight;
+        }
+        relativeYInBlock = pageY - effectiveTop;
+      } else {
+        const locationY = nativeEvt.locationY ?? 0;
+        relativeYInBlock = locationY;
+      }
+      // 用 round 使每个字母命中区居中，避免边界处选中下一字母（如点 Q 得 R）
+      const rawIndex = (relativeYInBlock / height) * (LETTERS.length - 1);
+      const index = Math.round(rawIndex);
       const clamped = Math.max(0, Math.min(LETTERS.length - 1, index));
       return LETTERS[clamped];
     },
@@ -235,15 +260,6 @@ export default function ContactsScreen() {
 
   const onLetterIndexRelease = useCallback(() => {
     setActiveLetter(null);
-  }, []);
-
-  const onLetterIndexLayout = useCallback((e: LayoutChangeEvent) => {
-    const { height } = e.nativeEvent.layout;
-    letterIndexLayout.current.height = height;
-    // 使用 measureInWindow 获取屏幕坐标，用于模拟器鼠标的 pageY 计算
-    letterIndexRef.current?.measureInWindow((_x, top, _w, h) => {
-      letterIndexLayout.current = { top, height: h, measured: true };
-    });
   }, []);
 
   if (loading) {
@@ -265,6 +281,18 @@ export default function ContactsScreen() {
           contentContainerStyle={styles.scrollContent}
           sections={sections.map((s) => ({ title: s.letter, data: s.data }))}
           keyExtractor={(u) => String(u.id)}
+          ListHeaderComponent={
+            <Pressable style={styles.orgRow} onPress={() => router.push('/org-structure')}>
+              <View style={styles.orgIconWrapHollow}>
+                <FontAwesome name="sitemap" size={rpx(40)} color={Theme.textPrimary} />
+              </View>
+              <View style={styles.userInfo}>
+                <Text style={styles.userName}>组织架构</Text>
+                <Text style={styles.userMeta}>按部门查看人员</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={rpx(28)} color={Theme.textPlaceholder} />
+            </Pressable>
+          }
           renderItem={({ item: u }) => (
             <Pressable style={styles.userRow} onPress={() => handleUserPress(u)}>
               {u.avatar ? (
@@ -300,9 +328,7 @@ export default function ContactsScreen() {
         {/* 右侧首字母检索条（整条响应触摸与滑动，点击/滑动联动列表） */}
         {sections.length > 0 && (
           <View
-            ref={letterIndexRef}
             style={styles.letterIndex}
-            onLayout={onLetterIndexLayout}
             onStartShouldSetResponder={() => true}
             onMoveShouldSetResponder={() => true}
             onResponderTerminationRequest={() => false}
@@ -310,7 +336,7 @@ export default function ContactsScreen() {
             onResponderMove={onLetterIndexTouch}
             onResponderRelease={onLetterIndexRelease}
           >
-            <View onLayout={onLetterBlockLayout} style={styles.letterBlock}>
+            <View ref={letterBlockRef} onLayout={onLetterBlockLayout} style={styles.letterBlock}>
               {LETTERS.map((letter) => {
                 const hasLetter = letterToSectionIdx[letter] !== undefined;
                 const isActive = activeLetter === letter;
@@ -378,6 +404,25 @@ const styles = StyleSheet.create({
     fontSize: rpx(26),
     color: Theme.textSecondary,
     fontWeight: '600',
+  },
+  orgRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    paddingVertical: rpx(20),
+    paddingHorizontal: rpx(24),
+    marginBottom: rpx(16),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+  },
+  orgIconWrapHollow: {
+    width: rpx(80),
+    height: rpx(80),
+    borderRadius: rpx(12),
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: rpx(20),
   },
   userRow: {
     flexDirection: 'row',
