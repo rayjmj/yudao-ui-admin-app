@@ -1,6 +1,13 @@
 # 语音转文字 SDK 替代方案
 
-主流 IM 软件（微信、企业微信等）普遍采用 **端云协同**：App 端录音 → 云端 ASR 识别 → 返回文字。当前使用的 `expo-speech-recognition` 依赖系统原生 API，在部分 iOS 设备上存在已知崩溃（Input HW format invalid），建议改用云端方案。
+主流 IM 软件（微信、企业微信等）普遍采用 **端云协同**：App 端录音 → 云端 ASR 识别 → 返回文字。当前已实现 **讯飞语音听写** 方案。
+
+## 已实现：讯飞语音听写
+
+- **后端**：`/system/speech/recognize`（上传文件）、`/system/speech/recognize-by-url`（通过 URL）
+- **配置**：`yudao.xfyun.enabled`、`app-id`、`api-key`、`api-secret`（控制台 https://console.xfyun.cn/services/iat）
+- **转发页**：按住麦克风录音，松开后上传调用讯飞转文字
+- **聊天室**：长按语音消息 → 转文字 / 取消转文字
 
 ---
 

@@ -129,6 +129,7 @@ function RootLayoutNav() {
         <Stack.Screen name="announcement" options={{ headerShown: false }} />
         <Stack.Screen name="news" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ headerShown: false }} />
+        <Stack.Screen name="scan" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="agreement" options={{ headerShown: false }} />
         <Stack.Screen name="phone-code" options={{ headerShown: false }} />

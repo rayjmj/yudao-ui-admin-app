@@ -88,7 +88,7 @@ export default function ContactDetailScreen() {
 
   const handleMessage = () => {
     if (!user) return;
-    // 微信风格：不立即创建会话，跳转到聊天界面，等用户发送首条消息时再 createDm
+    // 重要：仅打开聊天页，不创建 RC 房间；只有发送首条消息时才 createDm，后端也不会保留空房间。仅存草稿的会话在列表中显示（new:userId 虚拟项）
     router.push({
       pathname: '/im/room/new',
       params: {

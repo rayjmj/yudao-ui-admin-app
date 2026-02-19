@@ -4,8 +4,8 @@
  *       2) 普通 http(s) URL 打开浏览器
  *       3) 其他内容展示
  */
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert, Linking, ActivityIndicator } from 'react-native';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, Pressable, Alert, Linking, ActivityIndicator, Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Theme, rpx } from '@/constants/theme';
@@ -29,6 +29,18 @@ export default function ScanScreen() {
   const [scanned, setScanned] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
+  const hasRequestedRef = useRef(false);
+  const [isRequesting, setIsRequesting] = useState(false);
+
+  // 初次进入时直接弹系统相机授权弹窗，不先显示自定义授权页
+  useEffect(() => {
+    if (!permission || permission.granted || hasRequestedRef.current) return;
+    if (permission.canAskAgain) {
+      hasRequestedRef.current = true;
+      setIsRequesting(true);
+      requestPermission().finally(() => setIsRequesting(false));
+    }
+  }, [permission, requestPermission]);
 
   const handleBarCodeScanned = useCallback(
     async ({ type, data }: { type: string; data: string }) => {
@@ -78,12 +90,20 @@ export default function ScanScreen() {
   }
 
   if (!permission.granted) {
+    const openSettings = () => Linking.openSettings();
     return (
       <View style={styles.centered}>
-        <Text style={styles.text}>需要相机权限才能扫一扫</Text>
-        <Pressable style={styles.btn} onPress={requestPermission}>
-          <Text style={styles.btnText}>授权</Text>
-        </Pressable>
+        <Text style={styles.text}>
+          {isRequesting ? '正在请求相机权限...' : '需要相机权限才能扫一扫'}
+        </Text>
+        {!isRequesting && (
+          <Pressable
+            style={styles.btn}
+            onPress={permission.canAskAgain ? requestPermission : openSettings}
+          >
+            <Text style={styles.btnText}>{permission.canAskAgain ? '授权' : '去设置'}</Text>
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -96,13 +116,12 @@ export default function ScanScreen() {
         barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
         onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
       />
-      <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={() => router.back()}>
-          <Text style={styles.backText}>← 返回</Text>
-        </Pressable>
-        <Text style={styles.title}>扫一扫</Text>
-      </View>
+      {/* 四边半透明遮罩 + 取景框，模拟器白屏时也能看清边框 */}
       <View style={styles.mask} pointerEvents="none">
+        <View style={styles.overlayTop} />
+        <View style={styles.overlayBottom} />
+        <View style={styles.overlayLeft} />
+        <View style={styles.overlayRight} />
         <View style={styles.scanFrame} />
       </View>
       {confirming && (
@@ -120,36 +139,57 @@ export default function ScanScreen() {
   );
 }
 
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+const FRAME_SIZE = rpx(400);
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  text: { fontSize: 16, color: Theme.textPrimary, marginBottom: 16 },
+  container: { flex: 1, backgroundColor: '#000' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#000' },
+  text: { fontSize: 16, color: '#fff', marginBottom: 16 },
   btn: { backgroundColor: Theme.primaryBlue, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8 },
   btnText: { color: '#fff', fontSize: 16 },
-  header: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingTop: 56,
-    paddingHorizontal: 16,
-    zIndex: 10,
-  },
-  backBtn: { padding: 8 },
-  backText: { color: '#fff', fontSize: 16, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
-  title: { flex: 1, color: '#fff', fontSize: 18, fontWeight: '600', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
   mask: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  overlayTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: (SCREEN_H - FRAME_SIZE) / 2,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  overlayBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: (SCREEN_H - FRAME_SIZE) / 2,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  overlayLeft: {
+    position: 'absolute',
+    top: (SCREEN_H - FRAME_SIZE) / 2,
+    left: 0,
+    width: (SCREEN_W - FRAME_SIZE) / 2,
+    height: FRAME_SIZE,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  overlayRight: {
+    position: 'absolute',
+    top: (SCREEN_H - FRAME_SIZE) / 2,
+    right: 0,
+    width: (SCREEN_W - FRAME_SIZE) / 2,
+    height: FRAME_SIZE,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
   scanFrame: {
-    width: rpx(400),
-    height: rpx(400),
+    width: FRAME_SIZE,
+    height: FRAME_SIZE,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.8)',
+    borderColor: 'rgba(255,255,255,0.9)',
     borderRadius: 12,
   },
   rescanBtn: {

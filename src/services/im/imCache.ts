@@ -2,10 +2,11 @@
  * IM 消息列表本地缓存（微信风格：缓存优先、静默刷新）
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { RcSubscription } from './rocketChat';
+import type { RcSubscription, RcMessage } from './rocketChat';
 
 const IM_CACHE_PREFIX = 'im_cache_';
 const TTL_MS = 5 * 60 * 1000; // 5 分钟
+const ROOM_MSG_TTL_MS = 3 * 60 * 1000; // 聊天室消息 3 分钟
 
 interface CacheEntry<T> {
   data: T;
@@ -80,10 +81,48 @@ export async function setCachedGroupDisplayNames(map: Record<string, string>): P
   await setCached('group_names', map);
 }
 
+/** 聊天室历史消息缓存（主流 IM 方案：先展示缓存再静默刷新，避免进入时白屏） */
+export async function getCachedRoomMessages(
+  roomId: string,
+  roomType: string
+): Promise<RcMessage[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(IM_CACHE_PREFIX + `room_${roomId}_${roomType}`);
+    if (!raw) return null;
+    const obj = JSON.parse(raw) as CacheEntry<RcMessage[]>;
+    if (!obj?.data || !Array.isArray(obj.data) || !obj?.ts) return null;
+    if (Date.now() - obj.ts > ROOM_MSG_TTL_MS) return null;
+    return obj.data;
+  } catch {
+    return null;
+  }
+}
+
+export async function setCachedRoomMessages(
+  roomId: string,
+  roomType: string,
+  messages: RcMessage[]
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      IM_CACHE_PREFIX + `room_${roomId}_${roomType}`,
+      JSON.stringify({ data: messages, ts: Date.now() })
+    );
+  } catch {
+    // ignore
+  }
+}
+
 /** 清除 IM 缓存（登出时调用） */
 export async function clearImCache(): Promise<void> {
   const keys = ['list', 'last_msg', 'group_avatars', 'room_settings', 'group_names'];
-  await Promise.all(keys.map((k) => AsyncStorage.removeItem(IM_CACHE_PREFIX + k)));
+  try {
+    const allKeys = await AsyncStorage.getAllKeys();
+    const roomKeys = allKeys.filter((k) => k.startsWith(IM_CACHE_PREFIX + 'room_'));
+    await Promise.all([...keys.map((k) => AsyncStorage.removeItem(IM_CACHE_PREFIX + k)), ...roomKeys.map((k) => AsyncStorage.removeItem(k))]);
+  } catch {
+    await Promise.all(keys.map((k) => AsyncStorage.removeItem(IM_CACHE_PREFIX + k)));
+  }
   const { clearAllRecentSent } = await import('@/src/utils/imRecentSent');
   await clearAllRecentSent();
   const { clearSendQueue } = await import('@/src/utils/imSendQueue');

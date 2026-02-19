@@ -24,10 +24,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  ExpoSpeechRecognitionModule,
-  useSpeechRecognitionEvent,
-} from 'expo-speech-recognition';
+  useAudioRecorder,
+  useAudioRecorderState,
+  RecordingPresets,
+  setAudioModeAsync,
+  requestRecordingPermissionsAsync,
+} from 'expo-audio';
 import { Theme, rpx } from '@/constants/theme';
+import { recognizeSpeech } from '@/src/services/speech';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
 import { getSimplePostList } from '@/src/services/post';
 import { createDm, sendMessage } from '@/src/services/im/rocketChat';
@@ -57,6 +61,25 @@ function getPostName(postMap: Map<number | string, string>, postIds?: number[] |
   return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
 }
 
+/** 转发详情：与聊天页 [roomId].tsx 完全一致的常量，保证用户与消息相对位置一致 */
+const DETAIL_AVATAR_SIZE = 40;
+const OTHER_BUBBLE = '#FFFFFF';
+const DETAIL_AVATAR_COLORS = ['#7CB342', '#5C6BC0', '#26A69A', '#EF5350', '#AB47BC', '#FFA726', '#42A5F5', '#EC407A'];
+
+/** 删除最后一个字符/表情，避免 emoji 被拆成 � */
+function deleteLastChar(str: string): string {
+  if (!str.length) return str;
+  if (typeof Intl?.Segmenter === 'function') {
+    const seg = new Intl.Segmenter('zh', { granularity: 'grapheme' });
+    const arr = [...seg.segment(str)];
+    arr.pop();
+    return arr.map((s) => s.segment).join('');
+  }
+  const last = str.charCodeAt(str.length - 1);
+  if (last >= 0xdc00 && last <= 0xdfff && str.length >= 2) return str.slice(0, -2);
+  return str.slice(0, -1);
+}
+
 /** 常用表情，点击插入到输入框 */
 const EMOJI_LIST = [
   '😀', '😃', '😄', '😁', '😅', '😂', '🤣', '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '😗', '😋', '😛', '😜', '🤪', '😝',
@@ -84,31 +107,13 @@ export default function ForwardScreen() {
   const [sending, setSending] = useState(false);
   const [postMap, setPostMap] = useState<Map<number | string, string>>(new Map());
   const [showEmojiPanel, setShowEmojiPanel] = useState(false);
+  const [showDetailInSheet, setShowDetailInSheet] = useState(false);
   const [isSpeechRecognizing, setIsSpeechRecognizing] = useState(false);
-  const speechResultRef = useRef<string>('');
   const extraInputRef = useRef<TextInput>(null);
 
-  // 语音转文字：result 累积识别结果，end 时追加到输入框
-  useSpeechRecognitionEvent('result', (event: { results?: Array<{ transcript?: string }> }) => {
-    const transcript = event.results?.[0]?.transcript ?? '';
-    if (transcript) {
-      speechResultRef.current = transcript;
-    }
-  });
-  useSpeechRecognitionEvent('end', () => {
-    if (speechResultRef.current) {
-      setExtraText((prev) => prev + speechResultRef.current);
-      speechResultRef.current = '';
-    }
-    setIsSpeechRecognizing(false);
-  });
-  useSpeechRecognitionEvent('error', (event: { error: string }) => {
-    if (event.error !== 'aborted') {
-      Alert.alert('提示', '语音识别失败，请重试');
-    }
-    setIsSpeechRecognizing(false);
-    speechResultRef.current = '';
-  });
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(audioRecorder, 500);
+  const isRecordingRef = useRef(false);
 
   useEffect(() => {
     const p = consumePendingForwardPayload();
@@ -156,6 +161,7 @@ export default function ForwardScreen() {
       return;
     }
     setShowEmojiPanel(false);
+    setShowDetailInSheet(false);
     setStep('input');
   }, [selected]);
 
@@ -201,40 +207,54 @@ export default function ForwardScreen() {
     setShowEmojiPanel((prev) => !prev);
   }, []);
 
-  /** 语音转文字：按住开始识别，松开结束并追加到输入框 */
+  /** 语音转文字：按住录音，松开后调用讯飞接口转文字并追加到输入框 */
   const handleVoicePressIn = useCallback(async () => {
     try {
-      const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
         Alert.alert('提示', '需要麦克风权限才能进行语音识别');
         return;
       }
-      const available = await ExpoSpeechRecognitionModule.isRecognitionAvailable();
-      if (!available) {
-        Alert.alert('提示', '当前设备不支持语音识别');
-        return;
-      }
-      speechResultRef.current = '';
+      isRecordingRef.current = true;
       setIsSpeechRecognizing(true);
-      await ExpoSpeechRecognitionModule.start({
-        lang: 'zh-CN',
-        interimResults: true,
-        continuous: false,
-      });
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (!isRecordingRef.current) return;
+      await audioRecorder.prepareToRecordAsync();
+      if (!isRecordingRef.current) return;
+      audioRecorder.record();
     } catch {
+      isRecordingRef.current = false;
       setIsSpeechRecognizing(false);
-      Alert.alert('提示', '语音识别启动失败');
     }
-  }, []);
+  }, [audioRecorder]);
 
   const handleVoicePressOut = useCallback(async () => {
-    if (!isSpeechRecognizing) return;
+    if (!isRecordingRef.current) return;
+    isRecordingRef.current = false;
+    setIsSpeechRecognizing(false);
     try {
-      await ExpoSpeechRecognitionModule.stop();
-    } catch {
+      await audioRecorder.stop();
+      const uri = audioRecorder.uri;
+      const dur = Math.round((recorderState.durationMillis || 0) / 1000);
+      if (!uri || dur < 1) {
+        if (uri && dur < 1) {
+          Alert.alert('提示', '录音时间过短');
+        }
+        return;
+      }
+      setIsSpeechRecognizing(true); // 显示加载态
+      const text = await recognizeSpeech(uri, 'audio/mp4', `voice_${Date.now()}.m4a`);
+      if (text.trim()) {
+        setExtraText((prev) => prev + text);
+      } else {
+        Alert.alert('提示', '未识别到有效内容');
+      }
+    } catch (e) {
+      Alert.alert('提示', e instanceof Error ? e.message : '语音识别失败，请重试');
+    } finally {
       setIsSpeechRecognizing(false);
     }
-  }, [isSpeechRecognizing]);
+  }, [audioRecorder, recorderState.durationMillis]);
 
   if (payload === null && !loading) {
     return (
@@ -333,28 +353,111 @@ export default function ForwardScreen() {
           >
             <View style={[styles.confirmSheet, { paddingBottom: insets.bottom + 16 }]}>
                   <View style={styles.confirmSheetHandle} />
+                  {showDetailInSheet ? (
+                    <>
+                      <View style={styles.detailSheetHeader}>
+                        <Pressable
+                          onPress={() => setShowDetailInSheet(false)}
+                          style={styles.detailBackBtn}
+                          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                        >
+                          <Ionicons name="chevron-back" size={24} color="#333" />
+                        </Pressable>
+                        <Text style={styles.detailSheetTitle}>转发详情</Text>
+                        <View style={styles.detailBackPlaceholder} />
+                      </View>
+                      <View style={styles.detailSheetDivider} />
+                      <ScrollView
+                        style={[styles.detailSheetList, { backgroundColor: '#EDEDED' }]}
+                        contentContainerStyle={[styles.detailSheetListContent, { paddingHorizontal: 12 }]}
+                        showsVerticalScrollIndicator={true}
+                      >
+                        {(payload?.messages ?? []).map((m, i) => {
+                          const senderName = m.u?.name || m.u?.username || '?';
+                          const initial = senderName.charAt(0);
+                          const bgColor = DETAIL_AVATAR_COLORS[Math.abs(senderName.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % DETAIL_AVATAR_COLORS.length];
+                          const bubbleMaxW = windowWidth * 0.6;
+                          return (
+                          <View key={i} style={styles.detailSheetMsgCard}>
+                            <View style={styles.detailSheetMsgRow}>
+                              <View style={styles.detailSheetAvatarCol}>
+                                <Text style={styles.detailSheetSenderName} numberOfLines={1}>{senderName}</Text>
+                                {m.avatar ? (
+                                  <Image source={{ uri: m.avatar }} style={styles.detailSheetAvatarImg} />
+                                ) : (
+                                  <View style={[styles.detailSheetAvatar, { backgroundColor: bgColor }]}>
+                                    <Text style={styles.detailSheetAvatarText}>{initial}</Text>
+                                  </View>
+                                )}
+                              </View>
+                              <View style={[styles.detailSheetMsgContent, { maxWidth: bubbleMaxW }]}>
+                                <View style={styles.detailSheetBubble}>
+                                  <Text style={styles.detailSheetBubbleText}>{m.msg?.trim() || '[图片]'}</Text>
+                                </View>
+                              </View>
+                            </View>
+                          </View>
+                          );
+                        })}
+                        {(!payload?.messages || payload.messages.length === 0) && (
+                          <Text style={styles.detailSheetEmpty}>暂无内容</Text>
+                        )}
+                      </ScrollView>
+                    </>
+                  ) : (
+                    <>
                   <Text style={styles.confirmSheetTitle}>发送给</Text>
 
+                  {/* 微信风格：头像 + 昵称 + 右箭头，与聊天页用户位置一致 */}
                   <Pressable style={styles.recipientRow} onPress={() => setStep('select')}>
-                    <View style={styles.recipientIcon}>
-                      <Ionicons name="people" size={28} color="#fff" />
-                    </View>
-                    <Text style={styles.recipientName}>
-                      {selected.size === 1 ? firstRecipientName : `已选 ${selected.size} 人`}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={18} color="#999" />
+                    {selected.size === 1 ? (
+                      (() => {
+                        const u = users.find((x) => selected.has(x.id));
+                        const name = u?.nickname || u?.username || '未知';
+                        return (
+                          <>
+                            {u?.avatar ? (
+                              <Image source={{ uri: u.avatar }} style={styles.recipientAvatar} />
+                            ) : (
+                              <View style={[styles.recipientAvatar, styles.recipientAvatarPlaceholder]}>
+                                <Text style={styles.recipientAvatarText}>{name[0]}</Text>
+                              </View>
+                            )}
+                            <Text style={styles.recipientName} numberOfLines={1}>{name}</Text>
+                            <Ionicons name="chevron-forward" size={18} color="#999" />
+                          </>
+                        );
+                      })()
+                    ) : (
+                      <>
+                        <View style={styles.recipientMultiAvatars}>
+                          {Array.from(selected)
+                            .slice(0, 3)
+                            .map((id, idx) => {
+                              const u = users.find((x) => x.id === id);
+                              const name = u?.nickname || u?.username || '?';
+                              const overlapStyle = idx > 0 ? { marginLeft: -10 } : {};
+                              return u?.avatar ? (
+                                <Image key={id} source={{ uri: u.avatar }} style={[styles.recipientMultiAvatarImg, overlapStyle]} />
+                              ) : (
+                                <View key={id} style={[styles.recipientMultiAvatar, { backgroundColor: Theme.primary }, overlapStyle]}>
+                                  <Text style={styles.recipientMultiAvatarText}>{name[0]}</Text>
+                                </View>
+                              );
+                            })}
+                        </View>
+                        <Text style={styles.recipientName}>已选 {selected.size} 人</Text>
+                        <Ionicons name="chevron-forward" size={18} color="#999" />
+                      </>
+                    )}
                   </Pressable>
 
+                  {/* 微信风格：白色圆角框，[逐条转发] 共X条消息 + 详情 */}
                   <View style={styles.forwardSummaryRow}>
                     <Text style={styles.forwardSummaryText}>
                       [逐条转发] 共{msgCount}条消息
                     </Text>
-                    <Pressable
-                      onPress={() => {
-                        const full = payload?.messages.map((m, i) => `${i + 1}. ${m.msg?.trim() || '[图片]'}`).join('\n');
-                        Alert.alert('转发详情', full || '暂无内容');
-                      }}
-                    >
+                    <Pressable onPress={() => setShowDetailInSheet(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
                       <Text style={styles.detailLink}>详情</Text>
                     </Pressable>
                   </View>
@@ -426,8 +529,7 @@ export default function ForwardScreen() {
                     <Pressable
                       style={[styles.deleteBtn, sending && styles.deleteBtnDisabled]}
                       onPress={() => {
-                        setExtraText('');
-                        setShowEmojiPanel(false);
+                        setExtraText((prev) => deleteLastChar(prev));
                       }}
                       disabled={sending}
                     >
@@ -450,6 +552,8 @@ export default function ForwardScreen() {
                       )}
                     </Pressable>
                   </View>
+                    </>
+                  )}
                 </View>
               </KeyboardAvoidingView>
         </View>
@@ -537,21 +641,26 @@ const styles = StyleSheet.create({
     borderColor: Theme.primaryBlue,
   },
   emptyText: { padding: 24, textAlign: 'center', color: Theme.textSecondary, fontSize: 15 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
   modalContentWrap: { backgroundColor: 'transparent', zIndex: 1 },
   confirmSheet: {
     backgroundColor: '#fff',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     paddingHorizontal: 16,
     paddingTop: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 8,
   },
   confirmSheetHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#ddd',
+    backgroundColor: '#DEDEDE',
     alignSelf: 'center',
     marginBottom: 16,
   },
@@ -559,32 +668,129 @@ const styles = StyleSheet.create({
   recipientRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f7f7f7',
+    backgroundColor: '#F7F7F7',
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
   },
-  recipientIcon: {
+  recipientAvatar: {
     width: 44,
     height: 44,
     borderRadius: 8,
-    backgroundColor: '#07C160',
-    alignItems: 'center',
-    justifyContent: 'center',
     marginRight: 12,
   },
+  recipientAvatarPlaceholder: {
+    backgroundColor: Theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recipientAvatarText: { fontSize: 18, color: '#fff', fontWeight: '600' },
+  recipientMultiAvatars: {
+    flexDirection: 'row',
+    marginRight: 12,
+  },
+  recipientMultiAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: '#F7F7F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recipientMultiAvatarImg: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: '#F7F7F7',
+  },
+  recipientMultiAvatarText: { fontSize: 14, color: '#fff', fontWeight: '600' },
   recipientName: { flex: 1, fontSize: 16, color: '#000' },
   forwardSummaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#fff',
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#E5E5E5',
   },
-  forwardSummaryText: { fontSize: 14, color: '#666' },
-  detailLink: { fontSize: 14, color: '#409eff' },
+  forwardSummaryText: { fontSize: 15, color: '#333' },
+  detailLink: { fontSize: 15, color: '#576B95' },
+  detailSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+  },
+  detailBackBtn: {
+    paddingVertical: 4,
+    paddingRight: 8,
+  },
+  detailSheetTitle: { fontSize: 17, fontWeight: '600', color: '#000', flex: 1, textAlign: 'center' },
+  detailBackPlaceholder: { width: 44 },
+  detailSheetDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#E0E0E0',
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
+  detailSheetList: { maxHeight: 320 },
+  detailSheetListContent: { paddingVertical: 12, paddingBottom: 24 },
+  detailSheetMsgCard: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  detailSheetMsgRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  detailSheetAvatarCol: {
+    width: DETAIL_AVATAR_SIZE,
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+  },
+  detailSheetSenderName: {
+    fontSize: 11,
+    color: '#888',
+    marginBottom: 2,
+    textAlign: 'center',
+    maxWidth: DETAIL_AVATAR_SIZE,
+  },
+  detailSheetAvatar: {
+    width: DETAIL_AVATAR_SIZE,
+    height: DETAIL_AVATAR_SIZE,
+    borderRadius: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  detailSheetAvatarImg: {
+    width: DETAIL_AVATAR_SIZE,
+    height: DETAIL_AVATAR_SIZE,
+    borderRadius: 6,
+  },
+  detailSheetAvatarText: { color: '#fff', fontSize: 18, fontWeight: '600' },
+  detailSheetMsgContent: { marginHorizontal: 8, alignSelf: 'flex-start' },
+  detailSheetBubble: {
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    backgroundColor: OTHER_BUBBLE,
+    maxWidth: '100%',
+  },
+  detailSheetBubbleText: { fontSize: 16, color: '#111', lineHeight: 22 },
+  detailSheetEmpty: { padding: 24, textAlign: 'center', color: '#999', fontSize: 14 },
   sendMessageRow: {
     flexDirection: 'row',
     alignItems: 'center',

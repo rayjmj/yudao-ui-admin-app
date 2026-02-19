@@ -35,6 +35,7 @@ import {
   markRoomRead,
   getBatchUserSettings,
   getRoomSettingsOverrides,
+  getRoomLastMessage,
   type RcSubscription,
 } from '@/src/services/im/rocketChat';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
@@ -58,20 +59,50 @@ import {
 
 const IM_HIDDEN_RIDS_KEY = 'im_hidden_rids';
 
-/** 从 lastMessage 对象提取预览文案（兼容 msg/message/text/content 及附件类型） */
+/** 合并 lastMessage 映射：新数据有有效预览则覆盖，否则保留旧值，避免用空数据覆盖导致「暂无消息」 */
+function mergeLastMsgMap(
+  prev: Record<string, { msg: string; ts?: string }>,
+  next: Record<string, { msg: string; ts?: string }>
+): Record<string, { msg: string; ts?: string }> {
+  const out = { ...next };
+  for (const [rid, v] of Object.entries(prev)) {
+    const newVal = next[rid];
+    if (!newVal?.msg?.trim() && v?.msg?.trim()) {
+      out[rid] = v;
+    }
+  }
+  return out;
+}
+
+/** 新数据中有效预览占比过低时不写缓存，避免把异常响应（全空/大量空）持久化 */
+function shouldCacheLastMsg(
+  lastMsgMap: Record<string, { msg: string; ts?: string }>,
+  listLength: number
+): boolean {
+  if (listLength === 0) return false;
+  const nonEmpty = Object.values(lastMsgMap).filter((v) => v?.msg?.trim()).length;
+  return nonEmpty >= Math.max(1, listLength * 0.15);
+}
+
+/** 从 lastMessage 对象提取预览文案（兼容 msg/message/text/content 及附件类型；RC 与后端多种结构） */
 function extractLastMessagePreview(lm: Record<string, unknown> | undefined): string {
   if (!lm || typeof lm !== 'object') return '';
+  // 兼容多种字段名（RC 原始 / 后端 enrich 后）
   const raw = (lm.msg ?? lm.message ?? lm.text ?? lm.content) as string | undefined;
-  const text = (raw ?? '').trim();
+  const text = typeof raw === 'string' ? raw.trim() : String(raw ?? '').trim();
   if (text) return text;
-  const atts = lm.attachments as Array<{ image_url?: string; audio_url?: string; title_link?: string }> | undefined;
+  // 附件：支持嵌套结构（attachments[0] 可能是对象）
+  const atts = lm.attachments as Array<Record<string, unknown> | undefined> | undefined;
   if (Array.isArray(atts) && atts.length > 0) {
-    const hasImg = atts.some((a) => a?.image_url);
-    const hasAud = atts.some((a) => a?.audio_url);
-    const hasFile = atts.some((a) => a?.title_link && !a?.image_url && !a?.audio_url);
+    const hasImg = atts.some((a) => a && (a.image_url || a.image_type));
+    const hasAud = atts.some((a) => a && (a.audio_url || a.audio_type));
+    const hasFile = atts.some(
+      (a) => a && (a.title_link || a.title) && !a.image_url && !a.audio_url
+    );
     if (hasImg) return '[图片]';
     if (hasAud) return '[语音]';
     if (hasFile) return '[文件]';
+    return '[附件]';
   }
   return '';
 }
@@ -342,6 +373,7 @@ export default function MessageScreen() {
   const userMapRef = useRef<Map<number, SystemUserVO>>(new Map());
   const lastLoadTsRef = useRef(0);
   const loadingAvatarRidsRef = useRef<Set<string>>(new Set());
+  const loadingLastMsgRidsRef = useRef<Set<string>>(new Set()); // 懒加载 lastMessage 时防重复请求
   const recalledRidsRef = useRef<Set<string>>(new Set()); // 本会话已撤回的房间，load/刷新后保留「你撤回了一条消息」
   const MIN_LOAD_INTERVAL_MS = 15000; // 15 秒内不重复全量拉取（限流）
 
@@ -432,6 +464,43 @@ export default function MessageScreen() {
     [draftMap, getLastMessagePreview]
   );
 
+  /** 懒加载 lastMessage：当预览为「暂无消息」时按需拉取，弥补后端仅补齐前 50 个的边界情况 */
+  const supplementLastMessageLazy = useCallback(
+    (sub: RcSubscription) => {
+      const rid = sub.rid;
+      if (!rid || rid.startsWith('new:')) return;
+      if (loadingLastMsgRidsRef.current.has(rid)) return;
+      if (draftMap[rid]) return;
+      if (recentSentMap[rid]?.msg) return;
+      if (lastMessageMap[rid]?.msg) return;
+      if (extractLastMessagePreview(sub.lastMessage as Record<string, unknown> | undefined)) return;
+      loadingLastMsgRidsRef.current.add(rid);
+      const roomType = sub.t || 'd';
+      getRoomLastMessage(rid, roomType)
+        .then((msg) => {
+          if (!msg) return;
+          let text = (msg.msg ?? '').trim();
+          if (!text && msg.attachments?.length) {
+            const a = msg.attachments[0];
+            if (a?.image_url || a?.image_type) text = '[图片]';
+            else if (a?.audio_url || a?.audio_type) text = '[语音]';
+            else if (a?.title_link || a?.title || msg.file) text = '[文件]';
+            else text = '[附件]';
+          }
+          if (text) {
+            setLastMessageMap((prev) => {
+              const next = { ...prev, [rid]: { msg: text, ts: msg.ts } };
+              setCachedLastMsg(next);
+              return next;
+            });
+          }
+        })
+        .catch(() => {})
+        .finally(() => loadingLastMsgRidsRef.current.delete(rid));
+    },
+    [draftMap, recentSentMap, lastMessageMap]
+  );
+
   /** 群头像懒加载：进入可视区时再拉 members，避免首屏批量请求 */
   const loadGroupAvatarLazy = useCallback((rid: string, roomType?: 'p' | 'c') => {
     if (!rid || rid.startsWith('new:')) return;
@@ -480,9 +549,10 @@ export default function MessageScreen() {
         if ((item.t === 'p' || item.t === 'c') && item.rid) {
           loadGroupAvatarLazy(item.rid, item.t as 'p' | 'c');
         }
+        supplementLastMessageLazy(item);
       });
     },
-    [loadGroupAvatarLazy]
+    [loadGroupAvatarLazy, supplementLastMessageLazy]
   );
 
   const viewabilityConfig = useRef({
@@ -583,9 +653,10 @@ export default function MessageScreen() {
           const ts = (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
           lastMsgMap[s.rid] = { msg, ts };
         });
-        setLastMessageMap(mergeRecalledIntoLastMsg(lastMsgMap));
-        setCachedLastMsg(lastMsgMap);
+        const merged = mergeRecalledIntoLastMsg(lastMsgMap);
+        setLastMessageMap((prev) => mergeLastMsgMap(prev, merged));
         setCachedList(data);
+        if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
         clearRecentSentForRids(data.map((s) => s.rid));
         // 群头像改为懒加载，不在此处批量拉取
       } else {
@@ -644,9 +715,10 @@ export default function MessageScreen() {
           const ts = (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
           lastMsgMap[s.rid] = { msg, ts };
         });
-        setLastMessageMap(mergeRecalledIntoLastMsg(lastMsgMap));
-        setCachedLastMsg(lastMsgMap);
+        const merged = mergeRecalledIntoLastMsg(lastMsgMap);
+        setLastMessageMap((prev) => mergeLastMsgMap(prev, merged));
         setCachedList(data);
+        if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
         clearRecentSentForRids(data.map((s) => s.rid));
         // 群头像改为懒加载
       }
@@ -690,8 +762,11 @@ export default function MessageScreen() {
     rids.forEach((rid) => clearRecentSent(rid));
   }, []);
 
+  const isFocusedRef = useRef(true);
+
   useFocusEffect(
     useCallback(() => {
+      isFocusedRef.current = true;
       load().finally(() => {
         applyRecalledRids(consumePendingRecalledRids());
       });
@@ -702,37 +777,54 @@ export default function MessageScreen() {
         loadDrafts();
         getRecentSentMap().then(setRecentSentMap);
       }, 250);
-      return () => clearTimeout(t);
+      return () => {
+        isFocusedRef.current = false;
+        clearTimeout(t);
+      };
     }, [load, applyRecalledRids])
   );
 
-  /** WebSocket 增量更新：subscriptions-changed 时强制跳过后端缓存，立即可见新消息 */
-  const refreshSubscriptionsOnly = useCallback(async () => {
-    try {
-      const data = await getSubscriptions(true);
-      if (!Array.isArray(data) || data.length === 0) return;
-      setList([...data]);
-      const lastMsgMap: Record<string, { msg: string; ts?: string }> = {};
-      data.forEach((s) => {
-        const lm = s.lastMessage as Record<string, unknown> | undefined;
-        const msg = extractLastMessagePreview(lm);
-        const ts = (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
-        lastMsgMap[s.rid] = { msg, ts };
-      });
-      setLastMessageMap(mergeRecalledIntoLastMsg(lastMsgMap));
-      setCachedList(data);
-      setCachedLastMsg(lastMsgMap);
-      clearRecentSentForRids(data.map((s) => s.rid));
-    } catch {
-      // 忽略
-    }
+  /** WebSocket 增量更新：仅当消息列表处于焦点时才刷新，避免在聊天页时覆盖为「暂无消息」 */
+  const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshSubscriptionsOnly = useCallback(() => {
+    if (!isFocusedRef.current) return;
+    if (refreshDebounceRef.current) clearTimeout(refreshDebounceRef.current);
+    refreshDebounceRef.current = setTimeout(async () => {
+      refreshDebounceRef.current = null;
+      if (!isFocusedRef.current) return;
+      try {
+        const data = await getSubscriptions(true);
+        if (!isFocusedRef.current || !Array.isArray(data) || data.length === 0) return;
+        const lastMsgMap: Record<string, { msg: string; ts?: string }> = {};
+        data.forEach((s) => {
+          const lm = s.lastMessage as Record<string, unknown> | undefined;
+          const msg = extractLastMessagePreview(lm);
+          const ts = (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
+          lastMsgMap[s.rid] = { msg, ts };
+        });
+        const merged = mergeRecalledIntoLastMsg(lastMsgMap);
+        setList([...data]);
+        setLastMessageMap((prev) => mergeLastMsgMap(prev, merged));
+        setCachedList(data);
+        if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
+        clearRecentSentForRids(data.map((s) => s.rid));
+      } catch {
+        // 忽略
+      }
+    }, 300);
   }, [mergeRecalledIntoLastMsg]);
 
-  // 订阅 RC 实时：会话列表变更（新消息、未读等）时仅增量刷新 subscriptions
+  // 订阅 RC 实时：会话列表变更时刷新（仅焦点时生效）
   useEffect(() => {
     if (!isConnected) return;
     const unsub = client.subscribeUserSubscriptions(refreshSubscriptionsOnly);
-    return unsub;
+    return () => {
+      unsub();
+      if (refreshDebounceRef.current) {
+        clearTimeout(refreshDebounceRef.current);
+        refreshDebounceRef.current = null;
+      }
+    };
   }, [refreshSubscriptionsOnly, isConnected, client]);
 
   // 订阅撤回通知：聊天室撤回成功后更新列表预览为「你撤回了一条消息」

@@ -63,8 +63,10 @@ import {
 } from '@/src/utils/imRecallPlaceholders';
 import { saveRecentSent } from '@/src/utils/imRecentSent';
 import { addToSendQueue, processSendQueue } from '@/src/utils/imSendQueue';
+import { getCachedRoomMessages, setCachedRoomMessages } from '@/src/services/im/imCache';
 import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForwardPayload';
 import { getUserId } from '@/src/store/auth';
+import { recognizeSpeechByUrl } from '@/src/services/speech';
 
 // ═══════════════════════════════════════════════════
 // 常量 & 工具函数
@@ -176,7 +178,7 @@ export default function ImRoomScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const type = roomType || 'd';
-  /** 微信风格：新会话（仅从通讯录进入，未发过消息），首条消息时才 createDm */
+  /** 新会话（仅从通讯录进入）：不在此处 createDm；仅当用户发送首条消息（文本/图片/文件/语音）时调用 ensureRoomId -> createDm，保证「只打开不发送」不会创建房间或加入列表 */
   const isNewChat = roomId === 'new' && !!otherUserId && type === 'd';
   // 群聊时从后端拉取最新展示名，改完群名返回会刷新
   const [headerName, setHeaderName] = useState(name || (type === 'p' ? '群聊' : '会话'));
@@ -267,6 +269,8 @@ export default function ImRoomScreen() {
   const [menuRenderedHeight, setMenuRenderedHeight] = useState(72); // 菜单实际高度，消除与气泡间空隙
   /** 已读回执：msgId -> 是否已读（仅私聊自己的消息） */
   const [readReceiptMap, setReadReceiptMap] = useState<Record<string, boolean>>({});
+  /** 语音消息转文字：msgId -> 转写文本 或 'loading' */
+  const [voiceTranscriptionMap, setVoiceTranscriptionMap] = useState<Record<string, string | 'loading'>>({});
   /** 群聊参与人展示名（用于系统消息「群聊参与人：xxx」） */
   const [groupMemberNames, setGroupMemberNames] = useState<string[]>([]);
   const flatListRef = useRef<FlatList>(null);
@@ -275,6 +279,9 @@ export default function ImRoomScreen() {
   const viewableIndicesRef = useRef<Set<number>>(new Set());
   const multiSelectModeRef = useRef(false);
   const selectedMsgIdsRef = useRef<Set<string>>(new Set());
+  const lastReadReceiptRoomRef = useRef<string | null>(null);
+  const lastReadReceiptTimeRef = useRef(0);
+  const readReceiptDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   multiSelectModeRef.current = multiSelectMode;
   selectedMsgIdsRef.current = selectedMsgIds;
   const inputValueRef = useRef('');
@@ -292,21 +299,57 @@ export default function ImRoomScreen() {
     return () => clearTimeout(t);
   }, [input, roomId, otherUserId]);
 
+  const LOAD_TIMEOUT_MS = 12000; // 12 秒超时，避免请求挂起导致一直 loading
+  const loadIdRef = useRef(0);
   const loadHistory = useCallback(async () => {
     if (!roomId || roomId === 'new') return;
+    const loadId = ++loadIdRef.current;
     setLoading(true);
     setHasMoreHistory(true);
-    try {
-      const list = await getRoomHistory(roomId, type, 50);
+    // 主流 IM 方案：缓存优先，先展示再静默刷新，避免进入时白屏
+    const cached = await getCachedRoomMessages(roomId, type);
+    if (cached?.length && loadId === loadIdRef.current) {
       const placeholders = await getRecallPlaceholders(roomId);
-      const merged = mergePlaceholdersWithHistory(list, placeholders) as RcMessage[];
-      setMessages(merged);
-      setHasMoreHistory(list.length >= 50);
-    } catch {
-      setMessages([]);
-    } finally {
-      setLoading(false);
+      if (loadId === loadIdRef.current) {
+        const merged = mergePlaceholdersWithHistory(cached, placeholders) as RcMessage[];
+        setMessages(merged);
+        setLoading(false);
+      }
     }
+    const doLoad = async (isRetry = false): Promise<void> => {
+      try {
+        const list = await getRoomHistory(roomId, type, 50);
+        if (loadId !== loadIdRef.current) return;
+        const placeholders = await getRecallPlaceholders(roomId);
+        if (loadId !== loadIdRef.current) return;
+        const merged = mergePlaceholdersWithHistory(list, placeholders) as RcMessage[];
+        setMessages(merged);
+        setHasMoreHistory(list.length >= 50);
+        setCachedRoomMessages(roomId, type, list);
+        // 仅占位无真实消息且非重试：可能是 token 未就绪，延迟重试一次
+        if (!isRetry && list.length === 0 && placeholders.length > 0) {
+          setTimeout(() => {
+            if (loadIdRef.current !== loadId) return;
+            doLoad(true);
+          }, 500);
+          return;
+        }
+      } catch {
+        if (loadId === loadIdRef.current && !cached?.length) setMessages([]);
+      } finally {
+        if (loadId === loadIdRef.current) setLoading(false);
+      }
+    };
+    await Promise.race([
+      doLoad(),
+      new Promise<void>((resolve) => {
+        setTimeout(() => {
+          resolve();
+        }, LOAD_TIMEOUT_MS);
+      }),
+    ]).finally(() => {
+      if (loadId === loadIdRef.current) setLoading(false);
+    });
   }, [roomId, type]);
 
   /** 上拉加载更多（更早消息）：合并撤回占位，确保加载更多时也能看到撤回记录 */
@@ -334,6 +377,8 @@ export default function ImRoomScreen() {
     }
   }, [roomId, type, loadingMore, hasMoreHistory, messages]);
 
+  const lastFocusedRoomRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (isNewChat) {
       setLoading(false);
@@ -343,6 +388,18 @@ export default function ImRoomScreen() {
     loadHistory();
     if (roomId) markRoomRead(roomId);
   }, [loadHistory, roomId, isNewChat]);
+
+  // 重新聚焦时重试加载：首次进入只显示占位（token 未就绪）时，返回再进可恢复
+  useFocusEffect(
+    useCallback(() => {
+      if (!roomId || roomId === 'new' || isNewChat) return;
+      if (lastFocusedRoomRef.current === roomId) {
+        loadHistory();
+      } else {
+        lastFocusedRoomRef.current = roomId;
+      }
+    }, [roomId, isNewChat, loadHistory])
+  );
 
   // 撤回消息：有 recalledAt 且在 3 分钟内时每分钟 tick 一次，用于 3 分钟后切换为图二样式
   useEffect(() => {
@@ -423,26 +480,40 @@ export default function ImRoomScreen() {
     return unsub;
   }, [roomId, isConnected, client]);
 
-  // 已读回执：私聊时拉取自己消息的已读状态（限制最近 10 条，避免请求过多）
+  // 已读回执：私聊时拉取自己消息的已读状态（限最近 3 条 + 2s 防抖 + 15s 冷却，避免 429）
+  const READ_RECEIPT_LIMIT = 3;
+  const READ_RECEIPT_DEBOUNCE_MS = 2000;
+  const READ_RECEIPT_COOLDOWN_MS = 15000;
   useEffect(() => {
     if (type !== 'd' || !roomId || roomId === 'new' || !currentRcUserId) return;
     const selfMsgIds = messages
       .filter((m) => m.u?._id === currentRcUserId)
-      .slice(0, 10)
+      .slice(0, READ_RECEIPT_LIMIT)
       .map((m) => m._id);
     if (selfMsgIds.length === 0) return;
-    Promise.all(selfMsgIds.map((id) => getMessageReadReceipts(id)))
-      .then((results) => {
-        const next: Record<string, boolean> = {};
-        results.forEach((receipts, i) => {
-          const msgId = selfMsgIds[i];
-          // 若 receipts 中有非本人的用户，则对方已读
-          const isRead = receipts.some((r) => r.user?._id && r.user._id !== currentRcUserId);
-          next[msgId] = isRead;
-        });
-        setReadReceiptMap((prev) => ({ ...prev, ...next }));
-      })
-      .catch(() => {});
+    if (readReceiptDebounceRef.current) clearTimeout(readReceiptDebounceRef.current);
+    readReceiptDebounceRef.current = setTimeout(() => {
+      readReceiptDebounceRef.current = null;
+      const now = Date.now();
+      if (
+        lastReadReceiptRoomRef.current === roomId &&
+        now - lastReadReceiptTimeRef.current < READ_RECEIPT_COOLDOWN_MS
+      ) return;
+      lastReadReceiptRoomRef.current = roomId;
+      lastReadReceiptTimeRef.current = now;
+      Promise.all(selfMsgIds.map((id) => getMessageReadReceipts(id)))
+        .then((results) => {
+          const next: Record<string, boolean> = {};
+          results.forEach((receipts, i) => {
+            const msgId = selfMsgIds[i];
+            const isRead = receipts.some((r) => r.user?._id && r.user._id !== currentRcUserId);
+            next[msgId] = isRead;
+          });
+          setReadReceiptMap((prev) => ({ ...prev, ...next }));
+        })
+        .catch(() => {});
+    }, READ_RECEIPT_DEBOUNCE_MS);
+    return () => { if (readReceiptDebounceRef.current) clearTimeout(readReceiptDebounceRef.current); };
   }, [messages, type, roomId, currentRcUserId]);
 
   // 群聊时拉取成员列表，用于系统消息展示「群聊参与人」
@@ -460,7 +531,7 @@ export default function ImRoomScreen() {
     });
   }, [type, roomId]);
 
-  /** 新会话模式：首次发送时 createDm，返回真实 roomId 并 router.replace */
+  /** 新会话模式：首次发送（文本/图片/文件/语音）时才 createDm；仅打开页面不发送则不会调用，后端也不会创建房间 */
   const ensureRoomId = useCallback(async (): Promise<string | null> => {
     if (roomId && roomId !== 'new') return roomId;
     if (!otherUserId || type !== 'd') return null;
@@ -714,8 +785,14 @@ export default function ImRoomScreen() {
     const msg = longPressMsg;
     closeMenu();
     if (!msg) return;
+    const rcUsername = msg.u?.username ?? '';
     setPendingForwardPayload({
-      messages: [{ msg: extractForwardText(msg), attachments: msg.attachments }],
+      messages: [{
+        msg: extractForwardText(msg),
+        attachments: msg.attachments,
+        u: msg.u,
+        avatar: avatarMapRef.current[rcUsername] || undefined,
+      }],
     });
     router.push('/im/forward');
   }, [longPressMsg, closeMenu, router]);
@@ -813,6 +890,42 @@ export default function ImRoomScreen() {
     if (!msg) return;
     setQuotedMsg(msg);
     setTimeout(() => inputRef.current?.focus(), 100);
+  }, [longPressMsg, closeMenu]);
+
+  /** 语音消息转文字 */
+  const handleVoiceToText = useCallback(async () => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg?.attachments?.length) return;
+    const audioAtt = msg.attachments.find((a) => a.audio_url);
+    if (!audioAtt?.audio_url) return;
+    const msgId = msg._id;
+    setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: 'loading' }));
+    try {
+      const base = (rcServerUrl || '').replace(/\/$/, '');
+      const path = audioAtt.audio_url.startsWith('http') ? audioAtt.audio_url : base + audioAtt.audio_url;
+      const sep = path.includes('?') ? '&' : '?';
+      const uid = rcAuthHeaders['X-User-Id'] || '';
+      const tok = rcAuthHeaders['X-Auth-Token'] || '';
+      const fullUrl = `${path}${sep}rc_uid=${encodeURIComponent(uid)}&rc_token=${encodeURIComponent(tok)}`;
+      const text = await recognizeSpeechByUrl(fullUrl);
+      setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: text?.trim() || '' }));
+    } catch (e) {
+      setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: '' }));
+      Alert.alert('提示', e instanceof Error ? e.message : '语音转文字失败');
+    }
+  }, [longPressMsg, closeMenu, rcServerUrl, rcAuthHeaders]);
+
+  /** 取消语音转文字（隐藏已转写的文本） */
+  const handleCancelVoiceToText = useCallback(() => {
+    const msg = longPressMsg;
+    closeMenu();
+    if (!msg) return;
+    setVoiceTranscriptionMap((p) => {
+      const next = { ...p };
+      delete next[msg._id];
+      return next;
+    });
   }, [longPressMsg, closeMenu]);
 
   /** 从消息中提取可编辑的文本（用于撤回后重新编辑） */
@@ -1198,25 +1311,33 @@ export default function ImRoomScreen() {
               const full = getAuthenticatedUrl(att.audio_url!);
               const playing = playingUrl === full;
               const isFirstContent = !hasText && imageAtts.length === 0 && i === 0;
+              const transcription = voiceTranscriptionMap[item._id];
               return (
-                <Pressable
-                  key={`aud-${i}`}
-                  ref={isFirstContent ? (r) => { if (r) (msgMeasureRef.current as Record<string, unknown>)[item._id] = r; } : undefined}
-                  {...(isFirstContent && { collapsable: false })}
-                  style={[s.audioBubble, self ? s.bubbleSelf : s.bubbleOther]}
-                  onPress={multiSelectMode ? toggleSelect : () => !playing && playAudio(att.audio_url!)}
-                  onLongPress={handleMsgLongPress}
-                  delayLongPress={400}
-                >
-                  <Ionicons
-                    name={playing ? 'volume-high' : 'play'}
-                    size={16}
-                    color="#000"
-                  />
-                  <Text style={s.audioText}>
-                    {playing ? '播放中...' : att.description || '语音消息'}
-                  </Text>
-                </Pressable>
+                <View key={`aud-${i}`} style={!hasText && imageAtts.length === 0 && i === 0 ? undefined : { marginTop: 4 }}>
+                  <Pressable
+                    ref={isFirstContent ? (r) => { if (r) (msgMeasureRef.current as Record<string, unknown>)[item._id] = r; } : undefined}
+                    {...(isFirstContent && { collapsable: false })}
+                    style={[s.audioBubble, self ? s.bubbleSelf : s.bubbleOther]}
+                    onPress={multiSelectMode ? toggleSelect : () => !playing && playAudio(att.audio_url!)}
+                    onLongPress={handleMsgLongPress}
+                    delayLongPress={400}
+                  >
+                    <Ionicons
+                      name={playing ? 'volume-high' : 'play'}
+                      size={16}
+                      color="#000"
+                    />
+                    <Text style={s.audioText}>
+                      {playing ? '播放中...' : att.description || '语音消息'}
+                    </Text>
+                  </Pressable>
+                  {transcription && transcription !== 'loading' && (
+                    <Text style={s.voiceTranscription}>{transcription}</Text>
+                  )}
+                  {transcription === 'loading' && (
+                    <Text style={s.voiceTranscriptionLoading}>转写中...</Text>
+                  )}
+                </View>
               );
             })}
 
@@ -1489,7 +1610,15 @@ export default function ImRoomScreen() {
               const toForward = messages.filter((m) => selectedMsgIds.has(m._id));
               if (toForward.length === 0) return;
               setPendingForwardPayload({
-                messages: toForward.map((m) => ({ msg: extractForwardText(m), attachments: m.attachments })),
+                messages: toForward.map((m) => {
+                  const rcUsername = m.u?.username ?? '';
+                  return {
+                    msg: extractForwardText(m),
+                    attachments: m.attachments,
+                    u: m.u,
+                    avatar: avatarMapRef.current[rcUsername] || undefined,
+                  };
+                }),
               });
               setMultiSelectMode(false);
               setSelectedMsgIds(new Set());
@@ -1676,6 +1805,20 @@ export default function ImRoomScreen() {
                         <Text style={s.msgActionLabel}>撤回</Text>
                       </TouchableOpacity>
                     )}
+                    {longPressMsg?.attachments?.some((a) => a.audio_url) && (
+                      <>
+                        <TouchableOpacity style={s.msgActionItem} onPress={handleVoiceToText} activeOpacity={0.6}>
+                          <Ionicons name="text-outline" size={20} color="#fff" />
+                          <Text style={s.msgActionLabel}>转文字</Text>
+                        </TouchableOpacity>
+                        {longPressMsg?._id && voiceTranscriptionMap[longPressMsg._id] && voiceTranscriptionMap[longPressMsg._id] !== 'loading' && (
+                          <TouchableOpacity style={s.msgActionItem} onPress={handleCancelVoiceToText} activeOpacity={0.6}>
+                            <Ionicons name="close-circle-outline" size={20} color="#fff" />
+                            <Text style={s.msgActionLabel}>取消转文字</Text>
+                          </TouchableOpacity>
+                        )}
+                      </>
+                    )}
                   </View>
                 </View>
                 <View style={s.msgActionArrow} />
@@ -1710,6 +1853,20 @@ export default function ImRoomScreen() {
                         <Ionicons name="arrow-undo-outline" size={20} color="#fff" />
                         <Text style={s.msgActionLabel}>撤回</Text>
                       </TouchableOpacity>
+                    )}
+                    {longPressMsg?.attachments?.some((a) => a.audio_url) && (
+                      <>
+                        <TouchableOpacity style={s.msgActionItem} onPress={handleVoiceToText} activeOpacity={0.6}>
+                          <Ionicons name="text-outline" size={20} color="#fff" />
+                          <Text style={s.msgActionLabel}>转文字</Text>
+                        </TouchableOpacity>
+                        {longPressMsg?._id && voiceTranscriptionMap[longPressMsg._id] && voiceTranscriptionMap[longPressMsg._id] !== 'loading' && (
+                          <TouchableOpacity style={s.msgActionItem} onPress={handleCancelVoiceToText} activeOpacity={0.6}>
+                            <Ionicons name="close-circle-outline" size={20} color="#fff" />
+                            <Text style={s.msgActionLabel}>取消转文字</Text>
+                          </TouchableOpacity>
+                        )}
+                      </>
                     )}
                   </View>
                 </View>
@@ -2020,6 +2177,8 @@ const s = StyleSheet.create({
     minWidth: 100,
   },
   audioText: { fontSize: 15, color: '#111' },
+  voiceTranscription: { marginTop: 6, fontSize: 14, color: '#666', lineHeight: 20 },
+  voiceTranscriptionLoading: { marginTop: 6, fontSize: 14, color: '#999' },
 
   // -------- 文件气泡 --------
   fileBubble: {

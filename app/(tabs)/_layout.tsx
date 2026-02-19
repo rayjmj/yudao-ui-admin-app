@@ -9,6 +9,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import { isLoggedIn, subscribeAuth } from '@/src/store/auth';
 import { SidebarProvider } from '@/src/contexts/SidebarContext';
 import Sidebar from '@/components/Sidebar';
+import { getRcToken } from '@/src/services/im/rocketChat';
 
 function TabBarIcon(props: { name: React.ComponentProps<typeof FontAwesome>['name']; color: string }) {
   return <FontAwesome size={24} style={{ marginBottom: -2 }} {...props} />;
@@ -31,6 +32,12 @@ export default function TabLayout() {
     const unsub = subscribeAuth(() => setLoggedIn(isLoggedIn()));
     return unsub;
   }, []);
+
+  // 主流 IM 方案：登录成功后预取 RC Token，进入消息/聊天时立即可用，减少白屏和「记录没了再刷才有」问题
+  useEffect(() => {
+    if (!loggedIn) return;
+    getRcToken().catch(() => {});
+  }, [loggedIn]);
 
   // 未登录 → 用 expo-router 官方 Redirect 组件跳转到登录页
   if (!loggedIn) {

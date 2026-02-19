@@ -181,7 +181,24 @@ interface HistoryRes {
   messages?: RcMessage[];
 }
 
-/** 获取房间历史消息（失败时自动重试一次，应对瞬时网络/限流）
+/** 主流 IM 方案：指数退避重试，应对瞬时网络/限流/RC 429 */
+const RETRY_DELAYS_MS = [800, 1600, 3200];
+
+async function withRetry<T>(
+  fn: () => Promise<T | null>,
+  check: (r: T | null) => boolean
+): Promise<T | null> {
+  for (let i = 0; i <= RETRY_DELAYS_MS.length; i++) {
+    const r = await fn();
+    if (check(r)) return r;
+    if (i < RETRY_DELAYS_MS.length) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[i]));
+    }
+  }
+  return null;
+}
+
+/** 获取房间历史消息（指数退避重试，应对瞬时网络/限流）
  * @param latest 加载更早消息时传当前最旧消息的 ts，不传则拉取最新 count 条
  */
 export async function getRoomHistory(
@@ -195,15 +212,14 @@ export async function getRoomHistory(
   const path = getHistoryPath(roomType);
   const params: Record<string, string | number> = { roomId, count };
   if (latest) params.latest = latest;
-  const doFetch = () =>
-    rcRequest<HistoryRes>(token.serverUrl, token.authToken, token.userId, path, {
-      method: 'GET',
-      params,
-    });
-  let res = await doFetch();
-  if (!res?.messages || !Array.isArray(res.messages)) {
-    res = await doFetch(); // 重试一次
-  }
+  const res = await withRetry(
+    () =>
+      rcRequest<HistoryRes>(token.serverUrl, token.authToken, token.userId, path, {
+        method: 'GET',
+        params,
+      }),
+    (r) => !!(r?.messages && Array.isArray(r.messages))
+  );
   if (!res?.messages || !Array.isArray(res.messages)) return [];
   return res.messages;
 }
