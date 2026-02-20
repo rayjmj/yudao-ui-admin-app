@@ -150,7 +150,9 @@ function buildUrl(path: string, params?: Record<string, string | number | boolea
   if (!params || Object.keys(params).length === 0) return url;
   const search = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => {
-    if (v !== undefined && v !== '') search.set(k, String(v));
+    // 排除 undefined、null、空字符串，避免后端把 "null" 或空串当成有效筛选条件
+    if (v === undefined || v === null || v === '') return;
+    search.set(k, String(v));
   });
   const q = search.toString();
   return q ? `${url}${url.includes('?') ? '&' : '?'}${q}` : url;

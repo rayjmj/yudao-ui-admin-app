@@ -1,5 +1,5 @@
 /**
- * 写汇报 Tab — 模板选择网格
+ * 写汇报 Tab — 模板选择网格（与申请页一致的彩色圆角图标）
  */
 import React, { useEffect, useState } from 'react';
 import {
@@ -13,26 +13,20 @@ import {
   Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
 import { getTemplateSimpleList, ReportTemplateVO } from '@/src/services/report/template';
 
-const ICON_MAP: Record<string, string> = {
-  daily: '📋',
-  weekly: '📅',
-  monthly: '📊',
-  free: '📝',
-  business: '💼',
-  sales: '💰',
+/** 按模板 type 的彩色图标配置（与申请页风格一致） */
+const REPORT_TYPE_ICONS: Record<number, { iconName: React.ComponentProps<typeof FontAwesome>['name']; color: string }> = {
+  1: { iconName: 'file-text-o', color: '#4A90D9' },
+  2: { iconName: 'calendar-o', color: '#4ECDC4' },
+  3: { iconName: 'bar-chart-o', color: '#7B68EE' },
+  4: { iconName: 'pencil-square-o', color: '#F5A623' },
+  5: { iconName: 'briefcase', color: '#6C5CE7' },
+  6: { iconName: 'money', color: '#26A69A' },
 };
-
-const TYPE_ICON_MAP: Record<number, string> = {
-  1: '📋',
-  2: '📅',
-  3: '📊',
-  4: '📝',
-  5: '💼',
-  6: '💰',
-};
+const DEFAULT_ICON = { iconName: 'file-text-o' as const, color: '#4A90D9' };
 
 export default function WriteReportTab() {
   const router = useRouter();
@@ -61,9 +55,8 @@ export default function WriteReportTab() {
     loadTemplates();
   };
 
-  const getIcon = (template: ReportTemplateVO) => {
-    if (template.icon && ICON_MAP[template.icon]) return ICON_MAP[template.icon];
-    return TYPE_ICON_MAP[template.type] || '📋';
+  const getIconConfig = (template: ReportTemplateVO) => {
+    return REPORT_TYPE_ICONS[template.type] ?? DEFAULT_ICON;
   };
 
   if (loading) {
@@ -81,18 +74,21 @@ export default function WriteReportTab() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <View style={styles.grid}>
-        {templates.map((template) => (
-          <Pressable
-            key={template.id}
-            style={styles.gridItem}
-            onPress={() => router.push(`/report/create/${template.id}` as any)}
-          >
-            <View style={styles.gridIcon}>
-              <Text style={styles.gridIconText}>{getIcon(template)}</Text>
-            </View>
-            <Text style={styles.gridName}>{template.name}</Text>
-          </Pressable>
-        ))}
+        {templates.map((template) => {
+          const { iconName, color } = getIconConfig(template);
+          return (
+            <Pressable
+              key={template.id}
+              style={styles.gridItem}
+              onPress={() => router.push(`/report/create/${template.id}` as any)}
+            >
+              <View style={[styles.gridIcon, { backgroundColor: color + '18' }]}>
+                <FontAwesome name={iconName} size={rpx(40)} color={color} />
+              </View>
+              <Text style={styles.gridName}>{template.name}</Text>
+            </Pressable>
+          );
+        })}
       </View>
       {templates.length === 0 && (
         <View style={styles.empty}>
@@ -123,13 +119,11 @@ const styles = StyleSheet.create({
   gridIcon: {
     width: rpx(96),
     height: rpx(96),
-    borderRadius: rpx(16),
-    backgroundColor: '#f0f5ff',
+    borderRadius: rpx(12),
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: rpx(12),
   },
-  gridIconText: { fontSize: rpx(48) },
   gridName: { fontSize: rpx(26), color: Theme.textPrimary },
   empty: { padding: rpx(80), alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },

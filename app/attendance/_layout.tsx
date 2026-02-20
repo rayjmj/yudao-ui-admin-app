@@ -8,7 +8,7 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Platform } from 'react-native';
 
 const TAB_ACTIVE = '#1E6FFF';
-const TAB_INACTIVE = '#999';
+const TAB_INACTIVE = '#888';
 
 function TabIcon({ name, color }: { name: React.ComponentProps<typeof FontAwesome>['name']; color: string }) {
   return <FontAwesome name={name} size={22} color={color} />;
@@ -24,7 +24,7 @@ export default function AttendanceLayout() {
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
-          borderTopColor: '#e5e5e5',
+          borderTopColor: '#e8e8e8',
           height: Platform.OS === 'ios' ? 84 : 60,
           paddingBottom: Platform.OS === 'ios' ? 28 : 8,
           paddingTop: 6,
@@ -39,21 +39,21 @@ export default function AttendanceLayout() {
         name="index"
         options={{
           title: '打卡',
-          tabBarIcon: ({ color }) => <TabIcon name="map-marker" color={color} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="map-marker" color={focused ? TAB_ACTIVE : TAB_INACTIVE} />,
         }}
       />
       <Tabs.Screen
         name="apply"
         options={{
           title: '申请',
-          tabBarIcon: ({ color }) => <TabIcon name="plus-square-o" color={color} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="plus-square-o" color={focused ? TAB_ACTIVE : TAB_INACTIVE} />,
         }}
       />
       <Tabs.Screen
         name="stats"
         options={{
           title: '统计',
-          tabBarIcon: ({ color }) => <TabIcon name="bar-chart" color={color} />,
+          tabBarIcon: ({ focused }) => <TabIcon name="bar-chart" color={focused ? TAB_ACTIVE : TAB_INACTIVE} />,
         }}
       />
       <Tabs.Screen name="apply-records" options={{ href: null }} />

@@ -260,7 +260,7 @@ export default function ReportCreateScreen() {
                   style={styles.imagePicker}
                   onPress={() => pickImages(field.key, maxCount)}
                 >
-                  <Text style={styles.imagePickerText}>📷 点击添加图片</Text>
+                  <Text style={styles.imagePickerPlus}>+</Text>
                 </Pressable>
               )}
             </View>
@@ -451,7 +451,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  imagePickerText: { fontSize: rpx(24), color: Theme.textSecondary },
+  imagePickerPlus: {
+    fontSize: rpx(56),
+    fontWeight: '200',
+    color: Theme.textSecondary,
+  },
   footer: {
     flexDirection: 'row',
     paddingHorizontal: rpx(24),

@@ -67,13 +67,80 @@ export type TeamMemberStat = {
 
 export type PageResult<T> = { list: T[]; total: number };
 
+/** 计算某月应出勤天数（排除周六日） */
+function getWorkdaysInMonth(year: number, month: number): number {
+  let count = 0;
+  const d = new Date(year, month - 1, 1);
+  const end = new Date(year, month, 0);
+  while (d <= end) {
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) count += 1;
+    d.setDate(d.getDate() + 1);
+  }
+  return count;
+}
+
+/** 后端可能返回 "2026-02-20" 或 [2026, 2, 20]，统一为 yyyy-MM-dd */
+function normalizeAttendanceDate(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v) && v.length >= 3) {
+    const [y, m, d] = v;
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+/** 将后端返回的日汇总列表聚合成 MyStatSummary（后端 /my-stat 直接返回 List，需在客户端组包） */
+function buildMyStatSummary(month: string, list: AttendanceDailyItem[]): MyStatSummary {
+  const [y, m] = month.split('-').map(Number);
+  const totalDays = getWorkdaysInMonth(y, m);
+  const attendedDays = list.length ? new Set(list.map((x) => x.attendanceDate)).size : 0;
+  let normalDays = 0;
+  let lateTimes = 0;
+  let earlyTimes = 0;
+  let absentTimes = 0;
+  let leaveDays = 0;
+  let tripDays = 0;
+  let overtimeHours = 0;
+  for (const item of list) {
+    if (item.result === 0) normalDays += 1;
+    if (item.checkInStatus === 1) lateTimes += 1;
+    if (item.checkOutStatus === 2) earlyTimes += 1;
+    if (item.checkInStatus === 3 || item.checkOutStatus === 3) absentTimes += 1;
+    if (item.result === 3) leaveDays += 1;
+    if (item.result === 4) tripDays += 1;
+    overtimeHours += Number(item.overtimeHours) || 0;
+  }
+  return {
+    month,
+    totalDays,
+    attendedDays,
+    normalDays,
+    lateTimes,
+    earlyTimes,
+    absentTimes,
+    leaveDays,
+    tripDays,
+    overtimeHours,
+    dailyList: list,
+  };
+}
+
 // ─── API 方法 ───────────────────────────────────────────────────
 
-/** 我的考勤统计（按月） */
-export function getMyAttendanceStat(params: {
+/** 我的考勤统计（按月）。后端返回日汇总数组，在此规范为 MyStatSummary 供统计页使用 */
+export async function getMyAttendanceStat(params: {
   month: string; // "2026-02"
 }): Promise<MyStatSummary> {
-  return get<MyStatSummary>('/attendance/daily/my-stat', { month: params.month });
+  const raw = await get<MyStatSummary | AttendanceDailyItem[] | Record<string, unknown>[]>('/attendance/daily/my-stat', {
+    month: params.month,
+  });
+  const rawList = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' && 'dailyList' in raw ? (raw as MyStatSummary).dailyList ?? [] : []);
+  const list: AttendanceDailyItem[] = (rawList as AttendanceDailyItem[]).map((item) => ({
+    ...item,
+    attendanceDate: normalizeAttendanceDate(item.attendanceDate) || item.attendanceDate,
+  }));
+  return buildMyStatSummary(params.month, list);
 }
 
 /** 团队考勤统计（管理者） */

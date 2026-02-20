@@ -8,7 +8,7 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View, Text, Pressable, ScrollView, TextInput, StyleSheet,
-  ActivityIndicator, Alert, Animated, RefreshControl, Dimensions, Platform,
+  ActivityIndicator, Alert, Animated, RefreshControl, Dimensions, Platform, Image, Modal,
 } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,22 +19,29 @@ import {
   getAttendanceToday, checkIn,
   type TodayAttendanceVO, type CheckInParams, type AttendanceRecord,
 } from '@/src/services/attendance/record';
+import { uploadInfraFile } from '@/src/services/infra/file';
 import {
   getCurrentLocation, getCurrentWifi, getDeviceId, haversineDistance,
   type LocationInfo,
 } from '@/src/services/attendance/location';
 import { Theme } from '@/constants/theme';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
+import * as ImagePicker from 'expo-image-picker';
 
 // ─── 常量 & 工具 ───────────────────────────────────────────────
 
 const { width: SCREEN_W } = Dimensions.get('window');
+const GRAY_BG = '#EDEDED';
+const GRAY_CARD = '#FAFAFA';
+const GRAY_ACCENT = '#666';
+const GRAY_BORDER = '#e0e0e0';
+const GRAY_DONE = '#555';
 const BLUE = '#1E6FFF';
 const ORANGE = '#F0A030';
 const ORANGE_LIGHT = '#FFF8ED';
 const ORANGE_RING = '#F5B042';
 const GREEN = '#07C160';
 const RED = '#FA5151';
-const GRAY_BG = '#F5F5F5';
 
 const STATUS_MAP: Record<number, { label: string; color: string }> = {
   0: { label: '正常', color: GREEN },
@@ -46,6 +53,21 @@ const STATUS_MAP: Record<number, { label: string; color: string }> = {
 };
 
 const TYPE_MAP: Record<number, string> = { 1: '上班', 2: '下班', 3: '外出', 4: '外出返回' };
+
+/** 为外出记录列表计算每条是「第几次」外出/外出返回（按顺序：外出=新一轮，外出返回=同一次） */
+function getOutsideRoundLabels(outs: AttendanceRecord[]): number[] {
+  const labels: number[] = [];
+  let round = 0;
+  for (const r of outs) {
+    if (r.type === 3) {
+      round += 1;
+      labels.push(round);
+    } else {
+      labels.push(round);
+    }
+  }
+  return labels;
+}
 
 function timeHHMM(s?: string): string {
   if (!s) return '--:--';
@@ -91,6 +113,8 @@ export default function CheckInScreen() {
 
   // 外出打卡
   const [outsideRemark, setOutsideRemark] = useState('');
+  const [outsidePhotoUri, setOutsidePhotoUri] = useState<string | null>(null);
+  const [showPhotoSheet, setShowPhotoSheet] = useState(false);
 
   // 腾讯地图加载失败时回退到系统地图（如 Key 使用签名校验会失败）
   const [useTencentMap, setUseTencentMap] = useState(USE_TENCENT_MAP);
@@ -189,29 +213,87 @@ export default function CheckInScreen() {
     }
   }, [todayData, location, loadToday]);
 
-  // ── 外出打卡 ──
+  // ── 外出打卡（备注 + 拍照一并提交，与 Web 端打卡记录联动；拍照走基础设施文件上传，不入企业云盘） ──
   const handleOutsideCheckIn = useCallback(async () => {
     if (!location) { Alert.alert('提示', '正在获取定位，请稍候'); return; }
     animateBtn();
     const wifi = await getCurrentWifi();
-    const outsideRecords = (todayData?.records ?? []).filter(r => r.type === 3);
+    let photoUrl: string | undefined;
+    if (outsidePhotoUri) {
+      try {
+        photoUrl = await uploadInfraFile({
+          uri: outsidePhotoUri,
+          fileName: `attendance_${Date.now()}.jpg`,
+        });
+      } catch (e: any) {
+        // 拍照上传失败不阻塞打卡，仍提交记录（无 photoUrl），保证 Web 端有数据
+        photoUrl = undefined;
+      }
+    }
     const params: CheckInParams = {
       type: 3, latitude: location.latitude, longitude: location.longitude,
       address: location.address, wifiName: wifi?.ssid, wifiMac: wifi?.bssid,
-      deviceId: getDeviceId(), remark: outsideRemark || undefined,
+      deviceId: getDeviceId(), remark: outsideRemark || undefined, photoUrl,
     };
     setChecking(true);
     try {
       const res = await checkIn(params);
       Alert.alert('打卡成功', res.message || '外出打卡成功');
       setOutsideRemark('');
+      setOutsidePhotoUri(null);
       await loadToday();
     } catch (e: any) {
       Alert.alert('打卡失败', e?.message ?? '请重试');
     } finally {
       setChecking(false);
     }
-  }, [location, outsideRemark, todayData, loadToday]);
+  }, [location, outsideRemark, outsidePhotoUri, todayData, loadToday]);
+
+  // ── 外出打卡：拍照 / 从相册选择（底部弹窗） ──
+  const handleLaunchCamera = useCallback(async () => {
+    setShowPhotoSheet(false);
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('提示', '需要相机权限才能拍摄打卡照片');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: false,
+        quality: 0.8,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      setOutsidePhotoUri(result.assets[0].uri);
+    } catch (e: any) {
+      const msg = e?.message ?? '';
+      if (msg.includes('simulator') || msg.includes('not available')) {
+        Alert.alert('提示', '模拟器不支持相机，请使用「从相册选择」或真机测试');
+      } else {
+        Alert.alert('提示', msg || '拍照失败');
+      }
+    }
+  }, []);
+
+  const handleLaunchImageLibrary = useCallback(async () => {
+    setShowPhotoSheet(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('提示', '需要相册权限才能选择照片');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      quality: 0.8,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    setOutsidePhotoUri(result.assets[0].uri);
+  }, []);
+
+  const handleShowPhotoPicker = useCallback(() => {
+    setShowPhotoSheet(true);
+  }, []);
 
   // ── 派生数据 ──
   const shift = todayData?.shift;
@@ -265,7 +347,7 @@ export default function CheckInScreen() {
     return (
       <View style={[s.page, { paddingTop: insets.top }]}>
         <View style={[s.safeTop, { height: insets.top }]} />
-        <Header onBack={() => router.back()} onMenu={() => {}} />
+        <Header onBack={() => router.back()} />
         <TabBar topTab={topTab} setTopTab={setTopTab} />
         <View style={s.centered}>
           <Text style={s.errorText}>{error}</Text>
@@ -283,7 +365,7 @@ export default function CheckInScreen() {
       <View style={[s.safeTop, { height: insets.top }]} />
 
       {/* Header + Tab 栏（右侧格式：header 独立，Tab 在下方） */}
-      <Header onBack={() => router.back()} onMenu={() => {}} />
+      <Header onBack={() => router.back()} />
       <TabBar topTab={topTab} setTopTab={setTopTab} />
 
       {topTab === 'work' ? (
@@ -293,6 +375,7 @@ export default function CheckInScreen() {
           contentContainerStyle={s.bodyContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
+          <View style={s.cardWrap}>
           {/* 地图区域：企业微信风格，地图 + 地点 */}
           <View style={s.mapArea}>
             <View style={s.mapPlaceholder}>
@@ -383,7 +466,7 @@ export default function CheckInScreen() {
               </Pressable>
             </Animated.View>
 
-            {/* 今日打卡记录时间线 */}
+            {/* 今日打卡记录时间线（仅上班/下班，不显示外出） */}
             <View style={s.timeline}>
               <TimelineRow
                 label="上班"
@@ -395,13 +478,6 @@ export default function CheckInScreen() {
                 time={shift?.checkOutTime}
                 record={checkOutRec}
               />
-              {outsideRecords.map((r, i) => (
-                <TimelineRow
-                  key={i}
-                  label={TYPE_MAP[r.type] ?? '外出'}
-                  record={r}
-                />
-              ))}
             </View>
           </View>
 
@@ -414,6 +490,7 @@ export default function CheckInScreen() {
               <Text style={s.shiftBarArrow}>{'>'}</Text>
             </Pressable>
           )}
+          </View>
         </ScrollView>
       ) : (
         /* =================== 外出打卡 =================== */
@@ -422,6 +499,7 @@ export default function CheckInScreen() {
           contentContainerStyle={s.bodyContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
+          <View style={s.cardWrap}>
           {/* 地图区域：地图 + 地点 */}
           <View style={s.mapArea}>
             <View style={[s.mapPlaceholder, s.mapPlaceholderSmall]}>
@@ -453,27 +531,39 @@ export default function CheckInScreen() {
             </View>
           </View>
 
-          {/* 位置信息卡片 */}
-          <View style={s.outsideCard}>
-            <Pressable style={s.outsideLocRow}>
-              <Text style={s.outsideLocName} numberOfLines={1}>
-                {locationLabel}
-              </Text>
-              <Text style={s.outsideLocArrow}>{'>'}</Text>
+          {/* 打卡图片 + 打卡备注：浅灰圆角区域，左右留间距 */}
+          <View style={s.outsideFormCard}>
+            <Pressable style={[s.outsideFormRow, s.outsideFormRowFirst]} onPress={handleShowPhotoPicker}>
+              <Text style={s.outsideFormLabel}>打卡图片</Text>
+              {outsidePhotoUri ? (
+                <View style={s.outsideFormPhotoWrap}>
+                  <View style={s.outsideFormPhotoThumbWrap}>
+                    <Image source={{ uri: outsidePhotoUri }} style={s.outsideFormPhotoThumb} resizeMode="cover" />
+                    <Pressable
+                      style={s.outsideFormPhotoDel}
+                      onPress={(e) => { e.stopPropagation(); setOutsidePhotoUri(null); }}
+                      hitSlop={8}
+                    >
+                      <Text style={s.outsideFormPhotoDelText}>×</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Text style={s.outsideFormPlaceholder}>拍摄水印照片</Text>
+              )}
+              <FontAwesome name="camera" size={18} color="#999" style={s.outsideFormIcon} />
             </Pressable>
-            <Text style={s.outsideLocDetail} numberOfLines={2}>
-              {locationSubLabel || location?.address || ''}
-            </Text>
-            <Pressable style={s.outsideRemarkRow}>
+            <View style={[s.outsideFormRow, s.outsideFormRowNotFirst]}>
+              <Text style={s.outsideFormLabel}>打卡备注</Text>
               <TextInput
                 style={s.outsideRemarkInput}
-                placeholder="添加备注..."
-                placeholderTextColor="#1E6FFF"
+                placeholder="填写拜访记录"
+                placeholderTextColor="#b2b2b2"
                 value={outsideRemark}
                 onChangeText={setOutsideRemark}
                 maxLength={200}
               />
-            </Pressable>
+            </View>
           </View>
 
           {/* 外出打卡按钮 */}
@@ -496,46 +586,71 @@ export default function CheckInScreen() {
             </Animated.View>
           </View>
 
-          {/* 外出记录 */}
-          {outsideRecords.length > 0 && (
-            <View style={s.outsideHistory}>
-              <Text style={s.outsideHistoryTitle}>外出记录</Text>
-              {outsideRecords.map((r, i) => (
-                <View key={i} style={s.outsideHistoryRow}>
-                  <View style={s.outsideHistoryDot} />
-                  <Text style={s.outsideHistoryType}>{TYPE_MAP[r.type]}</Text>
-                  <Text style={s.outsideHistoryTime}>{timeHHMM(r.checkTime)}</Text>
-                  {r.address && (
-                    <Text style={s.outsideHistoryAddr} numberOfLines={1}>{r.address}</Text>
-                  )}
-                </View>
-              ))}
-            </View>
-          )}
+          {/* 外出记录（带第几次） */}
+          {outsideRecords.length > 0 && (() => {
+            const roundLabels = getOutsideRoundLabels(outsideRecords);
+            return (
+              <View style={s.outsideHistory}>
+                <Text style={s.outsideHistoryTitle}>外出记录</Text>
+                {outsideRecords.map((r, i) => (
+                  <View key={i} style={s.outsideHistoryRow}>
+                    <View style={s.outsideHistoryDot} />
+                    <Text style={s.outsideHistoryType}>第{roundLabels[i]}次 {TYPE_MAP[r.type]}</Text>
+                    <Text style={s.outsideHistoryTime}>{timeHHMM(r.checkTime)}</Text>
+                    {r.address && (
+                      <Text style={s.outsideHistoryAddr} numberOfLines={1}>{r.address}</Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+            );
+          })()}
+          </View>
         </ScrollView>
       )}
+
+      {/* 底部弹窗：拍照 / 从相册选择 / 取消 */}
+      <Modal
+        visible={showPhotoSheet}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPhotoSheet(false)}
+      >
+        <View style={s.photoSheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowPhotoSheet(false)} />
+          <View style={[s.photoSheetPanel, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <Pressable style={s.photoSheetItem} onPress={handleLaunchCamera}>
+              <Text style={s.photoSheetItemText}>拍照</Text>
+            </Pressable>
+            <Pressable style={s.photoSheetItem} onPress={handleLaunchImageLibrary}>
+              <Text style={s.photoSheetItemText}>从相册选择</Text>
+            </Pressable>
+            <Pressable style={[s.photoSheetItem, s.photoSheetItemCancel]} onPress={() => setShowPhotoSheet(false)}>
+              <Text style={s.photoSheetItemTextCancel}>取消</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 // ─── 子组件：顶部 Header ────────────────────────────────────────
 
-/** Header：返回 + 标题 + 菜单（右侧格式） */
-function Header({ onBack, onMenu }: { onBack?: () => void; onMenu?: () => void }) {
+/** Header：返回 + 标题（无右侧菜单） */
+function Header({ onBack }: { onBack?: () => void }) {
   return (
     <View style={s.header}>
       <Pressable onPress={onBack} style={s.headerBack} hitSlop={12}>
         <Text style={s.headerBackIcon}>{'‹'}</Text>
       </Pressable>
       <Text style={s.headerTitle}>打卡</Text>
-      <Pressable onPress={onMenu} style={s.headerRight} hitSlop={12}>
-        <Text style={s.headerMenuIcon}>⋯</Text>
-      </Pressable>
+      <View style={s.headerRight} />
     </View>
   );
 }
 
-/** Tab 栏：上下班打卡 | 外出打卡（在 header 下方） */
+/** Tab 栏：上下班打卡 | 外出打卡（ segmented 风格：单容器 + 相邻两段） */
 function TabBar({
   topTab,
   setTopTab,
@@ -545,18 +660,28 @@ function TabBar({
 }) {
   return (
     <View style={s.tabBar}>
-      <Pressable
-        style={[s.tabItem, topTab === 'work' && s.tabItemActive]}
-        onPress={() => setTopTab('work')}
-      >
-        <Text style={[s.tabText, topTab === 'work' && s.tabTextActive]}>上下班打卡</Text>
-      </Pressable>
-      <Pressable
-        style={[s.tabItem, topTab === 'outside' && s.tabItemActive]}
-        onPress={() => setTopTab('outside')}
-      >
-        <Text style={[s.tabText, topTab === 'outside' && s.tabTextActive]}>外出打卡</Text>
-      </Pressable>
+      <View style={s.tabTrack}>
+        <Pressable
+          style={[
+            s.tabItem,
+            s.tabItemLeft,
+            topTab === 'work' && s.tabItemActive,
+          ]}
+          onPress={() => setTopTab('work')}
+        >
+          <Text style={[s.tabText, topTab === 'work' && s.tabTextActive]}>上下班打卡</Text>
+        </Pressable>
+        <Pressable
+          style={[
+            s.tabItem,
+            s.tabItemRight,
+            topTab === 'outside' && s.tabItemActive,
+          ]}
+          onPress={() => setTopTab('outside')}
+        >
+          <Text style={[s.tabText, topTab === 'outside' && s.tabTextActive]}>外出打卡</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -603,61 +728,89 @@ const BTN_SIZE = 160;
 const RING_SIZE = BTN_SIZE + 16;
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F5F5F5' },
-  safeTop: { backgroundColor: Theme.bgHeaderSecondary },
+  page: { flex: 1, backgroundColor: GRAY_BG },
+  safeTop: { backgroundColor: GRAY_BG },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   loadingText: { fontSize: 14, color: '#888', marginTop: 12 },
   errorText: { fontSize: 14, color: '#C00', marginBottom: 16 },
   retryBtn: { paddingHorizontal: 24, paddingVertical: 10, backgroundColor: BLUE, borderRadius: 6 },
   retryBtnText: { color: '#fff', fontSize: 14 },
   body: { flex: 1 },
-  bodyContent: { paddingBottom: 32 },
+  bodyContent: { paddingBottom: 32, paddingHorizontal: 12 },
+  cardWrap: {
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#FAFAFA',
+  },
 
   // ── Header ──
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 44,
-    backgroundColor: Theme.bgHeaderSecondary,
+    backgroundColor: GRAY_BG,
     paddingHorizontal: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#eee',
   },
   headerBack: { width: 36, justifyContent: 'center' },
   headerBackIcon: { fontSize: 30, color: '#333', marginTop: -2 },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: '#333' },
   headerRight: { width: 36, alignItems: 'flex-end', justifyContent: 'center' },
   headerMenuIcon: { fontSize: 20, color: '#333', letterSpacing: 2 },
-  // ── Tab 栏（header 下方） ──
+  // ── Tab 栏（无容器底色，未选中更浅灰） ──
   tabBar: {
-    flexDirection: 'row',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    gap: 8,
-    backgroundColor: Theme.bgHeaderSecondary,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#eee',
+    backgroundColor: GRAY_BG,
+    elevation: 0,
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+  },
+  tabTrack: {
+    flexDirection: 'row',
+    backgroundColor: 'transparent',
+    borderRadius: 10,
+    padding: 0,
+    elevation: 0,
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
   },
   tabItem: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 6,
+    backgroundColor: '#e5e5e5',
+    elevation: 0,
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+  },
+  tabItemLeft: {
+    borderTopLeftRadius: 8,
+    borderBottomLeftRadius: 8,
+  },
+  tabItemRight: {
+    borderTopRightRadius: 8,
+    borderBottomRightRadius: 8,
   },
   tabItemActive: {
     backgroundColor: '#fff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
   },
-  tabText: { fontSize: 15, color: '#999' },
+  tabText: { fontSize: 15, color: '#888' },
   tabTextActive: { color: '#333', fontWeight: '600' },
 
   // ── 地图区域 ──
-  mapArea: { backgroundColor: '#fff' },
+  mapArea: { backgroundColor: '#FAFAFA' },
   mapPlaceholder: {
     height: 220, backgroundColor: '#E8EDF2',
     justifyContent: 'center', alignItems: 'center',
@@ -672,13 +825,12 @@ const s = StyleSheet.create({
   mapAddress: { fontSize: 13, color: '#333', fontWeight: '500', backgroundColor: 'rgba(255,255,255,0.95)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
   mapAddressSub: { fontSize: 11, color: '#666', marginTop: 2, backgroundColor: 'rgba(255,255,255,0.8)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
 
-  // 范围提示气泡（白底 + 红框/绿框，参考企业微信）
+  // 范围提示气泡（在范围内绿 / 不在范围内红，逻辑相关）
   rangeBadge: {
     position: 'absolute', top: 16, alignSelf: 'center',
     paddingHorizontal: 18, paddingVertical: 10, borderRadius: 20,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#fff',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6, elevation: 3,
   },
   rangeBadgeIn: { borderWidth: 1.5, borderColor: GREEN },
   rangeBadgeOut: { borderWidth: 1.5, borderColor: RED },
@@ -700,8 +852,8 @@ const s = StyleSheet.create({
   mapPinIcon: { fontSize: 16, marginRight: 4 },
   mapPinText: { fontSize: 12, color: '#333' },
 
-  // ── 打卡按钮区域 ──
-  btnArea: { alignItems: 'center', paddingVertical: 28, backgroundColor: '#fff', marginTop: 1 },
+  // ── 打卡按钮区域（逻辑相关：橙圈/米色未完成、绿色已完成） ──
+  btnArea: { alignItems: 'center', paddingVertical: 28, backgroundColor: '#FAFAFA', marginTop: 1 },
   bigBtn: { alignItems: 'center', justifyContent: 'center' },
   bigBtnDone: {},
   bigBtnRing: {
@@ -715,7 +867,6 @@ const s = StyleSheet.create({
     width: BTN_SIZE, height: BTN_SIZE, borderRadius: BTN_SIZE / 2,
     backgroundColor: ORANGE_LIGHT,
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: ORANGE, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 12, elevation: 6,
   },
   bigBtnInnerDone: { backgroundColor: GREEN },
   bigBtnLabel: { fontSize: 16, color: '#333', fontWeight: '500', marginBottom: 2 },
@@ -745,33 +896,82 @@ const s = StyleSheet.create({
   // ── 底部班次信息 ──
   shiftBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#fff', marginTop: 1, paddingVertical: 14,
+    backgroundColor: '#FAFAFA', marginTop: 1, paddingVertical: 14,
   },
   shiftBarText: { fontSize: 13, color: '#666' },
   shiftBarArrow: { fontSize: 13, color: '#ccc', marginLeft: 6 },
 
-  // ── 外出打卡 ──
-  outsideCard: {
-    backgroundColor: '#fff', marginHorizontal: 16, marginTop: 16,
-    borderRadius: 12, padding: 16,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
+  // ── 外出打卡：浅灰圆角区域（打卡图片 + 打卡备注） ──
+  outsideFormCard: {
+    marginTop: 16,
+    marginHorizontal: 12,
+    backgroundColor: '#F0F0F0',
+    borderRadius: 12,
+    padding: 16,
+    overflow: 'hidden',
   },
-  outsideLocRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  outsideLocName: { flex: 1, fontSize: 16, fontWeight: '600', color: '#333' },
-  outsideLocArrow: { fontSize: 16, color: '#ccc', marginLeft: 8 },
-  outsideLocDetail: { fontSize: 13, color: '#888', marginBottom: 12 },
-  outsideRemarkRow: { borderTopWidth: 0.5, borderTopColor: '#eee', paddingTop: 12 },
-  outsideRemarkInput: { fontSize: 14, color: BLUE, padding: 0 },
+  outsideFormRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+    paddingVertical: 0,
+  },
+  outsideFormRowFirst: {},
+  outsideFormRowNotFirst: {
+    borderTopWidth: 0.5,
+    borderTopColor: '#e0e0e0',
+    marginTop: 8,
+    paddingTop: 12,
+    height: undefined,
+    minHeight: 44,
+  },
+  outsideFormLabel: { fontSize: 15, color: '#333', fontWeight: '500', minWidth: 72 },
+  outsideFormPlaceholder: { flex: 1, fontSize: 14, color: '#b2b2b2', marginLeft: 8 },
+  outsideFormPhotoWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', marginLeft: 8, maxHeight: 44 },
+  outsideFormPhotoThumbWrap: { position: 'relative', width: 36, height: 36, borderRadius: 6, overflow: 'hidden' },
+  outsideFormPhotoThumb: { width: 36, height: 36, borderRadius: 6, backgroundColor: '#e0e0e0' },
+  outsideFormPhotoDel: {
+    position: 'absolute', top: 0, right: 0,
+    width: 18, height: 18, borderRadius: 9,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  outsideFormPhotoDelText: { color: '#fff', fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  outsideFormIcon: { marginLeft: 8 },
+
+  // ── 底部弹窗（拍照/从相册选择） ──
+  photoSheetOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  photoSheetPanel: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    paddingTop: 8,
+    paddingHorizontal: 16,
+  },
+  photoSheetItem: {
+    paddingVertical: 16,
+    alignItems: 'center',
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#f0f0f0',
+  },
+  photoSheetItemText: { fontSize: 16, color: '#333' },
+  photoSheetItemCancel: { borderBottomWidth: 0, marginTop: 8 },
+  photoSheetItemTextCancel: { fontSize: 16, color: '#888' },
+  outsideRemarkInput: { flex: 1, fontSize: 14, color: '#333', padding: 0, marginLeft: 8 },
 
   // 外出记录
   outsideHistory: {
-    backgroundColor: '#fff', marginHorizontal: 16, marginTop: 12,
+    backgroundColor: '#FAFAFA', marginTop: 12,
     borderRadius: 12, padding: 16,
   },
   outsideHistoryTitle: { fontSize: 14, fontWeight: '600', color: '#333', marginBottom: 12 },
   outsideHistoryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   outsideHistoryDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: BLUE, marginRight: 10 },
-  outsideHistoryType: { fontSize: 13, color: '#666', width: 60 },
+  outsideHistoryType: { fontSize: 13, color: '#666', minWidth: 88 },
   outsideHistoryTime: { fontSize: 13, color: '#333', width: 50 },
   outsideHistoryAddr: { flex: 1, fontSize: 12, color: '#999', marginLeft: 8 },
 });

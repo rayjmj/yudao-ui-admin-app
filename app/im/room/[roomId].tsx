@@ -73,6 +73,7 @@ import {
 } from '@/src/services/im/imCache';
 import { isPrefetchInFlight } from '@/src/services/im/prefetchRoomHistories';
 import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForwardPayload';
+import { getVoiceDurations, saveVoiceDurations } from '@/src/utils/imVoiceDurations';
 import { getUserId, getToken } from '@/src/store/auth';
 import { recognizeSpeechByUrl } from '@/src/services/speech';
 
@@ -84,6 +85,9 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const PAGE_BG = '#EDEDED';
 const SELF_BUBBLE = '#95EC69';
 const OTHER_BUBBLE = '#FFFFFF';
+/** 语音气泡：图二风格浅绿 */
+const VOICE_BUBBLE_SELF = '#AEE98C';
+const VOICE_BUBBLE_OTHER = '#E8F5E9';
 const INPUT_BAR_BG = '#F7F7F8';
 const ACTION_PANEL_BG = '#F7F7F8';
 const AVATAR_SIZE = 40;
@@ -287,6 +291,8 @@ function ImRoomContent() {
   const [readReceiptMap, setReadReceiptMap] = useState<Record<string, boolean>>({});
   /** 语音消息转文字：msgId -> 转写文本 或 'loading' */
   const [voiceTranscriptionMap, setVoiceTranscriptionMap] = useState<Record<string, string | 'loading'>>({});
+  /** 语音时长缓存：msgId -> 秒数（发送时写入，后端未回传 description 时用） */
+  const [voiceDurationMap, setVoiceDurationMap] = useState<Record<string, number>>({});
   /** 群聊参与人展示名（用于系统消息「群聊参与人：xxx」） */
   const [groupMemberNames, setGroupMemberNames] = useState<string[]>([]);
   const flatListRef = useRef<FlatList>(null);
@@ -393,6 +399,7 @@ function ImRoomContent() {
         setHasMoreHistory(list.length >= 50);
         setCachedRoomMessages(roomId, type, list);
         setRoomMessagesMemory(roomId, type, list); // 写入内存，下次点开即显
+        lastLoadHistoryAtRef.current = Date.now();
         setLoadFailed(false);
         // 仅占位无真实消息且非重试：可能是 token 未就绪，延迟重试一次
         if (!isRetry && list.length === 0 && placeholders.length > 0) {
@@ -481,6 +488,9 @@ function ImRoomContent() {
   }, [effectiveRoomId, type, loadingMore, hasMoreHistory, messages]);
 
   const lastFocusedRoomRef = useRef<string | null>(null);
+  /** 上次拉取 history 的时间（用于聚焦时节流，减轻 RC 429） */
+  const lastLoadHistoryAtRef = useRef<number>(0);
+  const HISTORY_FOCUS_THROTTLE_MS = 60 * 1000;
 
   // Token 预取：进入聊天页即拉取，减少 loadHistory 时的等待
   useEffect(() => {
@@ -493,16 +503,21 @@ function ImRoomContent() {
       return;
     }
     setReadReceiptMap({}); // 切换房间时清空已读缓存
+    getVoiceDurations().then((durations) => setVoiceDurationMap(durations));
     loadHistory();
+    lastLoadHistoryAtRef.current = Date.now();
     if (effectiveRoomId && effectiveRoomId !== 'new') markRoomRead(effectiveRoomId);
   }, [loadHistory, roomId, effectiveRoomId, isNewChat]);
 
-  // 重新聚焦时重试加载：首次进入只显示占位（token 未就绪）时，返回再进可恢复
+  // 重新聚焦时按节流拉取：避免频繁请求导致 RC 429，正式环境多用户更稳
   useFocusEffect(
     useCallback(() => {
       if (!roomId || roomId === 'new' || isNewChat) return;
       if (lastFocusedRoomRef.current === roomId) {
+        const now = Date.now();
+        if (now - lastLoadHistoryAtRef.current < HISTORY_FOCUS_THROTTLE_MS) return;
         loadHistory();
+        lastLoadHistoryAtRef.current = now;
       } else {
         lastFocusedRoomRef.current = roomId;
       }
@@ -855,9 +870,20 @@ function ImRoomContent() {
         Alert.alert('提示', '录音时间过短');
         return;
       }
+      if (dur > 60) {
+        Alert.alert('提示', '单条语音最长 60 秒，请分段发送');
+        return;
+      }
       setSending(true);
       setUploadProgress(0);
-      const msg = await uploadFile(rid, uri, `voice_${Date.now()}.m4a`, 'audio/mp4', '语音消息', onUploadProgress);
+      const msg = await uploadFile(rid, uri, `voice_${Date.now()}.m4a`, 'audio/mp4', `${dur}"`, onUploadProgress);
+      if (msg?._id) {
+        setVoiceDurationMap((prev) => {
+          const next = { ...prev, [msg._id]: dur };
+          saveVoiceDurations(next).catch(() => {});
+          return next;
+        });
+      }
       appendUploaded(msg, rid);
     } catch {
       Alert.alert('提示', '语音发送失败');
@@ -1124,30 +1150,94 @@ function ImRoomContent() {
   // ---------- 音频播放 ----------
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const playStopTimersRef = useRef<{ interval?: ReturnType<typeof setInterval>; timeout?: ReturnType<typeof setTimeout> }>({});
+  /** 播放时一二三竖杠循环动画（0/1/2 对应 1/2/3 根竖杠） */
+  const [voicePlayFrame, setVoicePlayFrame] = useState(0);
+  useEffect(() => {
+    if (!playingUrl) {
+      setVoicePlayFrame(0);
+      return;
+    }
+    const t = setInterval(() => {
+      setVoicePlayFrame((prev) => (prev + 1) % 3);
+    }, 320);
+    return () => clearInterval(t);
+  }, [playingUrl]);
+
+  const stopPlayback = useCallback((player: ReturnType<typeof createAudioPlayer> | null) => {
+    const timers = playStopTimersRef.current;
+    if (timers.interval) clearInterval(timers.interval);
+    if (timers.timeout) clearTimeout(timers.timeout);
+    playStopTimersRef.current = {};
+    setPlayingUrl(null);
+    if (player) {
+      try { player.remove(); } catch { /* ignore */ }
+    }
+    playerRef.current = null;
+  }, []);
 
   /** 构建 RC 文件 URL（走后端代理） */
   const getAuthenticatedUrl = (path: string): string => getRcFileUrl(path);
 
-  const playAudio = async (url: string) => {
+  const playAudio = async (url: string, msgId?: string) => {
     try {
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
       const fullUrl = getAuthenticatedUrl(url);
       if (playerRef.current) {
-        playerRef.current.remove();
+        const prev = playerRef.current;
         playerRef.current = null;
+        try { prev.remove(); } catch { /* ignore */ }
       }
+      const timers = playStopTimersRef.current;
+      if (timers.interval) clearInterval(timers.interval);
+      if (timers.timeout) clearTimeout(timers.timeout);
+      playStopTimersRef.current = {};
+
       setPlayingUrl(fullUrl);
       const player = createAudioPlayer(fullUrl);
       playerRef.current = player;
       player.play();
+
+      if (msgId) {
+        const trySetDuration = setInterval(() => {
+          const d = (player as { duration?: number }).duration ?? (player as { currentStatus?: { duration?: number } }).currentStatus?.duration ?? 0;
+          if (d > 0) {
+            const sec = Math.round(d);
+            setVoiceDurationMap((prev) => {
+              const next = { ...prev, [msgId]: sec };
+              saveVoiceDurations(next).catch(() => {});
+              return next;
+            });
+            clearInterval(trySetDuration);
+          }
+        }, 300);
+        setTimeout(() => clearInterval(trySetDuration), 8000);
+      }
+
       const iv = setInterval(() => {
-        if (!player.playing && player.currentTime > 0) {
-          clearInterval(iv);
-          setPlayingUrl(null);
-          player.remove();
-          playerRef.current = null;
+        const current = player.currentTime ?? 0;
+        const duration = (player as { duration?: number }).duration ?? (player as { currentStatus?: { duration?: number } }).currentStatus?.duration ?? 0;
+        const ended = (!player.playing && current > 0) || (duration > 0 && current >= Math.max(0, duration - 0.2));
+        if (ended) {
+          stopPlayback(player);
         }
-      }, 500);
+      }, 150);
+
+      const maxMs = 62000;
+      const timeout = setTimeout(() => {
+        stopPlayback(player);
+      }, maxMs);
+      playStopTimersRef.current = { interval: iv, timeout };
+
+      const eventName = 'playbackStatusUpdate';
+      if (typeof (player as { addListener?: (e: string, cb: (s: { didJustFinish?: boolean; playing?: boolean; currentTime?: number }) => void) => { remove: () => void } }).addListener === 'function') {
+        const sub = (player as { addListener: (e: string, cb: (s: { didJustFinish?: boolean; playing?: boolean; currentTime?: number }) => void) => { remove: () => void } }).addListener(eventName, (status: { didJustFinish?: boolean; playing?: boolean; currentTime?: number }) => {
+          if (status.didJustFinish === true || (Number(status.currentTime) > 0 && status.playing === false)) {
+            sub.remove();
+            stopPlayback(player);
+          }
+        });
+      }
     } catch {
       setPlayingUrl(null);
     }
@@ -1299,11 +1389,13 @@ function ImRoomContent() {
         <Text style={s.avatarText}>{initial}</Text>
       </View>
     );
-    // 对方头像可点击进入用户资料（仅芋道用户 yu_<id>）
+    // 头像可点击进入用户资料：对方仅芋道用户 yu_<id>，自己进自己的资料页
     const yudaoIdFromRc = rcUsername.startsWith('yu_') ? parseInt(rcUsername.slice(3), 10) : null;
-    const canGoProfile = !self && typeof yudaoIdFromRc === 'number' && !Number.isNaN(yudaoIdFromRc);
+    const myId = getUserId();
+    const profileTargetId = self ? (myId ?? null) : (typeof yudaoIdFromRc === 'number' && !Number.isNaN(yudaoIdFromRc) ? yudaoIdFromRc : null);
+    const canGoProfile = profileTargetId != null;
     const AvatarWrap = canGoProfile ? (
-      <Pressable onPress={() => router.push(`/contact-detail/${yudaoIdFromRc}`)}>{AvatarView}</Pressable>
+      <Pressable onPress={() => router.push({ pathname: `/contact-detail/${profileTargetId}`, params: effectiveRoomId && effectiveRoomId !== 'new' ? { fromRoomId: effectiveRoomId, fromRoomType: type, fromRoomName: headerName } : {} })}>{AvatarView}</Pressable>
     ) : (
       AvatarView
     );
@@ -1409,30 +1501,63 @@ function ImRoomContent() {
               );
             })}
 
-            {/* 语音（仅语音无文本图片时，首条用于菜单定位测量） */}
+            {/* 语音（图二风格：浅绿气泡 + 时长 + 波形图标，右侧头像由 AvatarBlock 渲染） */}
             {audioAtts.map((att, i) => {
               const full = getAuthenticatedUrl(att.audio_url!);
               const playing = playingUrl === full;
               const isFirstContent = !hasText && imageAtts.length === 0 && i === 0;
               const transcription = voiceTranscriptionMap[item._id];
+              const raw = (att.description?.trim() || item.msg?.trim() || '').trim();
+              const fromDesc = (() => {
+                if (!raw || raw === '语音消息') return null;
+                const num = raw.replace(/["''秒s]/g, '').trim();
+                const n = parseInt(num, 10);
+                if (!Number.isNaN(n) && n >= 0) return `${n}"`;
+                return null;
+              })();
+              const durationSec = voiceDurationMap[item._id] ?? (fromDesc != null ? parseInt(String(fromDesc).replace(/"/g, ''), 10) : 0);
+              const durationLabel = fromDesc ?? (voiceDurationMap[item._id] != null ? `${voiceDurationMap[item._id]}"` : '0"');
+              const cappedSec = Math.min(Number.isNaN(durationSec) ? 0 : Math.max(0, durationSec), 60);
+              const bubbleWidth = 80 + cappedSec * 3;
               return (
                 <View key={`aud-${i}`} style={!hasText && imageAtts.length === 0 && i === 0 ? undefined : { marginTop: 4 }}>
                   <Pressable
                     ref={isFirstContent ? (r) => { if (r) (msgMeasureRef.current as Record<string, unknown>)[item._id] = r; } : undefined}
                     {...(isFirstContent && { collapsable: false })}
-                    style={[s.audioBubble, self ? s.bubbleSelf : s.bubbleOther]}
-                    onPress={multiSelectMode ? toggleSelect : () => !playing && playAudio(att.audio_url!)}
+                    style={[
+                      s.audioBubble,
+                      { backgroundColor: self ? VOICE_BUBBLE_SELF : VOICE_BUBBLE_OTHER },
+                      { width: bubbleWidth, maxWidth: BUBBLE_MAX_W },
+                    ]}
+                    onPress={multiSelectMode ? toggleSelect : () => !playing && playAudio(att.audio_url!, item._id)}
                     onLongPress={handleMsgLongPress}
                     delayLongPress={400}
                   >
-                    <Ionicons
-                      name={playing ? 'volume-high' : 'play'}
-                      size={16}
-                      color="#000"
-                    />
-                    <Text style={s.audioText}>
-                      {playing ? '播放中...' : att.description || '语音消息'}
-                    </Text>
+                    <Text style={s.audioDuration}>{durationLabel}</Text>
+                    {playing ? (
+                      <View style={s.audioWaveArcs}>
+                        {voicePlayFrame === 0 && <View style={[s.audioArc, s.audioArcSm]} />}
+                        {voicePlayFrame === 1 && (
+                          <>
+                            <View style={[s.audioArc, s.audioArcSm]} />
+                            <View style={[s.audioArc, s.audioArcMd]} />
+                          </>
+                        )}
+                        {voicePlayFrame === 2 && (
+                          <>
+                            <View style={[s.audioArc, s.audioArcSm]} />
+                            <View style={[s.audioArc, s.audioArcMd]} />
+                            <View style={[s.audioArc, s.audioArcLg]} />
+                          </>
+                        )}
+                      </View>
+                    ) : (
+                      <View style={s.audioWaveArcs}>
+                        <View style={[s.audioArc, s.audioArcSm]} />
+                        <View style={[s.audioArc, s.audioArcMd]} />
+                        <View style={[s.audioArc, s.audioArcLg]} />
+                      </View>
+                    )}
                   </Pressable>
                   {transcription && transcription !== 'loading' && (
                     <Text style={s.voiceTranscription}>{transcription}</Text>
@@ -2295,17 +2420,34 @@ const s = StyleSheet.create({
     backgroundColor: '#ddd',
   },
 
-  // -------- 语音气泡 --------
+  // -------- 语音气泡（图二：浅绿圆角 + 时长+波形靠右，宽度随 0–60s 变化） --------
   audioBubble: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-end',
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 4,
-    gap: 6,
-    minWidth: 100,
+    borderRadius: 10,
+    gap: 8,
+    minWidth: 80,
   },
-  audioText: { fontSize: 15, color: '#111' },
+  audioDuration: { fontSize: 15, color: '#111', fontWeight: '500' },
+  audioWaveArcs: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 3,
+    height: 14,
+    width: 18,
+  },
+  audioArc: {
+    width: 3,
+    backgroundColor: '#111',
+    borderTopLeftRadius: 2,
+    borderBottomLeftRadius: 2,
+  },
+  audioArcSm: { height: 6 },
+  audioArcMd: { height: 10 },
+  audioArcLg: { height: 14 },
   voiceTranscription: { marginTop: 6, fontSize: 14, color: '#666', lineHeight: 20 },
   voiceTranscriptionLoading: { marginTop: 6, fontSize: 14, color: '#999' },
 

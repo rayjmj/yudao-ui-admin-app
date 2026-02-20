@@ -283,8 +283,8 @@ export default function ContactsScreen() {
           keyExtractor={(u) => String(u.id)}
           ListHeaderComponent={
             <Pressable style={styles.orgRow} onPress={() => router.push('/org-structure')}>
-              <View style={styles.orgIconWrapHollow}>
-                <FontAwesome name="sitemap" size={rpx(40)} color={Theme.textPrimary} />
+              <View style={styles.orgIconWrapColored}>
+                <FontAwesome name="sitemap" size={rpx(40)} color="#7B68EE" />
               </View>
               <View style={styles.userInfo}>
                 <Text style={styles.userName}>组织架构</Text>
@@ -420,6 +420,16 @@ const styles = StyleSheet.create({
     height: rpx(80),
     borderRadius: rpx(12),
     backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: rpx(20),
+  },
+  /** 组织架构：与申请页一致的彩色圆角图标 */
+  orgIconWrapColored: {
+    width: rpx(80),
+    height: rpx(80),
+    borderRadius: rpx(12),
+    backgroundColor: '#7B68EE18',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: rpx(20),

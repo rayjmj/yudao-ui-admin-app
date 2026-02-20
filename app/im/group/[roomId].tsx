@@ -344,7 +344,7 @@ export default function GroupInfoScreen() {
                       return (
                         <View key={m._id}>
                           {canGoProfile ? (
-                            <Pressable onPress={() => router.push(`/contact-detail/${yudaoId}`)}>{cell}</Pressable>
+                            <Pressable onPress={() => router.push({ pathname: `/contact-detail/${yudaoId}`, params: { fromRoomId: roomId, fromRoomType: 'p', fromRoomName: displayName } })}>{cell}</Pressable>
                           ) : (
                             cell
                           )}

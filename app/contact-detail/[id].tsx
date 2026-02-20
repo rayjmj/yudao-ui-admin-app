@@ -21,12 +21,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
+import { getUserId } from '@/src/store/auth';
 import { getUser, type SystemUserVO } from '@/src/services/systemUser';
 import { getSimpleDeptList, type DeptVO } from '@/src/services/dept';
 import { getSimplePostList, type PostVO } from '@/src/services/post';
 
 export default function ContactDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, fromRoomId, fromRoomType, fromRoomName } = useLocalSearchParams<{
+    id: string;
+    fromRoomId?: string;
+    fromRoomType?: string;
+    fromRoomName?: string;
+  }>();
   const router = useRouter();
   const [user, setUser] = useState<SystemUserVO | null>(null);
   const [deptName, setDeptName] = useState('');
@@ -88,6 +94,18 @@ export default function ContactDetailScreen() {
 
   const handleMessage = () => {
     if (!user) return;
+    // 从聊天信息/聊天详情进入时，直接回到原聊天页，不建新房间
+    if (fromRoomId) {
+      router.push({
+        pathname: '/im/room/[roomId]',
+        params: {
+          roomId: fromRoomId,
+          roomType: fromRoomType || 'd',
+          name: fromRoomName || user.nickname || user.username || '会话',
+        },
+      });
+      return;
+    }
     // 重要：仅打开聊天页，不创建 RC 房间；只有发送首条消息时才 createDm，后端也不会保留空房间。仅存草稿的会话在列表中显示（new:userId 虚拟项）
     router.push({
       pathname: '/im/room/new',
@@ -145,6 +163,8 @@ export default function ContactDetailScreen() {
     );
   }
 
+  const isSelf = Number(id) === getUserId();
+
   return (
     <>
       <View style={styles.page}>
@@ -167,55 +187,41 @@ export default function ContactDetailScreen() {
           {/* ======== 联系方式卡片 ======== */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>联系方式</Text>
-            <InfoRow
-              iconName="phone"
-              label="手机"
-              value={user.mobile || '未设置'}
-              highlight={!!user.mobile}
-              onPress={user.mobile ? handleCall : undefined}
-            />
-            <InfoRow
-              iconName="envelope-o"
-              label="邮箱"
-              value={user.email || '未设置'}
-              last
-            />
+            <InfoRow iconName="phone" iconColor="#4A90D9" label="手机" value={user.mobile || '未设置'} />
+            <InfoRow iconName="envelope-o" iconColor="#4ECDC4" label="邮箱" value={user.email || '未设置'} last />
           </View>
 
           {/* ======== 组织信息卡片 ======== */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>组织信息</Text>
-            <InfoRow iconName="building-o" label="部门" value={deptName || '未分配'} />
-            <InfoRow iconName="briefcase" label="职位" value={postName} />
-            <InfoRow iconName="sort-numeric-asc" label="工号" value={getEmployeeNo(user.id)} />
-            <InfoRow iconName="calendar-o" label="入职时间" value={formatDate(user.createTime)} last />
+            <InfoRow iconName="building-o" iconColor="#7B68EE" label="部门" value={deptName || '未分配'} />
+            <InfoRow iconName="briefcase" iconColor="#F5A623" label="职位" value={postName} />
+            <InfoRow iconName="sort-numeric-asc" iconColor="#6C5CE7" label="工号" value={getEmployeeNo(user.id)} />
+            <InfoRow iconName="calendar-o" iconColor="#26A69A" label="入职时间" value={formatDate(user.createTime)} last />
           </View>
 
           {/* ======== 账号信息卡片 ======== */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>其他信息</Text>
-            <InfoRow iconName="user-o" label="账号" value={user.username} />
-            <InfoRow
-              iconName="clock-o"
-              label="最近登录"
-              value={formatDate(user.loginDate)}
-              last
-            />
+            <InfoRow iconName="user-o" iconColor="#5C6BC0" label="账号" value={user.username} />
+            <InfoRow iconName="clock-o" iconColor="#4ECDC4" label="最近登录" value={formatDate(user.loginDate)} last />
           </View>
         </ScrollView>
 
-        {/* ======== 底部操作栏 ======== */}
-        <View style={styles.bottomBar}>
-          <Pressable style={styles.actionBtn} onPress={handleMessage}>
-            <FontAwesome name="comment-o" size={rpx(40)} color={Theme.textPrimary} style={styles.actionIconWrap} />
-            <Text style={styles.actionLabel}>发消息</Text>
-          </Pressable>
-          <View style={styles.actionDivider} />
-          <Pressable style={styles.actionBtn} onPress={handleCall}>
-            <FontAwesome name="phone" size={rpx(40)} color={Theme.textPrimary} style={styles.actionIconWrap} />
-            <Text style={styles.actionLabel}>拨打电话</Text>
-          </Pressable>
-        </View>
+        {/* ======== 底部操作栏（查看自己时不显示） ======== */}
+        {!isSelf && (
+          <View style={styles.bottomBar}>
+            <Pressable style={styles.actionBtn} onPress={handleMessage}>
+              <FontAwesome name="comment-o" size={rpx(40)} color="#4A90D9" style={styles.actionIconWrap} />
+              <Text style={styles.actionLabel}>发消息</Text>
+            </Pressable>
+            <View style={styles.actionDivider} />
+            <Pressable style={styles.actionBtn} onPress={handleCall}>
+              <FontAwesome name="phone" size={rpx(40)} color="#4ECDC4" style={styles.actionIconWrap} />
+              <Text style={styles.actionLabel}>拨打电话</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     </>
   );
@@ -223,6 +229,7 @@ export default function ContactDetailScreen() {
 
 function InfoRow({
   iconName,
+  iconColor,
   label,
   value,
   last,
@@ -230,15 +237,20 @@ function InfoRow({
   onPress,
 }: {
   iconName: React.ComponentProps<typeof FontAwesome>['name'];
+  iconColor?: string;
   label: string;
   value: string;
   last?: boolean;
   highlight?: boolean;
   onPress?: () => void;
 }) {
+  // 镂空样式：只显示图形，无背景色
+  const iconEl = (
+    <FontAwesome name={iconName} size={rpx(36)} color={iconColor ?? Theme.textSecondary} style={styles.infoIcon} />
+  );
   const content = (
     <View style={[styles.infoRow, !last && styles.infoRowBorder]}>
-      <FontAwesome name={iconName} size={rpx(36)} color={Theme.textSecondary} style={styles.infoIcon} />
+      {iconEl}
       <Text style={styles.infoLabel}>{label}</Text>
       <Text
         style={[styles.infoValue, highlight && styles.infoValueHighlight]}

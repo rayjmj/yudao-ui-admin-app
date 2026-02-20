@@ -9,14 +9,20 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
-  Image,
+  Modal,
+  Switch,
+  Platform,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
 import {
   getTaskTodoPage,
   getTaskDonePage,
+  approveTask,
+  rejectTask,
   type TaskTodoItem,
   type TaskDoneItem,
 } from '@/src/services/bpm/task';
@@ -24,6 +30,8 @@ import {
   getProcessInstanceMyPage,
   type ProcessInstanceMyItem,
 } from '@/src/services/bpm/processInstance';
+import { getApprovalDrafts } from '@/src/utils/approvalDrafts';
+import { useApprovalApplicantFilter } from '@/src/contexts/ApprovalApplicantFilterContext';
 import {
   getCategorySimpleList,
   type CategorySimple,
@@ -33,15 +41,46 @@ import {
   getSimpleProcessDefinitionList,
   type ProcessDefinitionItem,
 } from '@/src/services/bpm/definition';
+import DateRangePickerModal from '@/components/DateRangePickerModal';
+
+// 流程实例状态（与 Web BpmProcessInstanceStatus 一致）
+const PROCESS_INSTANCE_STATUS_OPTIONS = [
+  { label: '全部', value: undefined as number | undefined },
+  { label: '审批中', value: 1 },
+  { label: '审批通过', value: 2 },
+  { label: '审批不通过', value: 3 },
+  { label: '已取消', value: 4 },
+];
 
 // ─── 底部 Tab 定义 ────────────────────────────────────────────
 type BottomTab = 'start' | 'myApproval' | 'submitted';
+type FaName = React.ComponentProps<typeof FontAwesome>['name'];
 
-const BOTTOM_TABS: { key: BottomTab; label: string; icon: string; iconActive: string }[] = [
-  { key: 'start', label: '发起申请', icon: '⊞', iconActive: '⊞' },
-  { key: 'myApproval', label: '我审批的', icon: '⇣', iconActive: '⇣' },
-  { key: 'submitted', label: '已提交', icon: '⇡', iconActive: '⇡' },
+const BOTTOM_TABS: { key: BottomTab; label: string; icon: FaName; iconActive: FaName }[] = [
+  { key: 'start', label: '发起申请', icon: 'plus-square-o', iconActive: 'plus-square-o' },
+  { key: 'myApproval', label: '我审批的', icon: 'check-square-o', iconActive: 'check-square-o' },
+  { key: 'submitted', label: '已提交', icon: 'share-square-o', iconActive: 'share-square-o' },
 ];
+
+// 与「我的申请」一致的流程图标与颜色（按流程 key 匹配，未匹配用默认）
+const PROCESS_ICON_MAP: Record<string, { iconName: FaName; color: string }> = {
+  attendance_leave: { iconName: 'calendar-o', color: '#4A90D9' },
+  attendance_outside: { iconName: 'building-o', color: '#F5A623' },
+  attendance_trip: { iconName: 'plane', color: '#7B68EE' },
+  attendance_overtime: { iconName: 'clock-o', color: '#4ECDC4' },
+  attendance_correction: { iconName: 'pencil-square-o', color: '#6C5CE7' },
+};
+const DEFAULT_COLORS = ['#4A90D9', '#F5A623', '#7B68EE', '#4ECDC4', '#6C5CE7'];
+const DEFAULT_ICON: FaName = 'list-alt';
+
+function getDefinitionStyle(def: ProcessDefinitionItem, index: number): { iconName: FaName; color: string } {
+  const mapped = PROCESS_ICON_MAP[def.key];
+  if (mapped) return mapped;
+  return {
+    iconName: DEFAULT_ICON,
+    color: DEFAULT_COLORS[index % DEFAULT_COLORS.length],
+  };
+}
 
 // ─── 子 Tab（我审批的） ────────────────────────────────────────
 type ApprovalSubTab = 'pending' | 'done' | 'cc';
@@ -59,6 +98,47 @@ function formatTime(s?: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+/** 卡片右上角时间：固定显示到分钟 MM-DD HH:mm，兼容后端多种格式（含时间戳、2026/2/9 09:57:26 等），保证有值就显示 */
+function formatTimeShort(s?: string | number): string {
+  if (s === undefined || s === null) return '—';
+  let d: Date;
+  if (typeof s === 'number') {
+    d = s > 1e12 ? new Date(s) : new Date(s * 1000);
+  } else {
+    const str = String(s).trim();
+    if (!str) return '—';
+    const normalized = str.replace(/\//g, '-');
+    d = new Date(normalized);
+    if (Number.isNaN(d.getTime())) {
+      const num = Number(str);
+      if (!Number.isNaN(num)) d = num > 1e12 ? new Date(num) : new Date(num * 1000);
+    }
+  }
+  if (Number.isNaN(d.getTime())) {
+    const raw = String(s);
+    if (raw.length >= 16) return raw.slice(0, 16).replace(/\//g, '-');
+    return raw || '—';
+  }
+  return d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+/** 我审批的：状态文案。pending=待处理；done 时 result 1=已通过 2=已拒绝 */
+function getTaskStatusLabel(subTab: ApprovalSubTab, result?: number): string {
+  if (subTab === 'pending') return '待处理';
+  if (subTab === 'done' && result !== undefined) return result === 1 ? '已通过' : '已拒绝';
+  if (subTab === 'cc') return '抄送我';
+  return '待处理';
+}
+
+/** 已提交：流程实例状态 1=审批中 2=通过 3=不通过 4=取消 */
+function getInstanceStatusLabel(status: number, result?: number): string {
+  if (status === 1) return '审批中';
+  if (status === 2) return '已完成';
+  if (status === 3) return '已拒绝';
+  if (status === 4) return '已取消';
+  return '审批中';
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -158,26 +238,23 @@ function StartApplyTab() {
         <View key={category.code} style={styles.categorySection}>
           <Text style={styles.categorySectionTitle}>{category.name}</Text>
           <View style={styles.categoryGrid}>
-            {items.map((def) => (
-              <Pressable
-                key={def.id}
-                style={styles.gridItem}
-                onPress={() => onSelect(def)}
-              >
-                {def.icon ? (
-                  <Image source={{ uri: def.icon }} style={styles.gridIcon} />
-                ) : (
-                  <View style={styles.gridIconPlaceholder}>
-                    <Text style={styles.gridIconText}>
-                      {def.name.substring(0, 1)}
-                    </Text>
+            {items.map((def, idx) => {
+              const { iconName, color } = getDefinitionStyle(def, idx);
+              return (
+                <Pressable
+                  key={def.id}
+                  style={styles.gridItem}
+                  onPress={() => onSelect(def)}
+                >
+                  <View style={[styles.gridIconWrap, { backgroundColor: color + '18' }]}>
+                    <FontAwesome name={iconName} size={24} color={color} />
                   </View>
-                )}
-                <Text style={styles.gridLabel} numberOfLines={1}>
-                  {def.name}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text style={styles.gridLabel} numberOfLines={1}>
+                    {def.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
       ))}
@@ -199,6 +276,7 @@ function StartApplyTab() {
 // ═══════════════════════════════════════════════════════════════
 function MyApprovalTab() {
   const router = useRouter();
+  const { applicants } = useApprovalApplicantFilter();
   const [subTab, setSubTab] = useState<ApprovalSubTab>('pending');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -208,6 +286,40 @@ function MyApprovalTab() {
   const [todoTotal, setTodoTotal] = useState(0);
   const [doneTotal, setDoneTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  // 筛选
+  const [categories, setCategories] = useState<CategorySimple[]>([]);
+  const [definitions, setDefinitions] = useState<ProcessDefinitionItem[]>([]);
+  const [filterCategory, setFilterCategory] = useState<string>('');
+  const [filterProcessKey, setFilterProcessKey] = useState<string>('');
+  const [filterCreateTime, setFilterCreateTime] = useState<[string, string] | null>(null);
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [modalFilter, setModalFilter] = useState<'category' | 'process' | 'date' | null>(null);
+  const [dateRangeStart, setDateRangeStart] = useState<Date>(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - 1);
+    return d;
+  });
+  const [dateRangeEnd, setDateRangeEnd] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [cats, defs] = await Promise.all([
+          getCategorySimpleList(),
+          getProcessDefinitionList({ suspensionState: 1 }),
+        ]);
+        if (!cancelled) {
+          setCategories(cats ?? []);
+          setDefinitions(defs ?? []);
+        }
+      } catch {
+        if (!cancelled) setDefinitions([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const loadPending = useCallback(
     async (pageNo = 1) => {
@@ -216,6 +328,10 @@ function MyApprovalTab() {
           pageNo,
           pageSize: 20,
           name: search.trim() || undefined,
+          category: filterCategory || undefined,
+          processDefinitionKey: filterProcessKey || undefined,
+          createTime: filterCreateTime ?? undefined,
+          startUserId: applicants.length === 1 ? applicants[0].id : undefined,
         });
         setTodoList(res?.list ?? []);
         setTodoTotal(res?.total ?? 0);
@@ -223,7 +339,7 @@ function MyApprovalTab() {
         setError(e instanceof Error ? e.message : '加载失败');
       }
     },
-    [search],
+    [applicants, search, filterCategory, filterProcessKey, filterCreateTime],
   );
 
   const loadDone = useCallback(
@@ -233,6 +349,10 @@ function MyApprovalTab() {
           pageNo,
           pageSize: 20,
           name: search.trim() || undefined,
+          category: filterCategory || undefined,
+          processDefinitionKey: filterProcessKey || undefined,
+          createTime: filterCreateTime ?? undefined,
+          startUserId: applicants.length === 1 ? applicants[0].id : undefined,
         });
         setDoneList(res?.list ?? []);
         setDoneTotal(res?.total ?? 0);
@@ -240,7 +360,7 @@ function MyApprovalTab() {
         setError(e instanceof Error ? e.message : '加载失败');
       }
     },
-    [search],
+    [applicants, search, filterCategory, filterProcessKey, filterCreateTime],
   );
 
   const load = useCallback(async () => {
@@ -249,7 +369,6 @@ function MyApprovalTab() {
     try {
       if (subTab === 'pending') await loadPending();
       else if (subTab === 'done') await loadDone();
-      // cc 暂复用 done（后端若有抄送接口可替换）
       else await loadDone();
     } finally {
       setLoading(false);
@@ -258,7 +377,7 @@ function MyApprovalTab() {
 
   useEffect(() => {
     load();
-  }, [subTab]);
+  }, [subTab, filterCategory, filterProcessKey, filterCreateTime, applicants]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -271,6 +390,16 @@ function MyApprovalTab() {
   };
 
   const onItemPress = (processInstanceId: string, taskId?: string) => {
+    if (batchMode && subTab === 'pending') {
+      const id = taskId ?? processInstanceId;
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      return;
+    }
     const q = taskId ? `?taskId=${encodeURIComponent(taskId)}` : '';
     router.push(`/approval/${processInstanceId}${q}` as any);
   };
@@ -278,23 +407,89 @@ function MyApprovalTab() {
   const list: any[] =
     subTab === 'pending' ? todoList : doneList;
 
-  const renderItem = ({ item }: { item: TaskTodoItem | TaskDoneItem }) => (
-    <Pressable
-      style={styles.listRow}
-      onPress={() => onItemPress(item.processInstanceId, item.id)}
-    >
-      <View style={styles.listRowBody}>
-        <Text style={styles.listRowTitle} numberOfLines={1}>
-          {item.processInstance?.name ?? item.name}
-        </Text>
-        <Text style={styles.listRowDesc} numberOfLines={1}>
-          {item.processInstance?.startUser?.nickname ?? ''} ·{' '}
-          {formatTime(item.createTime)}
-        </Text>
+  const categoryLabel = filterCategory ? (categories.find((c) => c.code === filterCategory)?.name ?? '已选') : '模板类型';
+  const processLabel = filterProcessKey ? (definitions.find((d) => d.key === filterProcessKey)?.name ?? '已选') : '流程';
+  const dateLabel = filterCreateTime ? `${filterCreateTime[0]} ~ ${filterCreateTime[1]}` : '到达日期';
+  const applicantLabel =
+    applicants.length === 0
+      ? '申请人'
+      : applicants.length === 1
+        ? applicants[0].name
+        : `已选 ${applicants.length} 人`;
+
+  const [batchSubmitting, setBatchSubmitting] = useState(false);
+  const handleBatchApprove = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    setBatchSubmitting(true);
+    try {
+      for (const id of selectedIds) {
+        await approveTask({ id });
+      }
+      setSelectedIds(new Set());
+      setBatchMode(false);
+      load();
+    } catch (e) {
+      Alert.alert('批量通过失败', e instanceof Error ? e.message : '请重试');
+    } finally {
+      setBatchSubmitting(false);
+    }
+  }, [selectedIds, load]);
+  const handleBatchReject = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    setBatchSubmitting(true);
+    try {
+      for (const id of selectedIds) {
+        await rejectTask({ id });
+      }
+      setSelectedIds(new Set());
+      setBatchMode(false);
+      load();
+    } catch (e) {
+      Alert.alert('批量拒绝失败', e instanceof Error ? e.message : '请重试');
+    } finally {
+      setBatchSubmitting(false);
+    }
+  }, [selectedIds, load]);
+
+  const renderItem = ({ item }: { item: TaskTodoItem | TaskDoneItem }) => {
+    const id = item.id;
+    const selected = batchMode && selectedIds.has(id);
+    const key = item.processInstance?.processDefinitionKey;
+    const def = definitions.find((d) => d.key === key);
+    const { iconName, color } = getDefinitionStyle(def ?? { key: '', name: item.name, id: '' } as ProcessDefinitionItem, 0);
+    const processName = def?.name ?? '审批';
+    const statusLabel = getTaskStatusLabel(subTab, (item as TaskDoneItem).result);
+    const titleText = item.processInstance?.name ?? item.name;
+    return (
+      <View style={styles.listCard}>
+        <Pressable
+          style={[styles.listRow, selected && styles.listRowSelected]}
+          onPress={() => onItemPress(item.processInstanceId, item.id)}
+        >
+          {batchMode && subTab === 'pending' && (
+            <View style={styles.checkWrap}>
+              <Text style={styles.checkText}>{selected ? '✓' : ''}</Text>
+            </View>
+          )}
+          <View style={styles.cardContent}>
+            <View style={styles.cardRow1}>
+              <View style={[styles.cardIconWrap, { backgroundColor: color + '22' }]}>
+                <FontAwesome name={iconName} size={18} color={color} />
+              </View>
+              <Text style={styles.cardProcessName} numberOfLines={1}>{processName}</Text>
+              <View style={styles.cardTimeSpacer} />
+              <Text style={styles.cardTime} numberOfLines={1}>{formatTimeShort(item.createTime) || '—'}</Text>
+            </View>
+            <Text style={styles.cardTitle} numberOfLines={2}>{titleText}</Text>
+            <View style={styles.cardRow3}>
+              <FontAwesome name="check-circle" size={14} color={Theme.textSecondary} />
+              <Text style={styles.cardStatus}>{statusLabel}</Text>
+            </View>
+          </View>
+        </Pressable>
       </View>
-      <Text style={styles.listArrow}>›</Text>
-    </Pressable>
-  );
+    );
+  };
 
   return (
     <View style={styles.flex1}>
@@ -341,19 +536,98 @@ function MyApprovalTab() {
       </View>
       {/* 筛选条 */}
       <View style={styles.filterBar}>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>模板类型 ▾</Text>
+        <Pressable style={styles.filterItem} onPress={() => setModalFilter('category')}>
+          <Text style={styles.filterText} numberOfLines={1}>{categoryLabel} ▾</Text>
         </Pressable>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>申请人 ▾</Text>
+        <Pressable style={styles.filterItem} onPress={() => setModalFilter('process')}>
+          <Text style={styles.filterText} numberOfLines={1}>{processLabel} ▾</Text>
         </Pressable>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>到达日期 ▾</Text>
+        <Pressable style={styles.filterItem} onPress={() => router.push('/approval/select-applicant' as any)}>
+          <Text style={styles.filterText} numberOfLines={1}>{applicantLabel} ▾</Text>
         </Pressable>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>☑ 批量处理</Text>
+        <View style={styles.filterItem}>
+          <Pressable style={styles.filterItemInner} onPress={() => setModalFilter('date')}>
+            <Text style={styles.filterText} numberOfLines={1}>{dateLabel} ▾</Text>
+          </Pressable>
+          {filterCreateTime != null && (
+            <Pressable
+              hitSlop={8}
+              onPress={(e) => {
+                e.stopPropagation();
+                setFilterCreateTime(null);
+                load();
+              }}
+              style={styles.filterClearWrap}
+            >
+              <Text style={styles.filterClearText}>×</Text>
+            </Pressable>
+          )}
+        </View>
+        <Pressable
+          style={styles.filterItem}
+          onPress={() => {
+            setBatchMode((v) => {
+              if (v) setSelectedIds(new Set());
+              return !v;
+            });
+          }}
+        >
+          <Text style={styles.filterText}>批量处理</Text>
         </Pressable>
       </View>
+
+      <DateRangePickerModal
+        visible={modalFilter === 'date'}
+        title="到达日期"
+        value={filterCreateTime}
+        onConfirm={(range) => {
+          setFilterCreateTime(range);
+          setModalFilter(null);
+          load();
+        }}
+        onClear={() => {
+          setFilterCreateTime(null);
+          setModalFilter(null);
+        }}
+        onClose={() => setModalFilter(null)}
+      />
+      {/* 筛选弹窗 */}
+      <Modal visible={!!modalFilter && modalFilter !== 'date'} transparent animationType="none">
+        <Pressable style={styles.modalOverlay} onPress={() => setModalFilter(null)}>
+          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
+            {modalFilter === 'category' && (
+              <>
+                <Text style={styles.modalTitle}>模板类型</Text>
+                <ScrollView style={styles.modalList}>
+                  <Pressable style={styles.modalRow} onPress={() => { setFilterCategory(''); setModalFilter(null); load(); }}>
+                    <Text style={styles.modalRowText}>全部</Text>
+                  </Pressable>
+                  {categories.map((c) => (
+                    <Pressable key={c.code} style={styles.modalRow} onPress={() => { setFilterCategory(c.code); setModalFilter(null); load(); }}>
+                      <Text style={styles.modalRowText}>{c.name}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+            {modalFilter === 'process' && (
+              <>
+                <Text style={styles.modalTitle}>流程</Text>
+                <ScrollView style={styles.modalList}>
+                  <Pressable style={styles.modalRow} onPress={() => { setFilterProcessKey(''); setModalFilter(null); load(); }}>
+                    <Text style={styles.modalRowText}>全部</Text>
+                  </Pressable>
+                  {definitions.map((d) => (
+                    <Pressable key={d.id} style={styles.modalRow} onPress={() => { setFilterProcessKey(d.key); setModalFilter(null); load(); }}>
+                      <Text style={styles.modalRowText}>{d.name}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
       {/* 列表 */}
       {error ? (
         <View style={styles.centered}>
@@ -368,64 +642,134 @@ function MyApprovalTab() {
         </View>
       ) : list.length === 0 ? (
         <View style={styles.emptyWrapper}>
-          <Text style={styles.emptyIcon}>📋</Text>
           <Text style={styles.emptyText}>暂无待处理</Text>
         </View>
       ) : (
-        <FlatList
-          data={list}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={refresh}
-              colors={[Theme.primary]}
-            />
-          }
-          contentContainerStyle={styles.listContent}
-        />
+        <>
+          <FlatList
+            data={list}
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={refresh}
+                colors={[Theme.primary]}
+              />
+            }
+            contentContainerStyle={styles.listContent}
+          />
+          {batchMode && selectedIds.size > 0 && subTab === 'pending' && (
+            <View style={styles.batchBar}>
+              <Pressable
+                style={[styles.batchBtn, styles.batchBtnReject]}
+                onPress={handleBatchReject}
+                disabled={batchSubmitting}
+              >
+                <Text style={styles.modalBtnTextWhite}>批量拒绝</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.batchBtn, styles.batchBtnApprove]}
+                onPress={handleBatchApprove}
+                disabled={batchSubmitting}
+              >
+                <Text style={styles.modalBtnTextWhite}>{batchSubmitting ? '处理中...' : '批量通过'}</Text>
+              </Pressable>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
 }
 
+// 已提交列表项：服务端流程实例 或 本地草稿
+type SubmittedListItem =
+  | (ProcessInstanceMyItem & { isDraft?: false })
+  | { id: string; name: string; createTime: string; definitionId: string; isDraft: true };
+
 // ═══════════════════════════════════════════════════════════════
-// 3) 已提交 Tab
+// 3) 已提交 Tab（含本地审批草稿，草稿显示在列表顶部）
 // ═══════════════════════════════════════════════════════════════
 function SubmittedTab() {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [list, setList] = useState<ProcessInstanceMyItem[]>([]);
+  const [list, setList] = useState<SubmittedListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<CategorySimple[]>([]);
+  const [definitions, setDefinitions] = useState<ProcessDefinitionItem[]>([]);
+  const [filterStatus, setFilterStatus] = useState<number | undefined>(undefined);
+  const [filterCategory, setFilterCategory] = useState<string>('');
+  const [filterProcessKey, setFilterProcessKey] = useState<string>('');
+  const [filterCreateTime, setFilterCreateTime] = useState<[string, string] | null>(null);
+  const [modalFilter, setModalFilter] = useState<'status' | 'category' | 'process' | 'date' | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [cats, defs] = await Promise.all([
+          getCategorySimpleList(),
+          getProcessDefinitionList({ suspensionState: 1 }),
+        ]);
+        if (!cancelled) {
+          setCategories(cats ?? []);
+          setDefinitions(defs ?? []);
+        }
+      } catch {
+        if (!cancelled) setDefinitions([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const load = useCallback(
     async (pageNo = 1) => {
       setError(null);
       setLoading(true);
       try {
-        const res = await getProcessInstanceMyPage({
-          pageNo,
-          pageSize: 20,
-          name: search.trim() || undefined,
-        });
-        setList(res?.list ?? []);
-        setTotal(res?.total ?? 0);
+        const [drafts, res] = await Promise.all([
+          getApprovalDrafts(),
+          getProcessInstanceMyPage({
+            pageNo,
+            pageSize: 20,
+            name: search.trim() || undefined,
+            status: filterStatus,
+            category: filterCategory || undefined,
+            processDefinitionKey: filterProcessKey || undefined,
+            createTime: filterCreateTime ?? undefined,
+          }),
+        ]);
+        const draftRows: SubmittedListItem[] = drafts.map((d) => ({
+          id: d.id,
+          name: d.definitionName,
+          createTime: d.createTime,
+          definitionId: d.definitionId,
+          isDraft: true as const,
+        }));
+        // 选了具体审批状态时只展示接口结果（不混入草稿），与后端 BpmProcessInstanceStatusEnum 一致：1 审批中 2 审批通过 3 不通过 4 已取消
+        if (filterStatus !== undefined) {
+          setList(res?.list ?? []);
+          setTotal(res?.total ?? 0);
+        } else {
+          setList([...draftRows, ...(res?.list ?? [])]);
+          setTotal((res?.total ?? 0) + draftRows.length);
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : '加载失败');
       } finally {
         setLoading(false);
       }
     },
-    [search],
+    [search, filterStatus, filterCategory, filterProcessKey, filterCreateTime],
   );
 
   useEffect(() => {
     load();
-  }, []);
+  }, [filterStatus, filterCategory, filterProcessKey, filterCreateTime]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -437,27 +781,62 @@ function SubmittedTab() {
     load();
   };
 
-  const onItemPress = (item: ProcessInstanceMyItem) => {
+  const onItemPress = (item: SubmittedListItem) => {
+    if (item.isDraft) {
+      const name = encodeURIComponent(item.name || '');
+      router.push(
+        `/approval/create/${item.definitionId}${name ? `?name=${name}&draftId=${item.id}` : `?draftId=${item.id}`}` as any
+      );
+      return;
+    }
     router.push(`/approval/${item.id}` as any);
   };
 
-  const renderItem = ({ item }: { item: ProcessInstanceMyItem }) => (
-    <Pressable style={styles.listRow} onPress={() => onItemPress(item)}>
-      <View style={styles.listRowBody}>
-        <Text style={styles.listRowTitle} numberOfLines={1}>
-          {item.name}
-        </Text>
-        <Text style={styles.listRowDesc} numberOfLines={1}>
-          {item.startUser?.nickname ?? ''} · {formatTime(item.createTime)}
-        </Text>
+  const statusLabel = filterStatus !== undefined ? (PROCESS_INSTANCE_STATUS_OPTIONS.find((o) => o.value === filterStatus)?.label ?? '已选') : '审批状态';
+  const categoryLabelSub = filterCategory ? (categories.find((c) => c.code === filterCategory)?.name ?? '已选') : '模板类型';
+  const processLabelSub = filterProcessKey ? (definitions.find((d) => d.key === filterProcessKey)?.name ?? '已选') : '流程';
+  const dateLabelSub = filterCreateTime ? `${filterCreateTime[0]} ~ ${filterCreateTime[1]}` : '提交日期';
+
+  const renderItem = ({ item }: { item: SubmittedListItem }) => {
+    const isDraft = !!item.isDraft;
+    const inst = isDraft ? null : (item as ProcessInstanceMyItem);
+    const def = !isDraft && inst ? definitions.find((d) => d.id === inst.processDefinitionId) : null;
+    const { iconName, color } = getDefinitionStyle(
+      def ?? { key: '', name: item.name, id: '' } as ProcessDefinitionItem,
+      0,
+    );
+    const processName = isDraft ? '草稿' : (def?.name ?? '审批');
+    const statusLabel = isDraft ? '草稿' : getInstanceStatusLabel(inst!.status, inst!.result);
+    const showTitle = item.name && item.name !== processName;
+    const titleText = showTitle ? item.name : (inst?.startUser?.nickname ? `发起人：${inst.startUser.nickname}` : '');
+    const displayTime = item.createTime ?? (inst?.startTime as string | undefined);
+    return (
+      <View style={styles.listCard}>
+        <Pressable style={styles.listRow} onPress={() => onItemPress(item)}>
+          <View style={styles.cardContent}>
+            <View style={styles.cardRow1}>
+              <View style={[styles.cardIconWrap, { backgroundColor: color + '22' }]}>
+                <FontAwesome name={iconName} size={18} color={color} />
+              </View>
+              <Text style={styles.cardProcessName} numberOfLines={1}>{processName}</Text>
+              <View style={styles.cardTimeSpacer} />
+              <Text style={styles.cardTime} numberOfLines={1}>{formatTimeShort(displayTime) || '—'}</Text>
+            </View>
+            {titleText ? (
+              <Text style={styles.cardTitle} numberOfLines={2}>{titleText}</Text>
+            ) : null}
+            <View style={styles.cardRow3}>
+              <FontAwesome name="check-circle" size={14} color={Theme.textSecondary} />
+              <Text style={styles.cardStatus}>{statusLabel}</Text>
+            </View>
+          </View>
+        </Pressable>
       </View>
-      <Text style={styles.listArrow}>›</Text>
-    </Pressable>
-  );
+    );
+  };
 
   return (
     <View style={styles.flex1}>
-      {/* 搜索栏 */}
       <View style={styles.searchBar}>
         <View style={styles.searchInputWrap}>
           <Text style={styles.searchIcon}>🔍</Text>
@@ -472,22 +851,108 @@ function SubmittedTab() {
           />
         </View>
       </View>
-      {/* 筛选条 */}
       <View style={styles.filterBar}>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>审批状态 ▾</Text>
+        <Pressable style={styles.filterItem} onPress={() => setModalFilter('status')}>
+          <Text style={styles.filterText} numberOfLines={1}>{statusLabel} ▾</Text>
         </Pressable>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>模板类型 ▾</Text>
+        <Pressable style={styles.filterItem} onPress={() => setModalFilter('category')}>
+          <Text style={styles.filterText} numberOfLines={1}>{categoryLabelSub} ▾</Text>
         </Pressable>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>提交日期 ▾</Text>
-        </Pressable>
-        <Pressable style={styles.filterItem}>
-          <Text style={styles.filterText}>提交方式 ▾</Text>
+        <View style={styles.filterItem}>
+          <Pressable style={styles.filterItemInner} onPress={() => setModalFilter('date')}>
+            <Text style={styles.filterText} numberOfLines={1}>{dateLabelSub} ▾</Text>
+          </Pressable>
+          {filterCreateTime != null && (
+            <Pressable
+              hitSlop={8}
+              onPress={(e) => {
+                e.stopPropagation();
+                setFilterCreateTime(null);
+                setModalFilter(null);
+                load();
+              }}
+              style={styles.filterClearWrap}
+            >
+              <Text style={styles.filterClearText}>×</Text>
+            </Pressable>
+          )}
+        </View>
+        <Pressable style={styles.filterItem} onPress={() => setModalFilter('process')}>
+          <Text style={styles.filterText} numberOfLines={1}>{processLabelSub} ▾</Text>
         </Pressable>
       </View>
-      {/* 列表 */}
+      <DateRangePickerModal
+        visible={modalFilter === 'date'}
+        title="提交日期"
+        value={filterCreateTime}
+        onConfirm={(range) => {
+          setFilterCreateTime(range);
+          setModalFilter(null);
+          load();
+        }}
+        onClear={() => {
+          setFilterCreateTime(null);
+          setModalFilter(null);
+          load();
+        }}
+        onClose={() => setModalFilter(null)}
+      />
+      <Modal visible={!!modalFilter && modalFilter !== 'date'} transparent animationType="none">
+        <Pressable style={styles.modalOverlay} onPress={() => setModalFilter(null)}>
+          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
+            {modalFilter === 'status' && (
+              <>
+                <Text style={styles.modalTitle}>审批状态</Text>
+                <ScrollView style={styles.modalList}>
+                  {PROCESS_INSTANCE_STATUS_OPTIONS.map((o) => (
+                    <Pressable
+                      key={o.label}
+                      style={styles.modalRow}
+                      onPress={() => {
+                        setFilterStatus(o.value);
+                        setModalFilter(null);
+                        load();
+                      }}
+                    >
+                      <Text style={styles.modalRowText}>{o.label}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+            {modalFilter === 'category' && (
+              <>
+                <Text style={styles.modalTitle}>模板类型</Text>
+                <ScrollView style={styles.modalList}>
+                  <Pressable style={styles.modalRow} onPress={() => { setFilterCategory(''); setModalFilter(null); load(); }}>
+                    <Text style={styles.modalRowText}>全部</Text>
+                  </Pressable>
+                  {categories.map((c) => (
+                    <Pressable key={c.code} style={styles.modalRow} onPress={() => { setFilterCategory(c.code); setModalFilter(null); load(); }}>
+                      <Text style={styles.modalRowText}>{c.name}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+            {modalFilter === 'process' && (
+              <>
+                <Text style={styles.modalTitle}>流程</Text>
+                <ScrollView style={styles.modalList}>
+                  <Pressable style={styles.modalRow} onPress={() => { setFilterProcessKey(''); setModalFilter(null); load(); }}>
+                    <Text style={styles.modalRowText}>全部</Text>
+                  </Pressable>
+                  {definitions.map((d) => (
+                    <Pressable key={d.id} style={styles.modalRow} onPress={() => { setFilterProcessKey(d.key); setModalFilter(null); load(); }}>
+                      <Text style={styles.modalRowText}>{d.name}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
       {error ? (
         <View style={styles.centered}>
           <Text style={styles.errorText}>{error}</Text>
@@ -501,7 +966,6 @@ function SubmittedTab() {
         </View>
       ) : list.length === 0 ? (
         <View style={styles.emptyWrapper}>
-          <Text style={styles.emptyIcon}>📋</Text>
           <Text style={styles.emptyText}>暂无提交记录</Text>
         </View>
       ) : (
@@ -535,7 +999,13 @@ const TAB_TITLES: Record<BottomTab, string> = {
 export default function ApprovalScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState<BottomTab>('start');
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const initialTab: BottomTab =
+    params.tab === 'submitted' ? 'submitted' : params.tab === 'myApproval' ? 'myApproval' : 'start';
+  const [activeTab, setActiveTab] = useState<BottomTab>(initialTab);
+  useEffect(() => {
+    if (params.tab === 'submitted' || params.tab === 'myApproval') setActiveTab(params.tab as BottomTab);
+  }, [params.tab]);
 
   const renderTabContent = () => {
     switch (activeTab) {
@@ -566,7 +1036,7 @@ export default function ApprovalScreen() {
 
       {/* 底部 Tab 栏 */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        {BOTTOM_TABS.map(({ key, label, icon, iconActive }) => {
+        {BOTTOM_TABS.map(({ key, label, icon }) => {
           const isActive = activeTab === key;
           return (
             <Pressable
@@ -574,14 +1044,12 @@ export default function ApprovalScreen() {
               style={styles.bottomTab}
               onPress={() => setActiveTab(key)}
             >
-              <Text
-                style={[
-                  styles.bottomTabIcon,
-                  isActive && styles.bottomTabIconActive,
-                ]}
-              >
-                {isActive ? iconActive : icon}
-              </Text>
+              <FontAwesome
+                name={icon}
+                size={22}
+                color={isActive ? BLUE : Theme.textSecondary}
+                style={styles.bottomTabIcon}
+              />
               <Text
                 style={[
                   styles.bottomTabLabel,
@@ -637,9 +1105,8 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     paddingBottom: 2,
   },
-  bottomTabIcon: { fontSize: 22, color: Theme.textSecondary, marginBottom: 2 },
-  bottomTabIconActive: { color: BLUE },
-  bottomTabLabel: { fontSize: 10, color: Theme.textSecondary },
+  bottomTabIcon: { marginBottom: 2 },
+  bottomTabLabel: { fontSize: 12, color: Theme.textSecondary },
   bottomTabLabelActive: { color: BLUE, fontWeight: '600' },
 
   content: { flex: 1 },
@@ -696,26 +1163,126 @@ const styles = StyleSheet.create({
   },
   filterItem: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  filterItemInner: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterClearWrap: {
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    marginLeft: 2,
+  },
+  filterClearText: { fontSize: 16, color: Theme.textSecondary, lineHeight: 18 },
   filterText: { fontSize: 12, color: Theme.textSecondary },
 
+  // ── 筛选弹窗 ──
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: Theme.bgWhite,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    maxHeight: '70%',
+    paddingBottom: 34,
+  },
+  modalTitle: { fontSize: 17, fontWeight: '600', paddingHorizontal: 16, paddingVertical: 16 },
+  modalList: { maxHeight: 280 },
+  modalRow: { paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Theme.border },
+  modalRowText: { fontSize: 15, color: Theme.textPrimary },
+  dateRangeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8 },
+  dateRangeLabel: { fontSize: 15, width: 48, color: Theme.textPrimary },
+  modalFooter: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 20, gap: 12 },
+  modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
+  modalBtnPrimary: { backgroundColor: Theme.primary },
+  modalBtnText: { fontSize: 15, color: Theme.textPrimary },
+  modalBtnTextSecondary: { fontSize: 15, color: Theme.textSecondary },
+  modalBtnTextWhite: { fontSize: 15, color: '#fff', fontWeight: '600' },
+  batchBar: {
+    flexDirection: 'row',
+    backgroundColor: Theme.bgWhite,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.border,
+    gap: 12,
+  },
+  batchBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  batchBtnReject: { backgroundColor: '#ff4d4f' },
+  batchBtnApprove: { backgroundColor: Theme.primary },
+
   // ── 列表 ──
-  listContent: { paddingBottom: rpx(40) },
+  listContent: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: rpx(40),
+  },
+  listCard: {
+    marginBottom: 12,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: Theme.bgWhite,
+  },
   listRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
     paddingHorizontal: 16,
     backgroundColor: Theme.bgWhite,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
   },
+  listRowSelected: { backgroundColor: Theme.primary + '12' },
+  checkWrap: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: Theme.border,
+    marginRight: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkText: { fontSize: 14, color: Theme.primary, fontWeight: '600' },
   listRowBody: { flex: 1, minWidth: 0 },
-  listRowTitle: { fontSize: 15, color: Theme.textPrimary, marginBottom: 4 },
+  listRowTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
+  listRowTitle: { fontSize: 15, color: Theme.textPrimary, flex: 1 },
   listRowDesc: { fontSize: 12, color: Theme.textSecondary },
-  listArrow: { fontSize: 18, color: Theme.textPlaceholder, marginLeft: 8 },
+  listArrow: { fontSize: 18, color: Theme.textPlaceholder, marginLeft: 4 },
+  cardContent: { flex: 1, minWidth: 0 },
+  cardRow1: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  cardIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  cardProcessName: { fontSize: 13, color: Theme.textSecondary },
+  cardTimeSpacer: { flex: 1, minWidth: 8 },
+  cardTime: { fontSize: 12, color: Theme.textSecondary, flexShrink: 0 },
+  cardTitle: { fontSize: 16, fontWeight: '600', color: Theme.textPrimary, marginBottom: 10 },
+  cardRow3: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+  cardStatus: { fontSize: 12, color: Theme.textSecondary },
+  statusTag: {
+    fontSize: 11,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginLeft: 8,
+  },
+  draftTag: { backgroundColor: '#fff7e6', color: '#fa8c16' },
 
   // ── 空状态 ──
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
@@ -733,10 +1300,12 @@ const styles = StyleSheet.create({
   retryBtnText: { color: '#fff', fontSize: 14 },
 
   // ── 发起申请宫格 ──
-  startContent: { paddingBottom: 20 },
+  startContent: { paddingBottom: 20, paddingHorizontal: 12 },
   categorySection: {
     backgroundColor: Theme.bgWhite,
-    marginTop: 10,
+    marginTop: 12,
+    borderRadius: 12,
+    overflow: 'hidden',
     paddingTop: 16,
     paddingBottom: 8,
     paddingHorizontal: 16,
@@ -751,29 +1320,17 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   gridItem: {
-    width: '33.33%',
+    width: '20%',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: rpx(32),
   },
-  gridIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    marginBottom: 8,
-  },
-  gridIconPlaceholder: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: BLUE,
+  gridIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
-  },
-  gridIconText: {
-    fontSize: 18,
-    color: '#fff',
-    fontWeight: '600',
+    marginBottom: 6,
   },
   gridLabel: {
     fontSize: 12,

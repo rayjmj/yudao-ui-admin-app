@@ -129,8 +129,8 @@ export default function OrgStructureScreen() {
           ) : (
             <View style={styles.deptChevronPlaceholder} />
           )}
-          <View style={styles.deptIconWrapHollow}>
-            <FontAwesome name="sitemap" size={rpx(40)} color={Theme.textPrimary} />
+          <View style={styles.deptIconWrapColored}>
+            <FontAwesome name="sitemap" size={rpx(40)} color="#7B68EE" />
           </View>
           <Text style={styles.deptName} numberOfLines={1}>{node.name}</Text>
           {(users.length > 0) && (
@@ -150,8 +150,10 @@ export default function OrgStructureScreen() {
                   {u.avatar ? (
                     <Image source={{ uri: u.avatar }} style={styles.userAvatar} />
                   ) : (
-                    <View style={styles.userIconWrapHollow}>
-                      <FontAwesome name="user" size={rpx(40)} color={Theme.textPrimary} />
+                    <View style={[styles.userAvatar, styles.userAvatarPlaceholder]}>
+                      <Text style={styles.userAvatarText}>
+                        {(u.nickname || u.username || '?').charAt(0)}
+                      </Text>
                     </View>
                   )}
                   <View style={styles.userInfo}>
@@ -269,6 +271,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: rpx(20),
   },
+  /** 部门：与申请页一致的彩色圆角图标 */
+  deptIconWrapColored: {
+    width: rpx(80),
+    height: rpx(80),
+    borderRadius: rpx(12),
+    backgroundColor: '#7B68EE18',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: rpx(20),
+  },
   deptName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500' },
   deptCount: { fontSize: rpx(24), color: Theme.textSecondary, marginLeft: rpx(8) },
   userList: {},
@@ -287,11 +299,31 @@ const styles = StyleSheet.create({
     borderRadius: rpx(40),
     marginRight: rpx(20),
   },
+  userAvatarPlaceholder: {
+    backgroundColor: Theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarText: {
+    fontSize: rpx(32),
+    color: '#fff',
+    fontWeight: '600',
+  },
   userIconWrapHollow: {
     width: rpx(80),
     height: rpx(80),
     borderRadius: rpx(12),
     backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: rpx(20),
+  },
+  /** 人员（无头像）：与申请页一致的彩色圆角图标 */
+  userIconWrapColored: {
+    width: rpx(80),
+    height: rpx(80),
+    borderRadius: rpx(12),
+    backgroundColor: '#4A90D918',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: rpx(20),

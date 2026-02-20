@@ -18,6 +18,7 @@ import {
   type MyStatSummary,
   type AttendanceDailyItem,
 } from '@/src/services/attendance/daily';
+import { getAttendanceToday } from '@/src/services/attendance/record';
 
 type PeriodType = 'day' | 'week' | 'month';
 
@@ -46,6 +47,19 @@ function formatTimeHm(iso?: string): string {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   } catch {
     return '';
+  }
+}
+
+/** 根据上班、下班打卡时间计算工时（小时，保留一位小数） */
+function calcWorkHoursFromTimes(checkInTime?: string, checkOutTime?: string): number {
+  if (!checkInTime || !checkOutTime) return 0;
+  try {
+    const start = new Date(checkInTime).getTime();
+    const end = new Date(checkOutTime).getTime();
+    if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
+    return Math.round((end - start) / (1000 * 60 * 60) * 10) / 10;
+  } catch {
+    return 0;
   }
 }
 
@@ -151,7 +165,6 @@ function aggregateFromDailyList(
   };
 }
 
-const WORKBENCH_ROUTE = '/(tabs)/workbench' as const;
 
 export default function StatsScreen() {
   const insets = useSafeAreaInsets();
@@ -161,8 +174,12 @@ export default function StatsScreen() {
   const [data, setData] = useState<MyStatSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** 当选中「今天」且日汇总无数据时，用今日打卡接口补全的虚拟日记录 */
+  const [todayFallback, setTodayFallback] = useState<AttendanceDailyItem | null>(null);
 
   const monthStr = useMemo(() => formatMonth(cursor), [cursor]);
+  const todayKey = useMemo(() => formatDateKey(new Date()), []);
+  const isViewingToday = periodType === 'day' && formatDateKey(cursor) === todayKey;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -213,6 +230,51 @@ export default function StatsScreen() {
     const key = formatDateKey(cursor);
     return data.dailyList.find((x) => x.attendanceDate === key) ?? null;
   }, [periodType, data, cursor]);
+
+  // 当查看「今天」且日汇总无该日时，用今日打卡接口补全，保证打完卡立即在统计页可见
+  React.useEffect(() => {
+    if (!isViewingToday) {
+      setTodayFallback(null);
+      return;
+    }
+    if (dayRecord != null) {
+      setTodayFallback(null);
+      return;
+    }
+    let cancelled = false;
+    getAttendanceToday()
+      .then((today) => {
+        if (cancelled) return;
+        const records = today?.records ?? [];
+        const checkIn = records.find((r) => r.type === 1);
+        const checkOut = records.find((r) => r.type === 2);
+        const workHours = calcWorkHoursFromTimes(checkIn?.checkTime, checkOut?.checkTime);
+        const synthetic: AttendanceDailyItem = {
+          id: 0,
+          userId: 0,
+          groupId: 0,
+          shiftId: 0,
+          attendanceDate: todayKey,
+          checkInTime: checkIn?.checkTime,
+          checkInStatus: checkIn != null ? (checkIn.status ?? 0) : 3,
+          checkOutTime: checkOut?.checkTime,
+          checkOutStatus: checkOut != null ? (checkOut.status ?? 0) : 3,
+          workHours,
+          overtimeHours: 0,
+          outsideCount: records.filter((r) => r.type === 3).length,
+          result: 0,
+          confirmed: false,
+        };
+        setTodayFallback(synthetic);
+      })
+      .catch(() => setTodayFallback(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [isViewingToday, dayRecord, todayKey]);
+
+  /** 日视图实际使用的记录：优先日汇总，无则用今日打卡补全 */
+  const effectiveDayRecord = dayRecord ?? (isViewingToday ? todayFallback : null);
 
   const stats = useMemo(() => {
     if (periodType === 'month' && data) {
@@ -316,8 +378,9 @@ export default function StatsScreen() {
   );
 
   const renderDayContent = () => {
-    const item = dayRecord;
-    const workHours = item?.workHours != null && item.workHours > 0 ? item.workHours.toFixed(1) : '-';
+    const item = effectiveDayRecord;
+    const workHoursNum = Number(item?.workHours ?? 0);
+    const workHours = workHoursNum > 0 ? workHoursNum.toFixed(1) : '-';
     const checkInTime = item?.checkInTime ? formatTimeHm(item.checkInTime) : '';
     const checkOutTime = item?.checkOutTime ? formatTimeHm(item.checkOutTime) : '';
     const inStatus = item ? checkInStatusText(item.checkInStatus, !!item.checkInTime) : '未打卡';
@@ -329,7 +392,7 @@ export default function StatsScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <View style={styles.card}>
           <View style={styles.cardHead}>
-            <Text style={styles.cardTitle}>上下班打卡 (工时-{workHours === '-' ? '' : workHours})</Text>
+            <Text style={styles.cardTitle}>上下班打卡 (工时-{workHours === '-' ? '' : `${workHours}h`})</Text>
           </View>
           <Text style={styles.ruleHint}>打卡规则：以当日考勤组为准</Text>
           <View style={styles.timeline}>
@@ -423,7 +486,7 @@ export default function StatsScreen() {
     <View style={styles.page}>
       <View style={[styles.safeTop, { height: safeTop }]} />
       <View style={styles.header}>
-        <Pressable onPress={() => router.replace(WORKBENCH_ROUTE)} style={styles.headerBack} hitSlop={12}>
+        <Pressable onPress={() => router.back()} style={styles.headerBack} hitSlop={12}>
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
         <Text style={styles.headerTitle}>我的统计</Text>

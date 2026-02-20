@@ -1,5 +1,5 @@
 /**
- * 左侧滑出菜单（企业微信风格）：深蓝背景、头像与用户信息、当前部门、菜单项
+ * 左侧滑出菜单（企业微信风格）：深蓝底、白字、半透明卡片，层次清晰
  * 用户信息来自本地缓存的登录用户数据，打开时不请求后台。
  */
 import React, { useEffect, useState } from 'react';
@@ -21,11 +21,13 @@ import { useSidebar } from '@/src/contexts/SidebarContext';
 
 const SIDEBAR_WIDTH = Math.min(Dimensions.get('window').width * 0.78, 320);
 
-/** 企业微信侧栏深蓝 */
-const SIDEBAR_BG = '#1b2d4a';
-const SIDEBAR_HEADER_CARD = 'rgba(255,255,255,0.12)';
-const SIDEBAR_TEXT_WHITE = '#fff';
-const SIDEBAR_TEXT_MUTED = 'rgba(255,255,255,0.7)';
+/** 再浅一度深蓝侧栏 + 白字 */
+const SIDEBAR_BG = '#3a4f6d';
+const SIDEBAR_CARD = 'rgba(255,255,255,0.16)';
+const SIDEBAR_TEXT = '#fff';
+const SIDEBAR_TEXT_MUTED = 'rgba(255,255,255,0.85)';
+const SIDEBAR_DIVIDER = 'rgba(255,255,255,0.24)';
+const SIDEBAR_OVERLAY = 'rgba(0,0,0,0.35)';
 
 export default function Sidebar() {
   const router = useRouter();
@@ -107,7 +109,7 @@ export default function Sidebar() {
             <Text style={styles.companyName} numberOfLines={1}>
               {profile.dept.name}
             </Text>
-            <FontAwesome name="check-circle" size={rpx(32)} color={SIDEBAR_TEXT_WHITE} style={styles.verifiedIcon} />
+            <FontAwesome name="check-circle" size={rpx(32)} color={SIDEBAR_TEXT} style={styles.verifiedIcon} />
           </View>
         )}
         <View style={styles.menuSpacer} />
@@ -118,7 +120,7 @@ export default function Sidebar() {
             onPress={handleSettings}
           >
             <FontAwesome name="cog" size={22} color={SIDEBAR_TEXT_MUTED} style={styles.menuIcon} />
-            <Text style={styles.menuLabelMuted}>设置</Text>
+            <Text style={styles.menuLabel}>设置</Text>
           </Pressable>
         </View>
       </Animated.View>
@@ -129,7 +131,7 @@ export default function Sidebar() {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: SIDEBAR_OVERLAY,
     zIndex: 999,
   },
   drawer: {
@@ -145,8 +147,8 @@ const styles = StyleSheet.create({
     paddingBottom: rpx(20),
   },
   headerDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    height: 1,
+    backgroundColor: SIDEBAR_DIVIDER,
     marginHorizontal: rpx(28),
     marginBottom: rpx(20),
   },
@@ -157,12 +159,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: rpx(20),
     paddingVertical: rpx(16),
     borderRadius: rpx(8),
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: SIDEBAR_CARD,
   },
   companyName: {
     flex: 1,
     fontSize: rpx(28),
-    color: SIDEBAR_TEXT_WHITE,
+    color: SIDEBAR_TEXT,
   },
   verifiedIcon: {
     marginLeft: rpx(8),
@@ -180,7 +182,7 @@ const styles = StyleSheet.create({
   name: {
     fontSize: rpx(34),
     fontWeight: '600',
-    color: SIDEBAR_TEXT_WHITE,
+    color: SIDEBAR_TEXT,
     marginBottom: rpx(6),
   },
   meta: {
@@ -192,7 +194,7 @@ const styles = StyleSheet.create({
     width: rpx(100),
     height: rpx(100),
     borderRadius: rpx(8),
-    backgroundColor: SIDEBAR_HEADER_CARD,
+    backgroundColor: SIDEBAR_CARD,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -204,15 +206,15 @@ const styles = StyleSheet.create({
   },
   avatarPlaceholder: {
     fontSize: rpx(40),
-    color: SIDEBAR_TEXT_WHITE,
+    color: SIDEBAR_TEXT,
     fontWeight: '600',
   },
   menuSpacer: {
     flex: 1,
   },
   menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    height: 1,
+    backgroundColor: SIDEBAR_DIVIDER,
     marginHorizontal: rpx(28),
   },
   menu: {
@@ -231,7 +233,7 @@ const styles = StyleSheet.create({
   menuIcon: {
     marginRight: rpx(20),
   },
-  menuLabelMuted: {
+  menuLabel: {
     fontSize: rpx(30),
     color: SIDEBAR_TEXT_MUTED,
   },

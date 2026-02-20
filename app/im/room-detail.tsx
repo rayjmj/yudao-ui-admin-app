@@ -171,19 +171,35 @@ export default function RoomDetailScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* 参与人：头像下居中显示名字（小号字），右侧加号与头像间隔 */}
+        {/* 参与人：头像可点击进入资料页，右侧加号与头像间隔 */}
         <View style={styles.section}>
           <View style={styles.participantRow}>
-            <View style={styles.participantBlock}>
-              {avatarUri ? (
-                <Image source={{ uri: avatarUri }} style={styles.participantAvatar} />
-              ) : (
-                <View style={[styles.participantAvatar, styles.avatarPlaceholder]}>
-                  <Text style={styles.avatarLetter}>{showName[0] || '?'}</Text>
-                </View>
-              )}
-              <Text style={styles.participantName} numberOfLines={1}>{showName}</Text>
-            </View>
+            {otherUser?.id != null ? (
+              <Pressable
+                style={styles.participantBlock}
+                onPress={() => router.push({ pathname: `/contact-detail/${otherUser.id}`, params: { fromRoomId: roomId, fromRoomType: roomType || 'd', fromRoomName: displayName } })}
+              >
+                {avatarUri ? (
+                  <Image source={{ uri: avatarUri }} style={styles.participantAvatar} />
+                ) : (
+                  <View style={[styles.participantAvatar, styles.avatarPlaceholder]}>
+                    <Text style={styles.avatarLetter}>{showName[0] || '?'}</Text>
+                  </View>
+                )}
+                <Text style={styles.participantName} numberOfLines={1}>{showName}</Text>
+              </Pressable>
+            ) : (
+              <View style={styles.participantBlock}>
+                {avatarUri ? (
+                  <Image source={{ uri: avatarUri }} style={styles.participantAvatar} />
+                ) : (
+                  <View style={[styles.participantAvatar, styles.avatarPlaceholder]}>
+                    <Text style={styles.avatarLetter}>{showName[0] || '?'}</Text>
+                  </View>
+                )}
+                <Text style={styles.participantName} numberOfLines={1}>{showName}</Text>
+              </View>
+            )}
             <View style={styles.addBoxSpacer} />
             <Pressable style={styles.addBox} onPress={onAddMember}>
               <Ionicons name="add" size={28} color="#888" />

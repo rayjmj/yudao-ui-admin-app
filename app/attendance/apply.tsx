@@ -2,32 +2,30 @@
  * 申请页 —— 企业微信风格
  *
  * 功能：
- * - 我的申请（请假/外出/出差/加班/补卡 同一网格）
- * - 申请记录（最近 4 条，含请假/补卡/出差等全部类型；有数据时才显示「查看更多」）
+ * - 我的申请（请假/外出/出差/加班/补卡 同一网格），右上角「申请记录」跳审批-已提交
  */
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, Pressable, ScrollView, StyleSheet,
-  Alert, ActivityIndicator, RefreshControl,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { getProcessInstanceMyPage, type ProcessInstanceMyItem } from '@/src/services/bpm/processInstance';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { getProcessDefinitionList } from '@/src/services/bpm/definition';
 
 // ─── 常量 ───────────────────────────────────────────────────────
 
 const BLUE = '#1E6FFF';
-const GREEN = '#07C160';
-const ORANGE = '#FF9500';
-const RED = '#FA5151';
 
-const APPLY_TYPES = [
-  { key: 'leave', icon: '📅', name: '请假', color: '#4A90D9' },
-  { key: 'outside', icon: '🏢', name: '外出', color: '#F5A623' },
-  { key: 'trip', icon: '✈️', name: '出差', color: '#7B68EE' },
-  { key: 'overtime', icon: '⏰', name: '加班', color: '#4ECDC4' },
-  { key: 'correction', icon: '📝', name: '补卡申请', color: '#6C5CE7' },
+type FaName = React.ComponentProps<typeof FontAwesome>['name'];
+
+const APPLY_TYPES: { key: string; iconName: FaName; name: string; color: string }[] = [
+  { key: 'leave', iconName: 'calendar-o', name: '请假', color: '#4A90D9' },
+  { key: 'outside', iconName: 'building-o', name: '外出', color: '#F5A623' },
+  { key: 'trip', iconName: 'plane', name: '出差', color: '#7B68EE' },
+  { key: 'overtime', iconName: 'clock-o', name: '加班', color: '#4ECDC4' },
+  { key: 'correction', iconName: 'pencil-square-o', name: '补卡申请', color: '#6C5CE7' },
 ];
 
 // 考勤申请类型与流程 key 的对应（需与 Web 端流程模型 key 一致，见 docs/ATTENDANCE_BPM_SETUP.md）
@@ -39,37 +37,6 @@ const ATTENDANCE_PROCESS_KEYS: Record<string, string> = {
   correction: 'attendance_correction',
 };
 
-// 流程状态（与后端 BpmProcessInstanceStatus 一致）
-const PROCESS_STATUS: Record<number, { label: string; color: string }> = {
-  0: { label: '草稿', color: '#999' },
-  1: { label: '审批中', color: ORANGE },
-  2: { label: '审批通过', color: GREEN },
-  3: { label: '审批不通过', color: RED },
-  4: { label: '已取消', color: '#999' },
-};
-
-function formatTime(s: string | undefined | null): string {
-  if (s == null || s === '') return '';
-  const d = new Date(s);
-  if (Number.isNaN(d.getTime())) return '';
-  const m = d.getMonth() + 1;
-  const day = d.getDate();
-  const h = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${m}/${day} ${h}:${min}`;
-}
-
-function summaryText(item: ProcessInstanceMyItem): string {
-  const s = item.summary;
-  if (!s) return '';
-  if (Array.isArray(s)) {
-    return (s as Array<{ key?: string; value?: string }>)
-      .map((x) => `${x.key ?? ''}: ${x.value ?? ''}`)
-      .join(' ');
-  }
-  return String(s);
-}
-
 // ─── 主组件 ─────────────────────────────────────────────────────
 
 export default function ApplyScreen() {
@@ -78,24 +45,6 @@ export default function ApplyScreen() {
 
   // 考勤流程 definitionId 映射（key -> id），用于跳转动态表单
   const [attendanceDefinitionMap, setAttendanceDefinitionMap] = useState<Record<string, string>>({});
-  // 申请记录（流程实例：请假/补卡/出差等全部类型）
-  const [records, setRecords] = useState<ProcessInstanceMyItem[]>([]);
-  const [loadingRecords, setLoadingRecords] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  // ── 加载申请记录（最近 4 条，与 Web 我的流程一致） ──
-  const loadRecords = useCallback(async () => {
-    try {
-      const data = await getProcessInstanceMyPage({ pageNo: 1, pageSize: 4 });
-      setRecords(data.list ?? []);
-    } catch {
-      setRecords([]);
-    } finally {
-      setLoadingRecords(false);
-    }
-  }, []);
-
-  useEffect(() => { loadRecords(); }, [loadRecords]);
 
   // 加载考勤流程定义，建立 applyKey -> definitionId 映射
   useEffect(() => {
@@ -120,12 +69,6 @@ export default function ApplyScreen() {
     })();
     return () => { cancelled = true; };
   }, []);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await loadRecords();
-    setRefreshing(false);
-  }, [loadRecords]);
 
   // ── 申请类型点击：有对应流程则跳动态表单，否则确认后跳审批列表 ──
   const handleApplyType = (key: string) => {
@@ -162,80 +105,40 @@ export default function ApplyScreen() {
 
       {/* Header */}
       <View style={s.header}>
-        <Pressable onPress={() => router.replace('/(tabs)/workbench' as any)} style={s.headerBack} hitSlop={12}>
+        <Pressable onPress={() => router.back()} style={s.headerBack} hitSlop={12}>
           <Text style={s.headerBackIcon}>{'‹'}</Text>
         </Pressable>
         <Text style={s.headerTitle}>申请</Text>
         <View style={s.headerRight} />
       </View>
 
-      <ScrollView
-        style={s.body}
-        contentContainerStyle={s.bodyContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      >
-        {/* ─── 我的申请（请假/外出/出差/加班/补卡 同一网格） ─── */}
+      <ScrollView style={s.body} contentContainerStyle={s.bodyContent}>
+        {/* ─── 我的申请（右上角「申请记录」跳审批-已提交） ─── */}
         <View style={s.section}>
-          <Text style={s.sectionTitle}>我的申请</Text>
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>我的申请</Text>
+            <Pressable
+              style={s.sectionRecordBtn}
+              onPress={() => router.push({ pathname: '/approval', params: { tab: 'submitted' } } as any)}
+              hitSlop={8}
+            >
+              <Text style={s.sectionRecordText}>申请记录</Text>
+              <Text style={s.sectionRecordArrow}>›</Text>
+            </Pressable>
+          </View>
           <View style={s.applyGrid}>
             {APPLY_TYPES.map(item => (
               <Pressable key={item.key} style={s.applyItem} onPress={() => handleApplyType(item.key)}>
                 <View style={[s.applyIcon, { backgroundColor: item.color + '18' }]}>
-                  <Text style={s.applyIconText}>{item.icon}</Text>
+                  <FontAwesome name={item.iconName} size={24} color={item.color} />
                 </View>
                 <Text style={s.applyName}>{item.name}</Text>
               </Pressable>
             ))}
           </View>
         </View>
-
-        {/* ─── 申请记录（最近 4 条，有数据时才显示「查看更多」） ─── */}
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>申请记录</Text>
-          {loadingRecords ? (
-            <ActivityIndicator size="small" color={BLUE} style={{ marginVertical: 20 }} />
-          ) : records.length === 0 ? (
-            <Text style={s.emptyText}>暂无申请记录</Text>
-          ) : (
-            <>
-              {records.map((rec) => (
-                <ProcessInstanceRow key={rec.id} item={rec} onPress={() => router.push(`/approval/${rec.id}` as any)} />
-              ))}
-              <Pressable style={s.moreBtn} onPress={() => router.push('/attendance/apply-records' as any)}>
-                <Text style={s.moreBtnText}>查看更多</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
       </ScrollView>
     </View>
-  );
-}
-
-// ─── 子组件 ─────────────────────────────────────────────────────
-
-function ProcessInstanceRow({
-  item,
-  onPress,
-}: {
-  item: ProcessInstanceMyItem;
-  onPress: () => void;
-}) {
-  const status = PROCESS_STATUS[item.status] ?? { label: '未知', color: '#999' };
-  const summary = summaryText(item);
-  return (
-    <Pressable style={s.corrRow} onPress={onPress} android_ripple={{ color: 'rgba(0,0,0,0.06)' }}>
-      <View style={s.corrLeft}>
-        <Text style={s.corrType} numberOfLines={1}>{item.name}</Text>
-        <Text style={s.corrDate}>{formatTime(item.createTime)}</Text>
-      </View>
-      <View style={s.corrMid}>
-        {summary ? <Text style={s.corrReason} numberOfLines={2}>{summary}</Text> : null}
-      </View>
-      <View style={[s.corrBadge, { backgroundColor: status.color + '18' }]}>
-        <Text style={[s.corrBadgeText, { color: status.color }]}>{status.label}</Text>
-      </View>
-    </Pressable>
   );
 }
 
@@ -267,6 +170,14 @@ const s = StyleSheet.create({
   },
   sectionTitle: { fontSize: 16, fontWeight: '600', color: '#333' },
   sectionLink: { fontSize: 13, color: '#999' },
+  sectionRecordBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    paddingLeft: 4,
+  },
+  sectionRecordText: { fontSize: 14, color: BLUE, fontWeight: '500' },
+  sectionRecordArrow: { fontSize: 18, color: BLUE, marginLeft: 2, fontWeight: '300' },
 
   // 申请类型网格
   applyGrid: {
@@ -277,32 +188,5 @@ const s = StyleSheet.create({
     width: 48, height: 48, borderRadius: 12,
     alignItems: 'center', justifyContent: 'center', marginBottom: 6,
   },
-  applyIconText: { fontSize: 24 },
   applyName: { fontSize: 12, color: '#333' },
-
-  // 空状态
-  emptyText: { fontSize: 13, color: '#bbb', textAlign: 'center', paddingVertical: 24 },
-
-  // 补卡记录行
-  corrRow: {
-    flexDirection: 'row', alignItems: 'center', paddingVertical: 12,
-    borderBottomWidth: 0.5, borderBottomColor: '#f0f0f0',
-  },
-  corrLeft: { width: 72 },
-  corrType: { fontSize: 13, fontWeight: '500', color: '#333' },
-  corrDate: { fontSize: 11, color: '#999', marginTop: 2 },
-  corrMid: { flex: 1, paddingHorizontal: 8 },
-  corrReason: { fontSize: 13, color: '#666' },
-  corrTime: { fontSize: 11, color: '#999', marginTop: 2 },
-  corrBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
-  corrBadgeText: { fontSize: 11, fontWeight: '600' },
-
-  moreBtn: {
-    marginTop: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderTopWidth: 0.5,
-    borderTopColor: '#eee',
-  },
-  moreBtnText: { fontSize: 14, color: BLUE, fontWeight: '500' },
 });

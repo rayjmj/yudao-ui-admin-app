@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
 import Colors from '@/constants/colors';
 import TabHeaderWithSearch from '@/components/TabHeaderWithSearch';
@@ -61,7 +62,7 @@ export default function TabLayout() {
             name="message"
             options={{
               title: '消息',
-              tabBarIcon: ({ color }) => <TabBarIcon name="comment-o" color={color} />,
+              tabBarIcon: ({ color }) => <TabBarIcon name="comments-o" color={color} />,
               headerRight: () => <MessagePlusMenu />,
             }}
           />
@@ -69,14 +70,16 @@ export default function TabLayout() {
             name="workbench"
             options={{
               title: '工作台',
-              tabBarIcon: ({ color }) => <TabBarIcon name="th-large" color={color} />,
+              tabBarIcon: ({ color }) => (
+                <Ionicons name="grid-outline" size={24} color={color} style={{ marginBottom: -2 }} />
+              ),
             }}
           />
           <Tabs.Screen
             name="contacts"
             options={{
               title: '通讯录',
-              tabBarIcon: ({ color }) => <TabBarIcon name="address-book-o" color={color} />,
+              tabBarIcon: ({ color }) => <TabBarIcon name="user-o" color={color} />,
             }}
           />
           <Tabs.Screen name="me" options={{ href: null }} />

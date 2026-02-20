@@ -101,10 +101,13 @@ export default function AnnouncementDetailScreen() {
   const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState<AnnouncementVO | null>(null);
   const [loading, setLoading] = useState(true);
+  /** 有正文时：仅当 WebView 内容注入/加载完成后再隐藏 loading，避免空白闪一下 */
+  const [contentRendered, setContentRendered] = useState(false);
   const webViewRef = useRef<WebView>(null);
 
   useEffect(() => {
     if (!id) return;
+    setContentRendered(false);
     (async () => {
       try {
         const data = await getAnnouncement(Number(id));
@@ -122,14 +125,15 @@ export default function AnnouncementDetailScreen() {
       <View style={styles.page}>
         <View style={[styles.safeTop, { height: insets.top }]} />
         <View style={styles.header}>
-          <Pressable style={styles.headerBack} onPress={() => router.back()} hitSlop={12}>
+          <Pressable style={styles.headerBack} onPress={() => router?.back()} hitSlop={12}>
             <Text style={styles.headerBackIcon}>{'‹'}</Text>
           </Pressable>
           <Text style={styles.headerTitle}>公告详情</Text>
           <View style={styles.headerRight} />
         </View>
-        <View style={styles.centeredContent}>
+        <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={Theme.primary} />
+          <Text style={styles.loadingText}>加载中...</Text>
         </View>
       </View>
     );
@@ -170,11 +174,19 @@ export default function AnnouncementDetailScreen() {
       : { html };
 
   const handleLoadEnd = () => {
-    if (Platform.OS !== 'ios' || contentLen === 0) return;
-    const script = `(function(){document.open();document.write(${JSON.stringify(html)});document.close();})();`;
-    setTimeout(() => {
-      webViewRef.current?.injectJavaScript(script);
-    }, 50);
+    if (contentLen === 0) {
+      setContentRendered(true);
+      return;
+    }
+    if (Platform.OS === 'ios') {
+      const script = `(function(){document.open();document.write(${JSON.stringify(html)});document.close();})();`;
+      setTimeout(() => {
+        webViewRef.current?.injectJavaScript(script);
+        setTimeout(() => setContentRendered(true), 80);
+      }, 50);
+      return;
+    }
+    setContentRendered(true);
   };
 
   const handleShouldStartLoadWithRequest = (request: { nativeEvent?: { url: string; navigationType?: string }; url?: string; navigationType?: string }) => {
@@ -208,7 +220,8 @@ export default function AnnouncementDetailScreen() {
           <Text style={styles.fallbackHint}>API 未返回正文（content 为空），请检查后端 /hr/announcement/get 与权限</Text>
         </View>
       ) : (
-        <WebView
+        <>
+          <WebView
             ref={webViewRef}
             key={`announcement-${id}-${detail.id}`}
             source={webViewSource}
@@ -222,6 +235,13 @@ export default function AnnouncementDetailScreen() {
             onLoadEnd={handleLoadEnd}
             onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
           />
+          {!contentRendered && (
+            <View style={styles.loadingOverlay} pointerEvents="none">
+              <ActivityIndicator size="large" color={Theme.primary} />
+              <Text style={styles.loadingText}>加载中...</Text>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
@@ -231,6 +251,18 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Theme.bgPage },
   safeTop: { backgroundColor: '#fff' },
   centeredContent: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { fontSize: 15, color: Theme.textSecondary, marginTop: 12 },
+  loadingOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: Theme.bgPage,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -12,7 +12,10 @@ export type ProcessInstanceMyItem = {
   result?: number;
   startUserId?: string;
   startUser?: { nickname: string; avatar?: string };
-  createTime: string;
+  /** 创建/提交时间（后端 my-page 已返回；若未返回则用 startTime 兜底） */
+  createTime?: string;
+  /** 发起时间，与 createTime 一致，后端可能只返回其一 */
+  startTime?: string;
   endTime?: string;
   summary?: string;
 };
@@ -34,8 +37,19 @@ export function getProcessInstanceMyPage(params: {
   };
   if (params.name) q.name = params.name;
   if (params.category) q.category = params.category;
-  if (params.status !== undefined) q.status = params.status;
+  // 审批状态：仅在有值时传参，与后端 BpmProcessInstanceStatusEnum 一致 1=审批中 2=审批通过 3=审批不通过 4=已取消
+  if (params.status !== undefined && params.status !== null) q.status = params.status;
   if (params.processDefinitionKey) q.processDefinitionKey = params.processDefinitionKey;
+  // 提交日期：与后端 BpmProcessInstancePageReqVO.createTime 绑定一致，使用 createTime[0]/[1]，格式 yyyy-MM-dd HH:mm:ss
+  if (params.createTime && Array.isArray(params.createTime) && params.createTime.length >= 2) {
+    const [a, b] = params.createTime;
+    const start = (a ?? '').trim();
+    const end = (b ?? '').trim();
+    if (start && end) {
+      (q as Record<string, string>)['createTime[0]'] = /^\d{4}-\d{2}-\d{2}$/.test(start) ? `${start} 00:00:00` : start;
+      (q as Record<string, string>)['createTime[1]'] = /^\d{4}-\d{2}-\d{2}$/.test(end) ? `${end} 23:59:59` : end;
+    }
+  }
   return get<PageResult<ProcessInstanceMyItem>>('/bpm/process-instance/my-page', q);
 }
 

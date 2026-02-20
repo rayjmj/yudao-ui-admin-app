@@ -144,8 +144,9 @@ const TRIGGER_TEXT_COLOR = '#909399';
 const PAGE_BG_NEAR_WHITE = '#f7f8fa';
 const FILTER_BORDER_COLOR = '#e8e9eb';
 
+/** 筛选项：黑色镂空简约图标（-o 为 outline），选中时高亮色 */
 const FILTER_OPTIONS: { key: string; label: string; icon: React.ComponentProps<typeof FontAwesome>['name']; badge?: boolean }[] = [
-  { key: 'all', label: '全部', icon: 'comment-o', badge: true },
+  { key: 'all', label: '全部', icon: 'comments-o', badge: true },
   { key: 'unread', label: '未读', icon: 'square-o', badge: true },
   { key: 'at', label: '@我', icon: 'at' },
   { key: 'single', label: '单聊', icon: 'user-o' },
@@ -153,9 +154,9 @@ const FILTER_OPTIONS: { key: string; label: string; icon: React.ComponentProps<t
 ];
 
 function getDropdownWidth(screenWidth: number) {
-  const base = rpx(320);
-  const maxByScreen = Math.min(screenWidth * 0.5, 280);
-  return Math.round(Math.min(base, Math.max(140, maxByScreen)));
+  const base = rpx(280);
+  const maxByScreen = Math.min(screenWidth * 0.44, 260);
+  return Math.round(Math.min(base, Math.max(160, maxByScreen)));
 }
 
 /** 左滑露出三个操作的宽度：蓝色「标为未读」最宽，其次不显示，删除稍窄 */
@@ -1033,10 +1034,12 @@ export default function MessageScreen() {
           onRequestClose={() => setDropdownVisible(false)}
           backgroundStyle={{ backgroundColor: 'transparent' }}
           animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
+          arrowSize={{ width: 0, height: 0 }}
+          popoverShift={{ y: -rpx(8) }}
           from={(
             <Pressable ref={triggerRef} style={styles.filterCapsule} onPress={openDropdown}>
               <FontAwesome
-                name="comment-o"
+                name="comments-o"
                 size={15}
                 color={filterKey === 'all' ? TRIGGER_TEXT_COLOR : SELECTED_COLOR}
                 style={styles.capsuleIcon}
@@ -1054,21 +1057,29 @@ export default function MessageScreen() {
           )}
         >
           <View style={[styles.dropdown, { width: dropdownWidth }]}>
-            {FILTER_OPTIONS.map((opt) => {
+            {FILTER_OPTIONS.map((opt, index) => {
               const isActive = filterKey === opt.key;
-              const iconColor = isActive ? SELECTED_COLOR : Theme.textPrimary;
+              const iconColor = isActive ? SELECTED_COLOR : '#333';
               const badge = opt.badge ? (opt.key === 'unread' ? unreadCount : unreadCount) : undefined;
               return (
                 <Pressable
                   key={opt.key}
-                  style={[styles.dropdownItem, isActive && styles.dropdownItemActive]}
+                  style={[
+                    styles.dropdownItem,
+                    isActive && styles.dropdownItemActive,
+                    index < FILTER_OPTIONS.length - 1 && styles.dropdownItemBorder,
+                  ]}
                   onPress={() => {
                     setFilterKey(opt.key);
                     setDropdownVisible(false);
                   }}
                 >
                   <View style={styles.dropdownItemLeft}>
-                    <FontAwesome name={opt.icon} size={18} color={iconColor} style={styles.dropdownItemIcon} />
+                    {opt.key === 'group' ? (
+                      <Ionicons name="people-outline" size={16} color={iconColor} style={styles.dropdownItemIcon} />
+                    ) : (
+                      <FontAwesome name={opt.icon} size={16} color={iconColor} style={styles.dropdownItemIcon} />
+                    )}
                     <Text style={[styles.dropdownItemText, isActive && styles.dropdownItemTextActive]}>
                       {opt.label}
                     </Text>
@@ -1113,8 +1124,8 @@ export default function MessageScreen() {
                     }}
                   >
                     <View style={styles.itemInner}>
-                      <View style={[styles.itemAvatar, styles.notifyAvatar]}>
-                        <FontAwesome name="bell-o" size={rpx(34)} color="#FF9800" />
+                      <View style={[styles.itemAvatar, styles.notifyAvatarColored]}>
+                        <FontAwesome name="bell-o" size={rpx(36)} color="#FF9800" />
                       </View>
                       <View style={styles.itemBody}>
                         <View style={styles.itemHead}>
@@ -1290,6 +1301,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  /** 工作通知：与申请页一致的彩色圆角图标风格 */
+  notifyAvatarColored: {
+    backgroundColor: '#FF980018',
+  },
   listWrap: { flex: 1, position: 'relative' },
   listEmptyWrap: { paddingVertical: rpx(40), alignItems: 'center' as const },
   /** 底部可点击关闭区：有滑出行时展开填充剩余空白，点击关闭 */
@@ -1444,8 +1459,8 @@ const styles = StyleSheet.create({
   unreadText: { fontSize: 10, color: '#fff', fontWeight: '600' },
   dropdown: {
     backgroundColor: Theme.bgWhite,
-    borderRadius: 6,
-    paddingVertical: rpx(8),
+    borderRadius: 8,
+    paddingVertical: rpx(10),
     paddingHorizontal: 0,
     borderWidth: 1,
     borderColor: '#ebeef5',
@@ -1454,17 +1469,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: rpx(20),
-    paddingHorizontal: rpx(28),
+    paddingVertical: rpx(18),
+    paddingHorizontal: rpx(24),
     backgroundColor: 'transparent',
-    borderRadius: 6,
-    marginHorizontal: rpx(8),
+    borderRadius: 0,
+    marginHorizontal: rpx(10),
+  },
+  dropdownItemBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e8e8e8',
   },
   dropdownItemActive: { backgroundColor: SELECTED_BG },
   dropdownItemLeft: { flexDirection: 'row', alignItems: 'center' },
-  dropdownItemIcon: { marginRight: rpx(16) },
-  dropdownItemText: { fontSize: 15, color: Theme.textPrimary },
+  dropdownItemIcon: { marginRight: rpx(14) },
+  dropdownItemText: { fontSize: 14, color: Theme.textPrimary },
   dropdownItemTextActive: { color: SELECTED_COLOR, fontWeight: '500' },
-  badgeText: { fontSize: 13, color: Theme.textSecondary },
+  badgeText: { fontSize: 12, color: Theme.textSecondary },
   badgeTextActive: { color: SELECTED_COLOR },
 });

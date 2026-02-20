@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   deptHeader: {
-    backgroundColor: '#eaeaea',
+    backgroundColor: '#f2f2f2',
     paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
   },
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
     paddingVertical: rpx(20),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+    borderBottomColor: '#f0f0f0',
   },
   userAvatar: {
     width: rpx(80),
