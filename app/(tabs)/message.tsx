@@ -385,6 +385,8 @@ export default function MessageScreen() {
   >({});
   /** 工作通知最新一条消息时间（用于工作通知行右侧展示） */
   const [notifyLatestTime, setNotifyLatestTime] = useState<string>('');
+  /** 工作通知未读数量（列表长度；进入工作通知页并查看后会调全部已读，数量清空） */
+  const [notifyUnreadCount, setNotifyUnreadCount] = useState(0);
   /** 是否有未读工作通知（用于「未读」筛选下是否显示工作通知行） */
   const [hasUnreadNotify, setHasUnreadNotify] = useState(false);
   /** 草稿 Map（roomId -> 未发送文本），微信风格：列表预览显示红色 */
@@ -784,7 +786,9 @@ export default function MessageScreen() {
       }
       try {
         const notifyList = await getUnreadNotifyMessageList();
-        const hasUnread = !!(notifyList?.length > 0);
+        const count = notifyList?.length ?? 0;
+        const hasUnread = count > 0;
+        setNotifyUnreadCount(count);
         setHasUnreadNotify(hasUnread);
         if (hasUnread) {
           const latest = notifyList!.reduce((a, b) =>
@@ -796,6 +800,7 @@ export default function MessageScreen() {
         }
       } catch {
         setNotifyLatestTime('');
+        setNotifyUnreadCount(0);
         setHasUnreadNotify(false);
       }
     } catch {
@@ -908,6 +913,23 @@ export default function MessageScreen() {
    * - 未读：仅当有未读工作通知时显示工作通知，下方为未读 IM 会话。
    * - @我 / 单聊 / 群聊：不显示工作通知，只显示对应类型的 IM 会话。
    */
+  /** 取会话最后活动时间戳（用于排序：新消息排上） */
+  const getLastActivityTs = useCallback(
+    (item: RcSubscription): number => {
+      const ts =
+        recentSentMap[item.rid]?.ts ??
+        lastMessageMap[item.rid]?.ts ??
+        (item.lastMessage && typeof item.lastMessage === 'object' && 'ts' in item.lastMessage
+          ? (item.lastMessage as { ts?: string }).ts
+          : undefined) ??
+        item.ts;
+      if (typeof ts === 'number') return ts > 1e12 ? ts : ts * 1000;
+      if (typeof ts === 'string') return new Date(ts).getTime() || 0;
+      return 0;
+    },
+    [lastMessageMap, recentSentMap]
+  );
+
   const displayList = useMemo(() => {
     let arr = list.filter((s) => !hiddenRids.has(s.rid));
 
@@ -938,9 +960,12 @@ export default function MessageScreen() {
       const bPin = isPinned(b.rid);
       if (aPin && !bPin) return -1;
       if (!aPin && bPin) return 1;
-      return 0;
+      // 同区域按最后活动时间倒序：有新消息的排在最上
+      const ta = getLastActivityTs(a);
+      const tb = getLastActivityTs(b);
+      return tb - ta;
     });
-  }, [list, filterKey, hiddenRids, roomSettingsMap, draftMap]);
+  }, [list, filterKey, hiddenRids, roomSettingsMap, draftMap, getLastActivityTs]);
 
   const showNotifyRow = filterKey === 'all' || (filterKey === 'unread' && hasUnreadNotify);
 
@@ -1002,6 +1027,13 @@ export default function MessageScreen() {
         params: { roomType: 'd', name: item.fname || item.name || '会话', otherUserId: userId },
       });
       return;
+    }
+    // 点进聊天即标记已读，红圈未读数清空（服务端 + 本地列表立即更新）
+    if ((item.unread ?? 0) > 0) {
+      markRoomRead(item.rid);
+      setList((prev) =>
+        prev.map((s) => (s.rid === item.rid ? { ...s, unread: 0 } : s))
+      );
     }
     prefetchRoomHistoryLazy(item); // 点击瞬间即预取，与跳转并行，提高命中率
     const displayName = resolveDisplayName(item);
@@ -1132,9 +1164,22 @@ export default function MessageScreen() {
                           <Text style={styles.itemTitle} numberOfLines={1}>
                             工作通知
                           </Text>
-                          {notifyLatestTime ? (
-                            <Text style={styles.itemTime}>{notifyLatestTime}</Text>
-                          ) : null}
+                          <View style={styles.itemRight}>
+                            <View style={styles.itemRightTop}>
+                              {notifyLatestTime ? (
+                                <Text style={styles.itemTime}>{notifyLatestTime}</Text>
+                              ) : null}
+                            </View>
+                            {notifyUnreadCount > 0 && (
+                              <View style={styles.notifyBadgeWrap}>
+                                <View style={styles.unreadBadge}>
+                                  <Text style={styles.unreadText}>
+                                    {notifyUnreadCount > 99 ? '99+' : notifyUnreadCount}
+                                  </Text>
+                                </View>
+                              </View>
+                            )}
+                          </View>
                         </View>
                         <Text style={styles.itemPreview} numberOfLines={1}>
                           工作待办与提醒
@@ -1229,7 +1274,9 @@ export default function MessageScreen() {
                             </Text>
                             {(item.unread ?? 0) > 0 && (
                               <View style={styles.unreadBadge}>
-                                <Text style={styles.unreadText}>{item.unread}</Text>
+                                <Text style={styles.unreadText}>
+                                  {(item.unread ?? 0) > 99 ? '99+' : String(item.unread ?? 0)}
+                                </Text>
                               </View>
                             )}
                           </View>
@@ -1432,6 +1479,13 @@ const styles = StyleSheet.create({
     top: '100%',
     marginTop: rpx(4),
   },
+  /** 工作通知红圈：与铃铛同位置，绝对定位不撑高行 */
+  notifyBadgeWrap: {
+    position: 'absolute',
+    right: 0,
+    top: '100%',
+    marginTop: rpx(4),
+  },
   muteIcon: { marginRight: 0 },
   itemTime: { fontSize: 11, color: Theme.textSecondary },
   itemPreview: {
@@ -1448,15 +1502,15 @@ const styles = StyleSheet.create({
     color: '#888888',
   },
   unreadBadge: {
-    backgroundColor: '#f56c6c',
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
+    backgroundColor: '#ee0a24',
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
   },
-  unreadText: { fontSize: 10, color: '#fff', fontWeight: '600' },
+  unreadText: { fontSize: 11, color: '#fff', fontWeight: '600' },
   dropdown: {
     backgroundColor: Theme.bgWhite,
     borderRadius: 8,

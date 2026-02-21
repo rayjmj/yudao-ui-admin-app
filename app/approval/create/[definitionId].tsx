@@ -37,7 +37,7 @@ import {
   type ApprovalDetailActivityNode,
 } from '@/src/services/bpm/processInstance';
 import { useApprovalSelect } from '@/src/contexts/ApprovalSelectContext';
-
+import { getCachedUserProfile } from '@/src/store/userProfile';
 
 // 将 form-create 规则解析为简单表单项（便于 RN 渲染）
 export type FormFieldSchema = {
@@ -256,11 +256,16 @@ export default function ApprovalCreateScreen() {
       }
       setSubmitting(true);
       try {
+        const nickname = getCachedUserProfile()?.nickname?.trim();
+        const processName = definition?.name?.trim();
+        const instanceName =
+          (nickname || '我') + '的' + (processName || '申请');
         await createProcessInstance({
           processDefinitionId: definition.id,
           variables: { ...values },
           startUserSelectAssignees:
             startUserSelectNodes.length > 0 ? selectedAssignees : undefined,
+          name: instanceName,
         });
         if (draftId) await removeApprovalDraft(draftId);
         Alert.alert('提交成功', '已发起申请', [

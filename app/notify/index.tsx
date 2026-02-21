@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,10 +9,12 @@ import {
   RefreshControl,
   ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Theme, rpx } from '@/constants/theme';
 import {
+  getMyNotifyMessagePage,
   getUnreadNotifyMessageList,
+  updateAllNotifyMessageRead,
   parseNotifyBpmParams,
   parseNotifyReportParams,
   getNotifyCategory,
@@ -39,13 +41,22 @@ export default function NotifyListScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
+  /** 是否使用「全部列表」接口；若后端无 my-page 则用未读列表，标记已读后仅本地置已读不清空 */
+  const useFullListApiRef = useRef(true);
 
   const load = useCallback(async () => {
     try {
-      const data = await getUnreadNotifyMessageList();
+      const { list: data } = await getMyNotifyMessagePage({ pageNo: 1, pageSize: 100 });
+      useFullListApiRef.current = true;
       setList(Array.isArray(data) ? data : []);
     } catch {
-      setList([]);
+      useFullListApiRef.current = false;
+      try {
+        const unread = await getUnreadNotifyMessageList();
+        setList(Array.isArray(unread) ? unread : []);
+      } catch {
+        setList([]);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -55,6 +66,21 @@ export default function NotifyListScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 进入工作通知列表即视为「查看」：仅清红圈角标；列表保留（全部接口则重拉，未读接口则本地置已读）
+  useFocusEffect(
+    useCallback(() => {
+      updateAllNotifyMessageRead()
+        .then(() => {
+          if (useFullListApiRef.current) {
+            load();
+          } else {
+            setList((prev) => prev.map((item) => ({ ...item, readStatus: true })));
+          }
+        })
+        .catch(() => {});
+    }, [load])
+  );
 
   const { counts, filteredList } = useMemo(() => {
     const approval: NotifyMessageVO[] = [];

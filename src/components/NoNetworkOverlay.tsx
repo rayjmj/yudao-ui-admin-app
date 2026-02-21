@@ -1,10 +1,9 @@
 /**
- * 无网络时直接寻求授权：不展示弹窗，iOS/Android 一致行为——直接打开应用设置页
- * - 启动时已通过 triggerNetworkPermissionPrompt 尝试触发 iOS 系统「允许使用数据」弹窗
- * - 检测到无网络时直接打开应用设置页，由用户在系统设置中开启网络
+ * 无网络时提示用户，由用户选择是否前往设置
+ * - 检测到从有网到无网时弹出确认框，不再自动跳转设置，避免误触或模拟器网络抖动导致突然跳转
  */
 import React, { useCallback, useEffect, useRef } from 'react';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 
 const INITIAL_DELAY_MS = 2500;
@@ -24,10 +23,16 @@ export function NoNetworkOverlay() {
       const wasHavingNetwork = lastHadNetworkRef.current;
       lastHadNetworkRef.current = false;
       if (!readyRef.current) return;
-      // 仅在一次「从有网到无网」时处理，且每轮只打开一次设置；iOS/Android 一致：直接打开应用设置页
       if (wasHavingNetwork && !openedSettingsRef.current) {
         openedSettingsRef.current = true;
-        Linking.openSettings();
+        Alert.alert(
+          '无网络连接',
+          '当前无网络，是否前往系统设置检查？',
+          [
+            { text: '取消', style: 'cancel', onPress: () => { openedSettingsRef.current = false; } },
+            { text: '去设置', onPress: () => Linking.openSettings() },
+          ]
+        );
       }
     }
   }, []);

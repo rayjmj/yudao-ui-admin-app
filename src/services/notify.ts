@@ -1,7 +1,7 @@
 /**
  * 站内信（与 Web 端同一套接口）
  */
-import { get } from './api';
+import { get, put } from './api';
 
 export interface NotifyMessageVO {
   id: number;
@@ -56,10 +56,37 @@ export const NOTIFY_CATEGORY_LABELS: Record<NotifyCategory, string> = {
   other: '其他',
 };
 
-/** 未读站内信列表 */
+/** 未读站内信列表（用于消息页红圈角标数量） */
 export async function getUnreadNotifyMessageList(): Promise<NotifyMessageVO[]> {
   const res = await get<NotifyMessageVO[]>('/system/notify-message/get-unread-list');
   return Array.isArray(res) ? res : [];
+}
+
+/** 分页结果 */
+export interface NotifyMessagePageResult {
+  list: NotifyMessageVO[];
+  total: number;
+}
+
+/** 我的站内信分页（全部：已读+未读，工作通知列表页用，只清角标不清空列表） */
+export async function getMyNotifyMessagePage(params?: {
+  pageNo?: number;
+  pageSize?: number;
+}): Promise<NotifyMessagePageResult> {
+  const pageNo = params?.pageNo ?? 1;
+  const pageSize = params?.pageSize ?? 100;
+  const res = await get<NotifyMessagePageResult>(
+    `/system/notify-message/my-page?pageNo=${pageNo}&pageSize=${pageSize}`
+  );
+  return {
+    list: Array.isArray(res?.list) ? res.list : [],
+    total: typeof res?.total === 'number' ? res.total : 0,
+  };
+}
+
+/** 标记全部站内信已读（进入工作通知列表时调用，仅清红圈角标，不清空列表） */
+export async function updateAllNotifyMessageRead(): Promise<void> {
+  await put('/system/notify-message/update-all-read');
 }
 
 /** 解析审批跳转参数（与 Web parseNotifyBpmParams 一致，支持 businessId 或 templateParams） */

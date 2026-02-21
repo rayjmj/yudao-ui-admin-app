@@ -177,6 +177,9 @@ npm run android:auto
 - **列表**：待处理 / 已处理 / 已提交 三个 Tab；点击进入审批详情。
 - **详情**：展示流程名称、发起人、表单信息、审批进度；若有待办任务则显示「通过」「拒绝」及审批意见。
 - 登录页（`app/login.tsx`）接入 `/system/auth/login` 并写入 token 后，审批列表与操作即可正常使用。
+- **为当前用户生成测试待办**：在项目根目录执行  
+  `ADMIN_USERNAME=你的账号 ADMIN_PASSWORD=你的密码 node scripts/seed-bpm-todo-for-current-user.mjs`  
+  会以该账号发起若干条流程，并把「发起人自选」节点指定为当前用户，从而在 Web/App 的「我审批的 - 待办」中看到测试数据。可选环境变量：`API_BASE_URL`（默认 `http://localhost:48080`）、`COUNT`（条数，默认 3）。
 
 ## 参考
 
