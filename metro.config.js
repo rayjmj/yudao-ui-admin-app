@@ -12,5 +12,6 @@ module.exports = {
   watchFolders: [projectRoot],
   resolver: {
     nodeModulesPaths: [path.resolve(projectRoot, 'node_modules')],
+    platforms: ['ios', 'android', 'harmony', 'native'],
   },
 };

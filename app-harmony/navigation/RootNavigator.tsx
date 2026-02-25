@@ -1,18 +1,28 @@
 /**
- * 鸿蒙端根导航：登录 | 主栈（与 app 一致：先 Tab，再各模块栈）
+ * 鸿蒙端根导航：按登录态显示登录页 | 主栈（与 app 一致）
  */
 import React from 'react';
-import { createStackNavigator } from '@react-navigation/stack';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { useAuth } from '../contexts/AuthContext.harmony';
+import { LoginScreen } from '../screens/LoginScreen.harmony';
 import { MainStack } from './MainStack';
-import { PlaceholderScreen } from '../screens/PlaceholderScreen';
-
-const Stack = createStackNavigator();
 
 export function RootNavigator() {
-  return (
-    <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName="Main">
-      <Stack.Screen name="Login" component={PlaceholderScreen} initialParams={{ name: 'login' }} />
-      <Stack.Screen name="Main" component={MainStack} />
-    </Stack.Navigator>
-  );
+  const { authReady, isLoggedIn } = useAuth();
+
+  if (!authReady) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
+  if (!isLoggedIn) {
+    return <LoginScreen />;
+  }
+  return <MainStack />;
 }
+
+const styles = StyleSheet.create({
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f5f5' },
+});

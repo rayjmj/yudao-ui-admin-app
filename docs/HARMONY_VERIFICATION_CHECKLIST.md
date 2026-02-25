@@ -17,7 +17,7 @@
 
 | 页面/流程 | 状态 | 已知问题/备注 |
 |-----------|------|----------------|
-| 登录 | 待测 | 需 AsyncStorage + 接口；当前为占位 |
+| 登录 | 待测 | 已接 AuthContext（AsyncStorage 同 key）+ 模拟登录按钮，可切主栈；真实 API 待对接 |
 | Tab：首页 index | 待测 | 占位 |
 | Tab：消息 message | 待测 | 占位；实页依赖 IM、Expo |
 | Tab：工作台 workbench | 待测 | 占位 |

@@ -141,7 +141,7 @@
 | expo-font / @expo/vector-icons | 鸿蒙字体/图标：系统字体 + 或 react-native-harmony-svg 等 | 先保证文字与基础图标 |
 | expo-status-bar | 状态栏：鸿蒙原生配置或简单封装 | 可后置 |
 
-**任务**：首屏（如登录或首页）不依赖上述以外的 Expo 能力即可渲染；登录态、Token 存储用 AsyncStorage 鸿蒙版。
+**任务**：首屏（如登录或首页）不依赖上述以外的 Expo 能力即可渲染；登录态、Token 存储用 AsyncStorage 鸿蒙版。鸿蒙端已实现 AuthContext.harmony + LoginScreen 占位（同 key），模拟登录可切主栈。
 
 ### 3.2 第二批：导航与通用 UI
 
