@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { Theme, rpx } from '@/constants/theme';
 
 function formatTime(s?: string): string {
@@ -12,7 +12,7 @@ function formatTime(s?: string): string {
 }
 
 export default function NotifyDetailScreen() {
-  const { id, title, content, time } = useLocalSearchParams<{
+  const { id, title, content, time } = useAppLocalSearchParams<{
     id: string;
     title?: string;
     content?: string;

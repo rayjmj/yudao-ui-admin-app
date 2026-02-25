@@ -13,11 +13,11 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
+import { IconIon } from '@/src/platform/IconIon';
 import { getSimpleDeptList, buildDeptTree, type DeptTreeNode } from '@/src/services/dept';
 import { getUserPage, type SystemUserVO } from '@/src/services/systemUser';
 import { getSimplePostList } from '@/src/services/post';
@@ -46,7 +46,7 @@ function getPostName(postMap: Map<number | string, string>, postIds?: number[] |
 }
 
 export default function OrgStructureScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [tree, setTree] = useState<DeptTreeNode[]>([]);
   const [usersByDept, setUsersByDept] = useState<Record<number, SystemUserVO[]>>({});
@@ -120,7 +120,7 @@ export default function OrgStructureScreen() {
           onPress={() => showExpand && toggle(node.id)}
         >
           {showExpand ? (
-            <Ionicons
+            <IconIon
               name={isExpanded ? 'chevron-down' : 'chevron-forward'}
               size={rpx(24)}
               color={Theme.textPlaceholder}
@@ -130,7 +130,7 @@ export default function OrgStructureScreen() {
             <View style={styles.deptChevronPlaceholder} />
           )}
           <View style={styles.deptIconWrapColored}>
-            <FontAwesome name="sitemap" size={rpx(40)} color="#7B68EE" />
+            <IconFA name="sitemap" size={rpx(40)} color="#7B68EE" />
           </View>
           <Text style={styles.deptName} numberOfLines={1}>{node.name}</Text>
           {(users.length > 0) && (
@@ -160,7 +160,7 @@ export default function OrgStructureScreen() {
                     <Text style={styles.userName}>{u.nickname || u.username}</Text>
                     <Text style={styles.userMeta}>{getPostName(postMap, u.postIds)}</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={rpx(24)} color={Theme.textPlaceholder} />
+                  <IconIon name="chevron-forward" size={rpx(24)} color={Theme.textPlaceholder} />
                 </Pressable>
               ))}
           </View>

@@ -12,8 +12,10 @@ import {
   FlatList,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconIon } from '@/src/platform/IconIon';
 import { getApprovalDetail, cancelProcessInstanceByStartUser, type ApprovalDetail } from '@/src/services/bpm/processInstance';
 import {
   approveTask,
@@ -27,7 +29,6 @@ import {
 } from '@/src/services/bpm/task';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
 import { getUserId } from '@/src/store/auth';
-import { Ionicons } from '@expo/vector-icons';
 
 function formatTime(s?: string): string {
   if (!s) return '';
@@ -114,7 +115,7 @@ const FORM_FIELD_ORDER = [
 ];
 
 /** 更多菜单中「操作按钮」的 key、默认文案与图标（与 Web 端流程节点操作按钮配置对应） */
-const MORE_OPERATION_DEFAULTS: Record<string, { label: string; icon: keyof typeof Ionicons.glyphMap }> = {
+const MORE_OPERATION_DEFAULTS: Record<string, { label: string; icon: string }> = {
   reject: { label: '拒绝', icon: 'close-circle-outline' },
   copy: { label: '抄送', icon: 'copy-outline' },
   transfer: { label: '转办', icon: 'swap-horizontal-outline' },
@@ -141,7 +142,7 @@ function isBackendButtonsFormat(buttonsSetting: Record<string, unknown>): boolea
 }
 
 /** 根据 Web 端下发的 buttonsSetting 生成更多菜单中的操作项（仅包含启用项，使用配置的显示名称或默认） */
-function buildMoreOperationItems(buttonsSetting: NonNullable<ApprovalDetail['todoTask']>['buttonsSetting']): Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: keyof typeof Ionicons.glyphMap }> {
+function buildMoreOperationItems(buttonsSetting: NonNullable<ApprovalDetail['todoTask']>['buttonsSetting']): Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> {
   if (!buttonsSetting) {
     return MORE_OPERATION_ORDER.map((key) => ({ key, ...MORE_OPERATION_DEFAULTS[key] }));
   }
@@ -157,7 +158,7 @@ function buildMoreOperationItems(buttonsSetting: NonNullable<ApprovalDetail['tod
   }
   // 后端格式：key 为 "1"～"7"，value 为 { displayName?, enable? }
   if (isBackendButtonsFormat(buttonsSetting as Record<string, unknown>)) {
-    const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: keyof typeof Ionicons.glyphMap }> = [];
+    const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> = [];
     for (const idStr of Object.keys(buttonsSetting).sort((a, b) => Number(a) - Number(b))) {
       const id = Number(idStr);
       const appKey = BACKEND_BUTTON_ID_TO_APP_KEY[id];
@@ -170,7 +171,7 @@ function buildMoreOperationItems(buttonsSetting: NonNullable<ApprovalDetail['tod
     return out.length > 0 ? out : MORE_OPERATION_ORDER.map((key) => ({ key, ...MORE_OPERATION_DEFAULTS[key] }));
   }
   // App 扩展格式：key 为 reject/copy/...
-  const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: keyof typeof Ionicons.glyphMap }> = [];
+  const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> = [];
   for (const key of MORE_OPERATION_ORDER) {
     const conf = buttonsSetting[key] as { enabled?: boolean; label?: string } | undefined;
     if (conf && conf.enabled === false) continue;
@@ -226,8 +227,8 @@ function getDisplayFormItems(formVariables: Record<string, unknown>): Array<{ la
 }
 
 export default function ApprovalDetailScreen() {
-  const { id, taskId } = useLocalSearchParams<{ id: string; taskId?: string }>();
-  const router = useRouter();
+  const { id, taskId } = useAppLocalSearchParams<{ id: string; taskId?: string }>();
+  const router = useAppRouter();
   const [detail, setDetail] = useState<ApprovalDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -627,7 +628,7 @@ export default function ApprovalDetailScreen() {
               onPress={onRejectPress}
               disabled={submitting}
             >
-              <Ionicons name="close-circle" size={rpx(36)} color="#ee0a24" style={styles.rejectBtnIcon} />
+              <IconIon name="close-circle" size={rpx(36)} color="#ee0a24" style={styles.rejectBtnIcon} />
               <Text style={styles.rejectBtnText}>驳回</Text>
             </Pressable>
             <Pressable
@@ -639,7 +640,7 @@ export default function ApprovalDetailScreen() {
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
                 <>
-                  <Ionicons name="checkmark-circle" size={rpx(36)} color="#fff" style={styles.approveBtnIcon} />
+                  <IconIon name="checkmark-circle" size={rpx(36)} color="#fff" style={styles.approveBtnIcon} />
                   <Text style={styles.approveBtnText}>同意</Text>
                 </>
               )}
@@ -673,7 +674,7 @@ export default function ApprovalDetailScreen() {
                 }
               }}
             >
-              <Ionicons name="chatbubble-outline" size={rpx(36)} color={Theme.textSecondary} style={styles.moreItemIcon} />
+              <IconIon name="chatbubble-outline" size={rpx(36)} color={Theme.textSecondary} style={styles.moreItemIcon} />
               <Text style={styles.moreItemText}>发起讨论</Text>
             </Pressable>
             {[
@@ -692,7 +693,7 @@ export default function ApprovalDetailScreen() {
                   else setActionModal(key as 'copy' | 'transfer' | 'delegate' | 'sign' | 'return');
                 }}
               >
-                <Ionicons name={icon} size={rpx(36)} color={Theme.textSecondary} style={styles.moreItemIcon} />
+                <IconIon name={icon} size={rpx(36)} color={Theme.textSecondary} style={styles.moreItemIcon} />
                 <Text style={styles.moreItemText}>{label}</Text>
               </Pressable>
             ))}

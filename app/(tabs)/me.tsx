@@ -1,11 +1,11 @@
 import { StyleSheet, Pressable, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Text, View } from '@/components/Themed';
 import { Theme } from '@/constants/theme';
 import { clearAuth, isLoggedIn } from '@/src/store/auth';
 
 export default function MeScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
 
   const handleLogout = () => {
     Alert.alert('确认退出', '确定要退出登录吗？', [
@@ -13,9 +13,9 @@ export default function MeScreen() {
       {
         text: '退出',
         style: 'destructive',
-        onPress: async () => {
+          onPress: async () => {
           await clearAuth();
-          router.replace('/login');
+          if (typeof router.replace === 'function') router.replace('/login');
         },
       },
     ]);

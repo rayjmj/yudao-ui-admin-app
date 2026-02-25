@@ -2,13 +2,14 @@
  * 人员详情 - Stack，与汇报模块一致的自定义返回头（仅箭头、无文字、无白圈）
  */
 import React from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme } from '@/constants/theme';
 
 function CustomHeader({ title }: { title: string }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
   return (

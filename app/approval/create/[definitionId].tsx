@@ -17,7 +17,9 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Theme, rpx } from '@/constants/theme';
 import {
@@ -112,8 +114,8 @@ const BPM_MODEL_FORM_TYPE_NORMAL = 10;
 
 export default function ApprovalCreateScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const params = useLocalSearchParams<{ definitionId: string; name?: string; draftId?: string }>();
+  const router = useAppRouter();
+  const params = useAppLocalSearchParams<{ definitionId: string; name?: string; draftId?: string }>();
   const definitionId = params.definitionId;
   const draftId = params.draftId ?? '';
   /** 从申请页跳转时传入的流程名称，用于顶栏标题 */
@@ -293,7 +295,7 @@ export default function ApprovalCreateScreen() {
 
   const { setPendingNode, selectResult, setSelectResult } = useApprovalSelect();
 
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       if (!selectResult) return;
       setSelectedAssignees((prev) => ({

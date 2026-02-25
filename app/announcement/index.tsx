@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import { getAnnouncementPageOpen, type AnnouncementVO } from '@/src/services/hr/announcement';
@@ -35,7 +35,7 @@ function formatDate(s?: string | number): string {
 }
 
 export default function AnnouncementListScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<AnnouncementVO[]>([]);
   const [loading, setLoading] = useState(true);

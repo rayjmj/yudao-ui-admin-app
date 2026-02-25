@@ -17,7 +17,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
 import { SPACE_TYPE, SPACE_TYPE_LABELS, VISIBLE_SCOPE, VISIBLE_SCOPE_LABELS, formatFileSize } from '@/src/services/cloud/constants';
@@ -50,7 +50,7 @@ const SHARE_STATUS_COLORS: Record<number, string> = { 1: '#52c41a', 2: '#faad14'
 const RESOURCE_TYPE_LABELS: Record<number, string> = { 1: '文件', 2: '文件夹' };
 
 export default function CloudScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
   /* ---- 顶部 Tab ---- */

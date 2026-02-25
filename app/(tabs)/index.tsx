@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 
 /**
  * (tabs) 默认入口：重定向到消息页
  */
 export default function TabsIndex() {
-  const router = useRouter();
+  const router = useAppRouter();
   useEffect(() => {
     router.replace('/(tabs)/message');
   }, [router]);

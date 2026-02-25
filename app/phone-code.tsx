@@ -11,14 +11,14 @@ import {
   StyleSheet,
   ListRenderItem,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import { PHONE_CODES, type PhoneCodeItem } from '@/src/data/phoneCodes';
 import { setPhoneCode } from '@/src/store/phoneCode';
 
 export default function PhoneCodeScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [keyword, setKeyword] = useState('');
 
@@ -33,7 +33,7 @@ export default function PhoneCodeScreen() {
 
   const onSelect = (item: PhoneCodeItem) => {
     setPhoneCode(item);
-    router.back();
+    (router as { back?: () => void }).back?.();
   };
 
   const renderItem: ListRenderItem<PhoneCodeItem> = ({ item }) => (

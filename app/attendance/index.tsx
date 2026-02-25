@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { config } from '@/src/config';
 import { TencentMapWebView } from '@/src/components/attendance/TencentMapWebView';
 import {
@@ -25,7 +25,7 @@ import {
   type LocationInfo,
 } from '@/src/services/attendance/location';
 import { Theme } from '@/constants/theme';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { IconFA } from '@/src/platform/IconFA';
 import * as ImagePicker from 'expo-image-picker';
 
 // ─── 常量 & 工具 ───────────────────────────────────────────────
@@ -93,7 +93,7 @@ const USE_TENCENT_MAP = !!config.TENCENT_MAP_KEY;
 // ─── 主组件 ─────────────────────────────────────────────────────
 
 export default function CheckInScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
   // 顶部 Tab
@@ -551,7 +551,7 @@ export default function CheckInScreen() {
               ) : (
                 <Text style={s.outsideFormPlaceholder}>拍摄水印照片</Text>
               )}
-              <FontAwesome name="camera" size={18} color="#999" style={s.outsideFormIcon} />
+              <IconFA name="camera" size={18} color="#999" style={s.outsideFormIcon} />
             </Pressable>
             <View style={[s.outsideFormRow, s.outsideFormRowNotFirst]}>
               <Text style={s.outsideFormLabel}>打卡备注</Text>

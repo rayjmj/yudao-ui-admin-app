@@ -19,10 +19,10 @@ import {
   useWindowDimensions,
   ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Ionicons } from '@expo/vector-icons';
+import { IconFA } from '@/src/platform/IconFA';
+import { IconIon } from '@/src/platform/IconIon';
 import {
   useAudioRecorder,
   useAudioRecorderState,
@@ -91,7 +91,7 @@ const EMOJI_LIST = [
 ];
 
 export default function ForwardScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   // 发送按钮宽度 = 当前占比的 1/6（当前约占 contentWidth - 44 - 12）
@@ -300,7 +300,7 @@ export default function ForwardScreen() {
         </Pressable>
       </View>
       <View style={styles.searchWrap}>
-        <FontAwesome name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
+        <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="搜索成员"
@@ -331,7 +331,7 @@ export default function ForwardScreen() {
                 <Text style={styles.userMeta}>{getPostName(postMap, item.postIds)}</Text>
               </View>
               <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-                {checked && <FontAwesome name="check" size={12} color="#fff" />}
+                {checked && <IconFA name="check" size={12} color="#fff" />}
               </View>
             </Pressable>
           );
@@ -361,7 +361,7 @@ export default function ForwardScreen() {
                           style={styles.detailBackBtn}
                           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                         >
-                          <Ionicons name="chevron-back" size={24} color="#333" />
+                          <IconIon name="chevron-back" size={24} color="#333" />
                         </Pressable>
                         <Text style={styles.detailSheetTitle}>转发详情</Text>
                         <View style={styles.detailBackPlaceholder} />
@@ -424,7 +424,7 @@ export default function ForwardScreen() {
                               </View>
                             )}
                             <Text style={styles.recipientName} numberOfLines={1}>{name}</Text>
-                            <Ionicons name="chevron-forward" size={18} color="#999" />
+                            <IconIon name="chevron-forward" size={18} color="#999" />
                           </>
                         );
                       })()
@@ -447,7 +447,7 @@ export default function ForwardScreen() {
                             })}
                         </View>
                         <Text style={styles.recipientName}>已选 {selected.size} 人</Text>
-                        <Ionicons name="chevron-forward" size={18} color="#999" />
+                        <IconIon name="chevron-forward" size={18} color="#999" />
                       </>
                     )}
                   </Pressable>
@@ -469,7 +469,7 @@ export default function ForwardScreen() {
                         style={styles.collapseEmojiBtn}
                         onPress={() => setShowEmojiPanel(false)}
                       >
-                        <Ionicons name="chevron-down" size={22} color="#666" />
+                        <IconIon name="chevron-down" size={22} color="#666" />
                       </Pressable>
                     )}
                     <TextInput
@@ -487,14 +487,14 @@ export default function ForwardScreen() {
                       onPressIn={handleVoicePressIn}
                       onPressOut={handleVoicePressOut}
                     >
-                      <Ionicons
+                      <IconIon
                         name={isSpeechRecognizing ? 'mic' : 'mic-outline'}
                         size={22}
                         color={isSpeechRecognizing ? '#07C160' : '#666'}
                       />
                     </Pressable>
                     <Pressable style={styles.inputIconBtn} onPress={handleEmojiToggle}>
-                      <Ionicons
+                      <IconIon
                         name="happy-outline"
                         size={22}
                         color={showEmojiPanel ? '#07C160' : '#666'}
@@ -533,7 +533,7 @@ export default function ForwardScreen() {
                       }}
                       disabled={sending}
                     >
-                      <Ionicons name="close" size={20} color="#fff" />
+                      <IconIon name="close" size={20} color="#fff" />
                     </Pressable>
                     {/* 微信样式：发送（绿色），宽度缩小为 1/6，与删除按钮靠右 */}
                     <Pressable

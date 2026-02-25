@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApprovalSelectProvider } from '@/src/contexts/ApprovalSelectContext';
 import { ApprovalApplicantFilterProvider } from '@/src/contexts/ApprovalApplicantFilterContext';
@@ -13,7 +14,7 @@ function EmptyHeader() {
 
 /** 自定义返回键（与汇报等页面一致，无白圈背景） */
 function CustomHeader({ title }: { title: string }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { paddingTop: insets.top }]}>

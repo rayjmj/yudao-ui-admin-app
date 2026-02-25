@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Ionicons } from '@expo/vector-icons';
+import { IconFA } from '@/src/platform/IconFA';
+import { IconIon } from '@/src/platform/IconIon';
 import { Redirect, Tabs } from 'expo-router';
 import Colors from '@/constants/colors';
 import TabHeaderWithSearch from '@/components/TabHeaderWithSearch';
@@ -13,8 +13,8 @@ import { SwipeMenuProvider } from '@/src/contexts/SwipeMenuContext';
 import Sidebar from '@/components/Sidebar';
 import { getRcToken } from '@/src/services/im/rocketChat';
 
-function TabBarIcon(props: { name: React.ComponentProps<typeof FontAwesome>['name']; color: string }) {
-  return <FontAwesome size={24} style={{ marginBottom: -2 }} {...props} />;
+function TabBarIcon(props: { name: string; color: string }) {
+  return <IconFA name={props.name} size={24} color={props.color} style={{ marginBottom: -2 }} />;
 }
 
 const headerStyle = {
@@ -71,7 +71,7 @@ export default function TabLayout() {
             options={{
               title: '工作台',
               tabBarIcon: ({ color }) => (
-                <Ionicons name="grid-outline" size={24} color={color} style={{ marginBottom: -2 }} />
+                <IconIon name="grid-outline" size={24} color={color} style={{ marginBottom: -2 }} />
               ),
             }}
           />

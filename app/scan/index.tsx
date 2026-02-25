@@ -6,7 +6,7 @@
  */
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, Linking, ActivityIndicator, Dimensions } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Theme, rpx } from '@/constants/theme';
 import { post } from '@/src/services/api';
@@ -25,7 +25,7 @@ function parseScanLoginTicketId(data: string): string | null {
 }
 
 export default function ScanScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [scanned, setScanned] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();

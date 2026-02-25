@@ -11,12 +11,12 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, rpx } from '@/constants/theme';
 import { getMyReportPage, ReportVO } from '@/src/services/report/report';
 
 export default function MyReportsScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [list, setList] = useState<ReportVO[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

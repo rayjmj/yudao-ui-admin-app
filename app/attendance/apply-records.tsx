@@ -13,7 +13,7 @@ import {
   ListRenderItem,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import {
   getProcessInstanceMyPage,
   type ProcessInstanceMyItem,
@@ -86,7 +86,7 @@ const PAGE_SIZE = 20;
 
 export default function ApplyRecordsScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const router = useAppRouter();
   const [list, setList] = useState<ProcessInstanceMyItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

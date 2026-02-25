@@ -11,8 +11,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useFocusEffect } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import {
@@ -33,7 +33,7 @@ const LOGIN_BLUE = '#409EFF';
 type Screen = 'main' | 'email' | 'phone';
 
 export default function LoginScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [screen, setScreen] = useState<Screen>('main');
   const [agreed, setAgreed] = useState(false);
@@ -56,7 +56,7 @@ export default function LoginScreen() {
     };
   }, []);
 
-  useFocusEffect(
+  useAppFocusEffect(
     React.useCallback(() => {
       setPhoneCountry(getPhoneCode());
     }, [])
@@ -64,7 +64,7 @@ export default function LoginScreen() {
 
   React.useEffect(() => {
     if (isLoggedIn()) {
-      router.replace('/(tabs)');
+      router.replace('/(tabs)/message');
     }
   }, [router]);
 

@@ -16,7 +16,7 @@ import {
   Modal,
   Dimensions,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import { getUserId } from '@/src/store/auth';
@@ -71,7 +71,7 @@ function segmentPercent(startTime: string, endTime: string): { left: number; wid
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 export default function MeetingRoomListScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<MeetingRoomVO[]>([]);
   const [bookingsByRoom, setBookingsByRoom] = useState<Record<number, MeetingBookingByRoomVO[]>>({});

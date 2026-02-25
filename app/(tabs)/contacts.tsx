@@ -21,10 +21,10 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Ionicons } from '@expo/vector-icons';
 import { pinyin } from 'pinyin-pro';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
+import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
 import { getUserPage, type SystemUserVO } from '@/src/services/systemUser';
@@ -85,7 +85,7 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function ContactsScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [allUsers, setAllUsers] = useState<SystemUserVO[]>([]);
   const [postMap, setPostMap] = useState<Map<number | string, string>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -150,7 +150,7 @@ export default function ContactsScreen() {
   }, [allUsers]);
 
   const handleUserPress = (user: SystemUserVO) => {
-    router.push(`/contact-detail/${user.id}`);
+    router.push(`/contact-detail/${user.id}` as any);
   };
 
   const getPostName = (postIds?: number[] | string[]) => {
@@ -284,13 +284,13 @@ export default function ContactsScreen() {
           ListHeaderComponent={
             <Pressable style={styles.orgRow} onPress={() => router.push('/org-structure')}>
               <View style={styles.orgIconWrapColored}>
-                <FontAwesome name="sitemap" size={rpx(40)} color="#7B68EE" />
+                <IconFA name="sitemap" size={rpx(40)} color="#7B68EE" />
               </View>
               <View style={styles.userInfo}>
                 <Text style={styles.userName}>组织架构</Text>
                 <Text style={styles.userMeta}>按部门查看人员</Text>
               </View>
-              <Ionicons name="chevron-forward" size={rpx(28)} color={Theme.textPlaceholder} />
+              <IconIon name="chevron-forward" size={rpx(28)} color={Theme.textPlaceholder} />
             </Pressable>
           }
           renderItem={({ item: u }) => (

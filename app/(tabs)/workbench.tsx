@@ -1,15 +1,14 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 import { isLoggedIn } from '@/src/store/auth';
 import { getAnnouncementListLatest, type AnnouncementVO } from '@/src/services/hr/announcement';
 import { getNewsListLatest, type NewsVO } from '@/src/services/hr/news';
 
-type FaName = React.ComponentProps<typeof FontAwesome>['name'];
 /** 与申请页一致的商务简约图标 + 彩色圆角背景 */
-const INTERNAL_ITEMS: { iconName: FaName; name: string; color: string }[] = [
+const INTERNAL_ITEMS: { iconName: string; name: string; color: string }[] = [
   { iconName: 'map-marker', name: '打卡', color: '#1E6FFF' },
   { iconName: 'check-square-o', name: '审批', color: '#4A90D9' },
   { iconName: 'list-alt', name: '汇报', color: '#4ECDC4' },
@@ -40,7 +39,7 @@ function ListSection({
   emptyText = '暂无数据',
 }: {
   title: string;
-  iconName?: FaName;
+  iconName?: string;
   iconColor?: string;
   list: { id: number; title: string; createTime?: string }[];
   loading?: boolean;
@@ -58,10 +57,10 @@ function ListSection({
           {iconName ? (
             iconColor ? (
               <View style={[styles.sectionTitleIconWrap, { backgroundColor: iconColor + '18' }]}>
-                <FontAwesome name={iconName} size={rpx(22)} color={iconColor} />
+                <IconFA name={iconName} size={rpx(22)} color={iconColor} />
               </View>
             ) : (
-              <FontAwesome name={iconName} size={rpx(28)} color={Theme.textSecondary} style={styles.sectionIcon} />
+              <IconFA name={iconName} size={rpx(28)} color={Theme.textSecondary} style={styles.sectionIcon} />
             )
           ) : null}
           <Text style={styles.sectionTitle}>{title}</Text>
@@ -102,10 +101,10 @@ function GridSection({
   onItemPress,
 }: {
   title: string;
-  iconName?: FaName;
+  iconName?: string;
   iconColor?: string;
-  items: { iconName: FaName; name: string; color: string }[];
-  onItemPress?: (item: { iconName: FaName; name: string; color: string }) => void;
+  items: { iconName: string; name: string; color: string }[];
+  onItemPress?: (item: { iconName: string; name: string; color: string }) => void;
 }) {
   return (
     <View style={styles.section}>
@@ -113,10 +112,10 @@ function GridSection({
         {iconName ? (
           iconColor ? (
             <View style={[styles.sectionTitleIconWrap, { backgroundColor: iconColor + '18' }]}>
-              <FontAwesome name={iconName} size={rpx(22)} color={iconColor} />
+              <IconFA name={iconName} size={rpx(22)} color={iconColor} />
             </View>
           ) : (
-            <FontAwesome name={iconName} size={rpx(28)} color={Theme.textSecondary} style={styles.sectionIcon} />
+            <IconFA name={iconName} size={rpx(28)} color={Theme.textSecondary} style={styles.sectionIcon} />
           )
         ) : null}
         <Text style={styles.sectionTitle}>{title}</Text>
@@ -125,7 +124,7 @@ function GridSection({
         {items.map((item) => (
           <Pressable key={item.name} style={styles.gridItem} onPress={() => onItemPress?.(item)}>
             <View style={[styles.gridIcon, { backgroundColor: item.color + '18' }]}>
-              <FontAwesome name={item.iconName} size={rpx(40)} color={item.color} />
+              <IconFA name={item.iconName} size={rpx(40)} color={item.color} />
             </View>
             <Text style={styles.gridName}>{item.name}</Text>
           </Pressable>
@@ -136,7 +135,7 @@ function GridSection({
 }
 
 export default function WorkbenchScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [announcements, setAnnouncements] = useState<AnnouncementVO[]>([]);
   const [newsList, setNewsList] = useState<NewsVO[]>([]);
   const [annLoading, setAnnLoading] = useState(true);

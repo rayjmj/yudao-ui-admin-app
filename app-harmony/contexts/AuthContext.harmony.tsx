@@ -4,6 +4,7 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { initAuthFromStorage, saveAuth, clearAuth, getToken, subscribeAuth } from '@/src/store/auth';
 
 const AUTH_STORAGE_KEY = '@yudao_app_auth';
 
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadFromStorage = useCallback(async () => {
     try {
+      await initAuthFromStorage();
       const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
       if (raw) {
         const payload = JSON.parse(raw) as StoredAuth;
@@ -47,20 +49,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadFromStorage();
   }, [loadFromStorage]);
 
+  useEffect(() => {
+    const unsub = subscribeAuth(() => setIsLoggedIn(!!getToken()));
+    return unsub;
+  }, []);
+
   const login = useCallback(async (payload: { accessToken: string; refreshToken?: string; tenantId?: string | number | null; userId?: number | null }) => {
-    const { accessToken, refreshToken, tenantId: tid, userId: uid } = payload;
-    const stored: StoredAuth = {
-      token: accessToken,
-      refreshToken: refreshToken ?? null,
-      tenantId: tid != null ? String(tid) : null,
-      userId: uid ?? null,
-    };
-    await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(stored));
+    await saveAuth({
+      accessToken: payload.accessToken,
+      refreshToken: payload.refreshToken,
+      tenantId: payload.tenantId,
+      userId: payload.userId,
+    });
     setIsLoggedIn(true);
   }, []);
 
   const logout = useCallback(async () => {
-    await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+    await clearAuth();
     setIsLoggedIn(false);
   }, []);
 

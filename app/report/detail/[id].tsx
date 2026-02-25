@@ -14,15 +14,16 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, rpx } from '@/constants/theme';
 import { getReport, ReportVO } from '@/src/services/report/report';
 import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/report/template';
 import { getCommentList, createComment, ReportCommentVO } from '@/src/services/report/comment';
 
 export default function ReportDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
+  const { id } = useAppLocalSearchParams<{ id: string }>();
+  const router = useAppRouter();
   const [report, setReport] = useState<ReportVO | null>(null);
   const [template, setTemplate] = useState<ReportTemplateVO | null>(null);
   const [comments, setComments] = useState<ReportCommentVO[]>([]);

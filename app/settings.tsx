@@ -11,10 +11,10 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 import { clearAuth } from '@/src/store/auth';
 
 const SETTING_ITEMS: { label: string }[] = [
@@ -32,7 +32,7 @@ const PRIVACY_ITEMS: { label: string }[] = [
 ];
 
 export default function SettingsScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [loggingOut, setLoggingOut] = useState(false);
   const logoutSubmittedRef = useRef(false);
@@ -66,7 +66,7 @@ export default function SettingsScreen() {
     <View style={styles.page}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <View style={styles.headerInner}>
-          <Pressable style={styles.backBtn} onPress={() => router.back()} hitSlop={12}>
+          <Pressable style={styles.backBtn} onPress={() => (router as { back?: () => void }).back?.()} hitSlop={12}>
             <Text style={styles.backArrow}>{'‹'}</Text>
           </Pressable>
           <Text style={styles.headerTitle}>设置</Text>
@@ -81,7 +81,7 @@ export default function SettingsScreen() {
         {SETTING_ITEMS.map((item) => (
           <Pressable key={item.label} style={styles.row}>
             <Text style={styles.rowLabel}>{item.label}</Text>
-            <FontAwesome name="angle-right" size={16} color={Theme.textPlaceholder} />
+            <IconFA name="angle-right" size={16} color={Theme.textPlaceholder} />
           </Pressable>
         ))}
         <View style={styles.sectionHeader}>
@@ -90,7 +90,7 @@ export default function SettingsScreen() {
         {PRIVACY_ITEMS.map((item) => (
           <Pressable key={item.label} style={styles.row}>
             <Text style={styles.rowLabel}>{item.label}</Text>
-            <FontAwesome name="angle-right" size={16} color={Theme.textPlaceholder} />
+            <IconFA name="angle-right" size={16} color={Theme.textPlaceholder} />
           </Pressable>
         ))}
         <Pressable

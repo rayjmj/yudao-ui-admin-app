@@ -1,10 +1,11 @@
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** 与聊天页 room/[roomId] 一致的自定义 Header（无系统白底） */
 function NotifyHeader({ title = '工作通知' }: { title?: string }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
   return (

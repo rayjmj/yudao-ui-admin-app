@@ -16,10 +16,11 @@ import {
   Platform,
   Image,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { IconFA } from '@/src/platform/IconFA';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
 import { getSimplePostList } from '@/src/services/post';
 import { createGroup } from '@/src/services/im/rocketChat';
@@ -49,9 +50,9 @@ function getPostName(postMap: Map<number | string, string>, postIds?: number[] |
 }
 
 export default function CreateGroupScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const { preselectedIds } = useLocalSearchParams<{ preselectedIds?: string }>();
+  const { preselectedIds } = useAppLocalSearchParams<{ preselectedIds?: string }>();
   const [users, setUsers] = useState<SystemUserVO[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [keyword, setKeyword] = useState('');
@@ -162,7 +163,7 @@ export default function CreateGroupScreen() {
         />
       </View>
       <View style={styles.searchWrap}>
-        <FontAwesome name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
+        <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="搜索成员"
@@ -193,7 +194,7 @@ export default function CreateGroupScreen() {
                 <Text style={styles.userMeta}>{getPostName(postMap, item.postIds)}</Text>
               </View>
               <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-                {checked && <FontAwesome name="check" size={12} color="#fff" />}
+                {checked && <IconFA name="check" size={12} color="#fff" />}
               </View>
             </Pressable>
           );

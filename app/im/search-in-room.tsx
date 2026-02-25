@@ -12,9 +12,10 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import { getRoomHistory, type RcMessage } from '@/src/services/im/rocketChat';
 
@@ -34,8 +35,8 @@ function formatTime(ts?: string): string {
 }
 
 export default function SearchInRoomScreen() {
-  const { roomId, roomType = 'p', name = '群聊' } = useLocalSearchParams<{ roomId: string; roomType?: string; name?: string }>();
-  const router = useRouter();
+  const { roomId, roomType = 'p', name = '群聊' } = useAppLocalSearchParams<{ roomId: string; roomType?: string; name?: string }>();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [keyword, setKeyword] = useState('');
   const [messages, setMessages] = useState<RcMessage[]>([]);
@@ -69,7 +70,7 @@ export default function SearchInRoomScreen() {
       <View style={styles.page}>
         <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={26} color="#000" />
+            <IconIon name="chevron-back" size={26} color="#000" />
           </Pressable>
           <Text style={styles.headerTitle}>查找聊天内容</Text>
         </View>
@@ -82,10 +83,10 @@ export default function SearchInRoomScreen() {
     <View style={styles.page}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={26} color="#000" />
+          <IconIon name="chevron-back" size={26} color="#000" />
         </Pressable>
         <View style={styles.searchInputWrap}>
-          <Ionicons name="search" size={18} color="#999" style={styles.searchIcon} />
+          <IconIon name="search" size={18} color="#999" style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
             placeholder="搜索"

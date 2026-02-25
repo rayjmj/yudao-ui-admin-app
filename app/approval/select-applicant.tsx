@@ -14,10 +14,10 @@ import {
   Alert,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 import { isUnauthorizedError } from '@/src/services/api';
 import { getSimpleDeptList, type DeptVO } from '@/src/services/dept';
 import { getUserPage, type SystemUserVO } from '@/src/services/systemUser';
@@ -48,7 +48,7 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function SelectApplicantScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { applicants, setApplicants } = useApprovalApplicantFilter();
   const [depts, setDepts] = useState<DeptVO[]>([]);
@@ -189,7 +189,7 @@ export default function SelectApplicantScreen() {
   return (
     <View style={styles.page}>
       <View style={styles.searchWrap}>
-        <FontAwesome name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
+        <IconFA name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="搜索联系人"
@@ -200,7 +200,7 @@ export default function SelectApplicantScreen() {
         />
         {searchKeyword.length > 0 && (
           <Pressable onPress={() => setSearchKeyword('')} hitSlop={8}>
-            <FontAwesome name="times-circle" size={18} color={Theme.textSecondary} />
+            <IconFA name="times-circle" size={18} color={Theme.textSecondary} />
           </Pressable>
         )}
       </View>
@@ -240,7 +240,7 @@ export default function SelectApplicantScreen() {
                     </View>
                     <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
                       {checked ? (
-                        <FontAwesome name="check" size={14} color="#fff" />
+                        <IconFA name="check" size={14} color="#fff" />
                       ) : null}
                     </View>
                   </Pressable>

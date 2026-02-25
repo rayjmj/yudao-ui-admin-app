@@ -6,6 +6,7 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { AuthProvider } from './app-harmony/contexts/AuthContext.harmony';
 import { RootNavigator } from './app-harmony/navigation/RootNavigator';
+import { SwipeMenuProvider } from './src/contexts/SwipeMenuContext';
 
 // 与 app.json scheme 一致，供鸿蒙/系统深度链接调起
 const linking = {
@@ -35,7 +36,9 @@ export default function App() {
   return (
     <AuthProvider>
       <NavigationContainer linking={linking}>
-        <RootNavigator />
+        <SwipeMenuProvider>
+          <RootNavigator />
+        </SwipeMenuProvider>
       </NavigationContainer>
     </AuthProvider>
   );

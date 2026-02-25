@@ -12,9 +12,10 @@ import {
   Image,
   ActivityIndicator,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import { getGroupMembers } from '@/src/services/im/rocketChat';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
@@ -43,8 +44,8 @@ function getAvatar(m: MemberItem, userMap: Map<number, SystemUserVO>): string | 
 }
 
 export default function GroupSearchMembersScreen() {
-  const { roomId } = useLocalSearchParams<{ roomId: string }>();
-  const router = useRouter();
+  const { roomId } = useAppLocalSearchParams<{ roomId: string }>();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [keyword, setKeyword] = useState('');
@@ -120,7 +121,7 @@ export default function GroupSearchMembersScreen() {
       <View style={styles.page}>
         <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={26} color="#000" />
+            <IconIon name="chevron-back" size={26} color="#000" />
           </Pressable>
           <Text style={styles.headerTitle}>搜索群成员</Text>
         </View>
@@ -133,13 +134,13 @@ export default function GroupSearchMembersScreen() {
     <View style={styles.page}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={26} color="#000" />
+          <IconIon name="chevron-back" size={26} color="#000" />
         </Pressable>
         <Text style={styles.headerTitle}>搜索群成员</Text>
       </View>
 
       <View style={styles.searchWrap}>
-        <Ionicons name="search" size={18} color="#999" style={styles.searchIcon} />
+        <IconIon name="search" size={18} color="#999" style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="输入昵称或账号搜索"

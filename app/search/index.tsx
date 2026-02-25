@@ -15,10 +15,11 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { IconFA } from '@/src/platform/IconFA';
 import { SEARCH_CATEGORIES } from '@/src/config/searchConfig';
 import { doSearch, type SearchResultItem } from '@/src/services/search';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -26,9 +27,9 @@ import { isUnauthorizedError } from '@/src/services/api';
 const HEADER_BG = '#c2d6ed';
 
 export default function SearchScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ q?: string }>();
+  const params = useAppLocalSearchParams<{ q?: string }>();
   const [keyword, setKeyword] = useState(params.q ?? '');
   const [scope, setScope] = useState<string>('all');
   const [items, setItems] = useState<SearchResultItem[]>([]);
@@ -61,7 +62,7 @@ export default function SearchScreen() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const handleCancel = () => router.back();
+  const handleCancel = () => (router as { back?: () => void }).back?.();
 
   const handleItemPress = (item: SearchResultItem) => {
     router.push(item.route as any);
@@ -81,7 +82,7 @@ export default function SearchScreen() {
       {/* Header：蓝色背景，搜索栏 + 取消 */}
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <View style={styles.searchBar}>
-          <FontAwesome name="search" size={18} color={Theme.textPlaceholder} style={styles.searchIcon} />
+          <IconFA name="search" size={18} color={Theme.textPlaceholder} style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
             placeholder="搜索"
@@ -175,7 +176,7 @@ function SearchResultRow({ item, onPress }: { item: SearchResultItem; onPress: (
           <Text style={styles.rowSubtitle} numberOfLines={1}>{item.subtitle}</Text>
         ) : null}
       </View>
-      <FontAwesome name="angle-right" size={14} color={Theme.textPlaceholder} />
+      <IconFA name="angle-right" size={14} color={Theme.textPlaceholder} />
     </Pressable>
   );
 }

@@ -12,13 +12,13 @@ import {
   RefreshControl,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 import { Theme, rpx } from '@/constants/theme';
 import { getTemplateSimpleList, ReportTemplateVO } from '@/src/services/report/template';
 
 /** 按模板 type 的彩色图标配置（与申请页风格一致） */
-const REPORT_TYPE_ICONS: Record<number, { iconName: React.ComponentProps<typeof FontAwesome>['name']; color: string }> = {
+const REPORT_TYPE_ICONS: Record<number, { iconName: string; color: string }> = {
   1: { iconName: 'file-text-o', color: '#4A90D9' },
   2: { iconName: 'calendar-o', color: '#4ECDC4' },
   3: { iconName: 'bar-chart-o', color: '#7B68EE' },
@@ -26,10 +26,10 @@ const REPORT_TYPE_ICONS: Record<number, { iconName: React.ComponentProps<typeof 
   5: { iconName: 'briefcase', color: '#6C5CE7' },
   6: { iconName: 'money', color: '#26A69A' },
 };
-const DEFAULT_ICON = { iconName: 'file-text-o' as const, color: '#4A90D9' };
+const DEFAULT_ICON = { iconName: 'file-text-o', color: '#4A90D9' };
 
 export default function WriteReportTab() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [templates, setTemplates] = useState<ReportTemplateVO[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -83,7 +83,7 @@ export default function WriteReportTab() {
               onPress={() => router.push(`/report/create/${template.id}` as any)}
             >
               <View style={[styles.gridIcon, { backgroundColor: color + '18' }]}>
-                <FontAwesome name={iconName} size={rpx(40)} color={color} />
+                <IconFA name={iconName} size={rpx(40)} color={color} />
               </View>
               <Text style={styles.gridName}>{template.name}</Text>
             </Pressable>

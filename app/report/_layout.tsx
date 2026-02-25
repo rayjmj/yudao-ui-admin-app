@@ -4,7 +4,8 @@
  * 子页面使用自定义 JS header，与 Tabs header 风格完全一致
  */
 import React from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { ReportReceiverProvider } from '@/src/contexts/ReportReceiverContext';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +13,7 @@ import { Theme } from '@/constants/theme';
 
 /** 自定义 JS Header — 和 Tabs 的 header 完全一致 */
 function CustomHeader({ title }: { title: string }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
   return (

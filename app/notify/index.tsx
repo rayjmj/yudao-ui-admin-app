@@ -9,7 +9,8 @@ import {
   RefreshControl,
   ScrollView,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { Theme, rpx } from '@/constants/theme';
 import {
   getMyNotifyMessagePage,
@@ -36,7 +37,7 @@ function formatDate(s?: string): string {
 }
 
 export default function NotifyListScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [list, setList] = useState<NotifyMessageVO[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -68,7 +69,7 @@ export default function NotifyListScreen() {
   }, [load]);
 
   // 进入工作通知列表即视为「查看」：仅清红圈角标；列表保留（全部接口则重拉，未读接口则本地置已读）
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       updateAllNotifyMessageRead()
         .then(() => {

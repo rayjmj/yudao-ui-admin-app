@@ -10,17 +10,15 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { getProcessDefinitionList } from '@/src/services/bpm/definition';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 
 // ─── 常量 ───────────────────────────────────────────────────────
 
 const BLUE = '#1E6FFF';
 
-type FaName = React.ComponentProps<typeof FontAwesome>['name'];
-
-const APPLY_TYPES: { key: string; iconName: FaName; name: string; color: string }[] = [
+const APPLY_TYPES: { key: string; iconName: string; name: string; color: string }[] = [
   { key: 'leave', iconName: 'calendar-o', name: '请假', color: '#4A90D9' },
   { key: 'outside', iconName: 'building-o', name: '外出', color: '#F5A623' },
   { key: 'trip', iconName: 'plane', name: '出差', color: '#7B68EE' },
@@ -41,7 +39,7 @@ const ATTENDANCE_PROCESS_KEYS: Record<string, string> = {
 
 export default function ApplyScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const router = useAppRouter();
 
   // 考勤流程 definitionId 映射（key -> id），用于跳转动态表单
   const [attendanceDefinitionMap, setAttendanceDefinitionMap] = useState<Record<string, string>>({});
@@ -105,7 +103,7 @@ export default function ApplyScreen() {
 
       {/* Header */}
       <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.headerBack} hitSlop={12}>
+        <Pressable onPress={() => (router as { back?: () => void }).back?.()} style={s.headerBack} hitSlop={12}>
           <Text style={s.headerBackIcon}>{'‹'}</Text>
         </Pressable>
         <Text style={s.headerTitle}>申请</Text>
@@ -130,7 +128,7 @@ export default function ApplyScreen() {
             {APPLY_TYPES.map(item => (
               <Pressable key={item.key} style={s.applyItem} onPress={() => handleApplyType(item.key)}>
                 <View style={[s.applyIcon, { backgroundColor: item.color + '18' }]}>
-                  <FontAwesome name={item.iconName} size={24} color={item.color} />
+                  <IconFA name={item.iconName} size={24} color={item.color} />
                 </View>
                 <Text style={s.applyName}>{item.name}</Text>
               </Pressable>

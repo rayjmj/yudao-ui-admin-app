@@ -14,7 +14,8 @@ import {
   Platform,
   TouchableOpacity,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Theme, rpx } from '@/constants/theme';
@@ -50,9 +51,9 @@ function toLocalISO(dateStr: string, timeStr: string): string {
 }
 
 export default function BookRoomScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ roomId: string }>();
+  const params = useAppLocalSearchParams<{ roomId: string }>();
   const roomId = Number(params.roomId);
   const [title, setTitle] = useState('');
   const [remark, setRemark] = useState('');

@@ -19,9 +19,11 @@ import {
   Switch,
   Dimensions,
 } from 'react-native';
-import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import {
   getGroupMembers,
@@ -48,8 +50,8 @@ const SECTION_MARGIN = rpx(24);
 const SECTION_RADIUS = rpx(8);
 
 export default function GroupInfoScreen() {
-  const { roomId, name: initialName } = useLocalSearchParams<{ roomId: string; name?: string }>();
-  const router = useRouter();
+  const { roomId, name: initialName } = useAppLocalSearchParams<{ roomId: string; name?: string }>();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [displayName, setDisplayName] = useState(initialName || '群聊');
   const [members, setMembers] = useState<Array<{ _id: string; username?: string; name?: string }>>([]);
@@ -114,7 +116,7 @@ export default function GroupInfoScreen() {
     load();
   }, [load]);
 
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       if (roomId) load();
     }, [roomId, load])
@@ -299,11 +301,11 @@ export default function GroupInfoScreen() {
     <View style={styles.page}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBack}>
-          <Ionicons name="chevron-back" size={26} color="#000" />
+          <IconIon name="chevron-back" size={26} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>聊天信息 ({members.length})</Text>
         <TouchableOpacity style={styles.headerRight} onPress={openGroupMemberSearch}>
-          <Ionicons name="search-outline" size={24} color="#000" />
+          <IconIon name="search-outline" size={24} color="#000" />
         </TouchableOpacity>
       </View>
 
@@ -356,7 +358,7 @@ export default function GroupInfoScreen() {
                       onPress={() => roomId && router.push(`/im/group/add-members/${roomId}`)}
                     >
                       <View style={[styles.memberAddBox, { width: avatarSize, height: avatarSize }]}>
-                        <Ionicons name="add" size={avatarSize * 0.36} color="#888" />
+                        <IconIon name="add" size={avatarSize * 0.36} color="#888" />
                       </View>
                       <Text style={[styles.memberName, { maxWidth: avatarSize + 20 }]}>添加</Text>
                     </Pressable>
@@ -382,17 +384,17 @@ export default function GroupInfoScreen() {
             <Pressable style={[styles.row, styles.rowBorder]} onPress={openRenameModal} disabled={renaming}>
               <Text style={styles.rowLabel}>群聊名称</Text>
               <Text style={styles.rowValue} numberOfLines={1}>{displayName}</Text>
-              <Ionicons name="chevron-forward" size={18} color="#c0c0c0" />
+              <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
             <Pressable style={[styles.row, styles.rowBorder]} onPress={openAnnouncementModal}>
               <Text style={styles.rowLabel}>群公告</Text>
               <Text style={[styles.rowValue, !announcement && { color: '#c0c0c0' }]} numberOfLines={1}>{announcement || '未设置'}</Text>
-              <Ionicons name="chevron-forward" size={18} color="#c0c0c0" />
+              <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
             <Pressable style={styles.row} onPress={openRemarkModal}>
               <Text style={styles.rowLabel}>备注</Text>
               <Text style={[styles.rowValue, !remark && { color: '#c0c0c0' }]} numberOfLines={1}>{remark || '未设置'}</Text>
-              <Ionicons name="chevron-forward" size={18} color="#c0c0c0" />
+              <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
           </View>
 
@@ -400,7 +402,7 @@ export default function GroupInfoScreen() {
           <View style={styles.section}>
             <Pressable style={styles.row} onPress={openFindInChat}>
               <Text style={styles.rowLabel}>查找聊天内容</Text>
-              <Ionicons name="chevron-forward" size={18} color="#c0c0c0" />
+              <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
           </View>
 
@@ -429,7 +431,7 @@ export default function GroupInfoScreen() {
             <Pressable style={styles.row} onPress={openNicknameModal}>
               <Text style={styles.rowLabel}>我在本群的昵称</Text>
               <Text style={styles.rowValue}>{myNicknameInGroup || myNickname}</Text>
-              <Ionicons name="chevron-forward" size={18} color="#c0c0c0" />
+              <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
           </View>
 

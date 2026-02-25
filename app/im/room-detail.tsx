@@ -12,9 +12,10 @@ import {
   Alert,
   Switch,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import {
   getGroupUserSettings,
@@ -24,13 +25,13 @@ import {
 import { getUser, type SystemUserVO } from '@/src/services/systemUser';
 
 export default function RoomDetailScreen() {
-  const { roomId, roomType, name, otherUserId } = useLocalSearchParams<{
+  const { roomId, roomType, name, otherUserId } = useAppLocalSearchParams<{
     roomId: string;
     roomType?: string;
     name?: string;
     otherUserId?: string;
   }>();
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [otherUser, setOtherUser] = useState<SystemUserVO | null>(null);
   const [mute, setMute] = useState(false);
@@ -145,7 +146,7 @@ export default function RoomDetailScreen() {
       <View style={styles.page}>
         <View style={[styles.header, { paddingTop: insets.top }]}>
           <Pressable onPress={() => router.back()} style={styles.headerBack}>
-            <Ionicons name="chevron-back" size={26} color="#000" />
+            <IconIon name="chevron-back" size={26} color="#000" />
           </Pressable>
           <Text style={styles.headerTitle}>聊天详情</Text>
         </View>
@@ -161,7 +162,7 @@ export default function RoomDetailScreen() {
     <View style={styles.page}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <Pressable onPress={() => router.back()} style={styles.headerBack}>
-          <Ionicons name="chevron-back" size={26} color="#000" />
+          <IconIon name="chevron-back" size={26} color="#000" />
         </Pressable>
         <Text style={styles.headerTitle}>聊天详情</Text>
       </View>
@@ -202,7 +203,7 @@ export default function RoomDetailScreen() {
             )}
             <View style={styles.addBoxSpacer} />
             <Pressable style={styles.addBox} onPress={onAddMember}>
-              <Ionicons name="add" size={28} color="#888" />
+              <IconIon name="add" size={28} color="#888" />
             </Pressable>
           </View>
         </View>
@@ -211,7 +212,7 @@ export default function RoomDetailScreen() {
         <View style={styles.section}>
           <Pressable style={styles.row} onPress={openFindInChat}>
             <Text style={styles.rowLabel}>查找聊天内容</Text>
-            <Ionicons name="chevron-forward" size={18} color="#c0c0c0" />
+            <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
           </Pressable>
         </View>
 

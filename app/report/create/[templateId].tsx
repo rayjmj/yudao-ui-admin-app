@@ -16,17 +16,18 @@ import {
   Image,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/report/template';
 import { createReport } from '@/src/services/report/report';
 import { useReportReceivers } from '@/src/contexts/ReportReceiverContext';
 import { getSimpleUserList } from '@/src/services/systemUser';
 
 export default function ReportCreateScreen() {
-  const { templateId } = useLocalSearchParams<{ templateId: string }>();
-  const router = useRouter();
+  const { templateId } = useAppLocalSearchParams<{ templateId: string }>();
+  const router = useAppRouter();
   const { receiverList, setReceiverList } = useReportReceivers();
   const initedReceiversForTemplate = useRef<string | null>(null);
 
@@ -251,7 +252,7 @@ export default function ReportCreateScreen() {
                 >
                   <Image source={{ uri }} style={styles.imageThumb} resizeMode="cover" />
                   <View style={styles.imageCheckWrap}>
-                    <FontAwesome name="check-circle" size={rpx(40)} color="#fff" />
+                    <IconFA name="check-circle" size={rpx(40)} color="#fff" />
                   </View>
                 </Pressable>
               ))}
@@ -330,7 +331,7 @@ export default function ReportCreateScreen() {
             ) : (
               <Text style={styles.receiverPlaceholder}>请从通讯录选择汇报对象</Text>
             )}
-            <FontAwesome name="angle-right" size={16} color={Theme.textSecondary} />
+            <IconFA name="angle-right" size={16} color={Theme.textSecondary} />
           </Pressable>
         </View>
 

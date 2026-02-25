@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, rpx } from '@/constants/theme';
 import {
   getMyAttendanceStat,
@@ -168,7 +168,7 @@ function aggregateFromDailyList(
 
 export default function StatsScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const router = useAppRouter();
   const [periodType, setPeriodType] = useState<PeriodType>('day');
   const [cursor, setCursor] = useState(() => new Date());
   const [data, setData] = useState<MyStatSummary | null>(null);

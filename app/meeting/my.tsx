@@ -14,7 +14,7 @@ import {
   FlatList,
   TouchableOpacity,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import {
@@ -44,7 +44,7 @@ function formatDateTime(s: string): string {
 }
 
 export default function MyBookingsScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<MeetingBookingVO[]>([]);
   const [total, setTotal] = useState(0);

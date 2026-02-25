@@ -11,7 +11,8 @@ import {
   Platform,
   Linking,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Theme } from '@/constants/theme';
@@ -96,8 +97,8 @@ function escapeHtml(s: string): string {
 }
 
 export default function AnnouncementDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
+  const { id } = useAppLocalSearchParams<{ id: string }>();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState<AnnouncementVO | null>(null);
   const [loading, setLoading] = useState(true);

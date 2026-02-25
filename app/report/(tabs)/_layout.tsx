@@ -2,21 +2,22 @@
  * 汇报模块 - 底部 Tab 导航（写汇报 / 我的汇报）
  */
 import React from 'react';
-import { Tabs, useRouter } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { Text, TouchableOpacity, Platform, StyleSheet } from 'react-native';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { IconFA } from '@/src/platform/IconFA';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme } from '@/constants/theme';
 
 const TAB_ACTIVE = '#1E6FFF';
 const TAB_INACTIVE = '#999';
 
-function TabIcon({ name, color }: { name: React.ComponentProps<typeof FontAwesome>['name']; color: string }) {
-  return <FontAwesome name={name} size={20} color={color} />;
+function TabIcon({ name, color }: { name: string; color: string }) {
+  return <IconFA name={name} size={20} color={color} />;
 }
 
 /** 统一返回按钮：纯文本箭头，与 Stack 子页面一致 */
 function BackButton() {
-  const router = useRouter();
+  const router = useAppRouter();
   return (
     <TouchableOpacity
       onPress={() => router.back()}

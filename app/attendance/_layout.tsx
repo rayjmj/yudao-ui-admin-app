@@ -4,14 +4,14 @@
  */
 import React from 'react';
 import { Tabs } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { IconFA } from '@/src/platform/IconFA';
 import { Platform } from 'react-native';
 
 const TAB_ACTIVE = '#1E6FFF';
 const TAB_INACTIVE = '#888';
 
-function TabIcon({ name, color }: { name: React.ComponentProps<typeof FontAwesome>['name']; color: string }) {
-  return <FontAwesome name={name} size={22} color={color} />;
+function TabIcon({ name, color }: { name: string; color: string }) {
+  return <IconFA name={name} size={22} color={color} />;
 }
 
 export default function AttendanceLayout() {
