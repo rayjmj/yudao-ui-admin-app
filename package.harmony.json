@@ -2,7 +2,7 @@
   "name": "yudao-ui-admin-app",
   "version": "1.0.0",
   "private": true,
-  "description": "鸿蒙 RNOH 分支依赖：RN 0.72 + RNOH，无 Expo。使用方式见 docs/PLAN_A_HARMONYOS_RNOH.md 阶段 2",
+  "description": "鸿蒙 RNOH 分支依赖：RN 0.72 + RNOH，无 Expo。见 docs/PLAN_A_HARMONYOS_RNOH.md",
   "main": "entry-harmony.js",
   "scripts": {
     "start": "react-native start",
@@ -12,21 +12,32 @@
     "react": "18.2.0",
     "react-native": "0.72.5",
     "@react-native-oh/react-native-harmony": "0.72.53",
-    "@react-native-async-storage/async-storage": "^1.21.0",
     "@react-navigation/native": "^6.1.9",
     "@react-navigation/stack": "^6.3.19",
     "@react-navigation/bottom-tabs": "^6.5.11",
+    "pinyin-pro": "^3.25.0",
     "react-native-screens": "^3.29.0",
-    "react-native-safe-area-context": "^4.7.4",
-    "react-native-reanimated": "^3.6.0",
-    "pinyin-pro": "^3.25.0"
+    "@react-native-oh-tpl/async-storage": "^1.21.0",
+    "@react-native-oh-tpl/react-native-safe-area-context": "^4.7.4",
+    "@react-native-oh-tpl/react-native-reanimated": "^3.6.0",
+    "@react-native-oh-tpl/datetimepicker": "^7.6.2",
+    "@react-native-oh-tpl/netinfo": "^11.1.0",
+    "@react-native-oh-tpl/react-native-gesture-handler": "^2.14.1",
+    "@react-native-oh-tpl/react-native-image-picker": "^7.0.3",
+    "@react-native-oh-tpl/geolocation": "^3.1.0",
+    "@react-native-oh-tpl/react-native-maps": "^1.10.3",
+    "@react-native-oh-tpl/react-native-webview": "^13.10.2",
+    "@react-native-oh-tpl/jpush-react-native": "^3.1.1",
+    "@react-native-oh-tpl/clipboard": "^1.13.2",
+    "@react-native-oh-tpl/react-native-document-picker": "^9.2.0",
+    "@react-native-oh-tpl/react-native-splash-screen": "^3.3.0",
+    "@react-native-oh-tpl/react-native-popover-view": "^5.1.7",
+    "@react-native-oh-tpl/react-native-svg": "^15.0.0"
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
     "@types/react": "^18.2.0",
     "typescript": "~5.9.2"
   },
-  "engines": {
-    "node": ">=18"
-  }
+  "engines": { "node": ">=18" }
 }

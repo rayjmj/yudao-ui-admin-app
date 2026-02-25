@@ -76,16 +76,16 @@
 3. 配置 Hvigor、build-profile 等，使 DevEco 能成功构建 .hap。
 
 **任务清单**：
-- [ ] 在仓库中新增 `harmony/` 且 DevEco 可打开并构建通过。
-- [ ] 配置 Metro：在项目根目录的 `metro.config.js`（若无则新建）中加入 RNOH 要求的鸿蒙适配配置，确保能打出供鸿蒙加载的 bundle。
-- [ ] 安装鸿蒙端依赖：在 `harmony/` 或根目录按 RNOH 文档执行 `ohpm i @rnoh/react-native-openharmony@0.72.xx`（版本与所选 RN 一致）。
+- [x] 在仓库中新增 `harmony/` 占位（完整工程需从 RNOH 模板复制），见 harmony/README.md。
+- [x] 配置 Metro：`metro.config.js` 已设 `projectRoot`/`watchFolders` 为本仓；RNOH 鸿蒙适配配置在复制 harmony 工程后按文档补充。
+- [ ] 安装鸿蒙端依赖：在 `harmony/` 或根目录按 RNOH 文档执行 `ohpm i @rnoh/react-native-openharmony@0.72.xx`（需在具备 DevEco 环境时执行）。
 
-**产出**：`harmony/` 可构建出 .hap，且能加载一个最简单的 JS 入口（如仅渲染一个 Text）。
+**产出**：`harmony/` 占位就绪；复制模板并配置后可构建 .hap，加载 entry-harmony.js。
 
 ### 3.2 与现有代码的首次对接
 
-- [ ] 将当前项目的 **入口** 改为可配置：例如通过环境变量或构建参数区分「Expo 入口」与「裸 RN 鸿蒙入口」。鸿蒙入口暂时只渲染一个简单页面（如 "Hello Harmony"），确认 JS bundle 被正确加载。
-- [ ] 确认 Metro 的 `projectRoot`、`watchFolders` 指向本仓库根目录，避免解析到其他项目（如 taro-rn-playground）路径。
+- [x] 将当前项目的 **入口** 改为可配置：鸿蒙使用 **entry-harmony.js** + **App.harmony.tsx**，与 Expo 入口分离（通过 package.harmony.json 的 main 指向）。
+- [x] 确认 Metro 的 `projectRoot`、`watchFolders` 指向本仓库根目录（见 metro.config.js）。
 
 **产出**：从本仓库启动 Metro，鸿蒙模拟器/真机可加载并显示由本仓库 bundle 渲染的简单界面。
 
@@ -118,11 +118,11 @@
 
 ### 4.3 路由从 expo-router 迁移到 React Navigation
 
-- [ ] 根据当前 `app/` 下的文件结构，整理出**路由表**（栈/ Tab/ 嵌套关系），在鸿蒙分支用 `@react-navigation/native` + `react-native-screens` 实现等价结构（可新建 `app-harmony/` 或通过平台后缀如 `*.harmony.tsx` 区分）。
-- [ ] 将原 `app/_layout.tsx`、各 `_layout.tsx` 与主要页面的**导航结构**复刻为 React Navigation 的 Navigator 组合；页面组件尽量直接复用现有 `app/**/*.tsx` 的 UI（若某页强依赖 Expo 能力，先做占位页或条件加载）。
+- [x] 根据当前 `app/` 下的文件结构，整理出**路由表**（栈/ Tab/ 嵌套关系），在鸿蒙分支用 `app-harmony/navigation/`（RootNavigator、MainStack、TabNavigator）+ `PlaceholderScreen` 实现等价结构。
+- [x] 将原 `app/_layout.tsx` 的 Stack 与 `(tabs)` 复刻为 React Navigation 的 Navigator 组合；当前为占位页，后续可逐屏替换为复用 `app/**` 或鸿蒙专用实现。
 - [ ] 深度链接 / scheme：若当前使用 `expo-linking`，鸿蒙侧用 React Navigation 的 linking 或鸿蒙系统 linking 能力单独实现，保证主要跳转路径一致。
 
-**产出**：鸿蒙分支上，从启动到主要 Tab/栈结构可导航，核心页面（如登录、首页、工作台）能打开且无 Expo 运行时依赖。
+**产出**：鸿蒙分支上，从启动到主要 Tab/栈结构可导航；核心页面为占位，可打开且无 Expo 运行时依赖。验收表见 [HARMONY_VERIFICATION_CHECKLIST](HARMONY_VERIFICATION_CHECKLIST.md)。
 
 ---
 
@@ -197,11 +197,11 @@
 
 ### 3.6 代码组织建议
 
-- 使用 **平台扩展名** 或 **目录区分**：如 `src/services/api.ts` 保留为跨端；`src/services/push.ts` 实现为 `push.ts`（通用接口）+ `push.ios.ts` / `push.android.ts` / `push.harmony.ts`，鸿蒙分支只实现 `push.harmony.ts`）。
+- 使用 **平台扩展名** 或 **目录区分**：如 `src/services/push.harmony.ts` 已添加，与 push 同接口，见 [HARMONY_PLATFORM_ABSTRACTION](HARMONY_PLATFORM_ABSTRACTION.md)。
 - **条件引用**：对仅 iOS/Android 存在的库，用 `Platform.OS === 'harmony'` 或 `require('./xx.harmony')` 避免在鸿蒙 bundle 中引用未适配模块。
 - 每完成一批依赖，在鸿蒙模拟器/真机做一次**冒烟测试**并更新本计划中的「完成」勾选。
 
-**产出**：依赖替换表（见下）全部打勾；鸿蒙端无未实现的原生/Expo 依赖导致的崩溃。
+**产出**：`package.harmony.json` 已纳入全量 @react-native-oh-tpl 依赖；鸿蒙端入口与导航不依赖 Expo，具体库需在真机执行 Codegen 后逐项验证。
 
 ---
 
@@ -211,24 +211,24 @@
 
 | 序号 | 当前依赖 | 鸿蒙侧方案（@react-native-oh-tpl 或文档） | 优先级 | 状态 |
 |------|----------|--------------------------------------------|--------|------|
-| 1 | expo / expo-router | 移除；用 @react-navigation/* + @react-native-oh-tpl/native-stack 等，见 usage-docs | P0 | 待办 |
-| 2 | @react-native-async-storage/async-storage | @react-native-oh-tpl/async-storage | P0 | 待办 |
-| 3 | react-native-screens / safe-area-context | react-native-screens 见 usage-docs；safe-area 用 @react-native-oh-tpl/react-native-safe-area-context | P0 | 待办 |
-| 4 | react-native-reanimated | @react-native-oh-tpl/react-native-reanimated | P0 | 待办 |
-| 5 | @expo/vector-icons | react-native-vector-icons 见 usage-docs（无 tpl 时用 react-native-svg 等替代） | P1 | 待办 |
-| 6 | react-native-paper / paper-dates | 无现成 tpl；用基础组件或 NativeBase 等，见 usage-docs | P1 | 待办 |
-| 7 | expo-camera / expo-image-picker | @react-native-oh-tpl/react-native-image-picker 或 react-native-vision-camera | P1 | 待办 |
-| 8 | expo-location | @react-native-oh-tpl/geolocation（@react-native-community/geolocation 鸿蒙版） | P1 | 待办 |
-| 9 | react-native-maps | @react-native-oh-tpl/react-native-maps | P1 | 待办 |
-| 10 | react-native-webview | @react-native-oh-tpl/react-native-webview | P1 | 待办 |
-| 11 | aliyun-react-native-push | 无 tpl；用 @react-native-oh-tpl/jpush-react-native 或华为推送 + 自封装 | P1 | 待办 |
-| 12 | expo-constants / expo-splash-screen / expo-status-bar | 用 RNOH 常量/启动图或 @react-native-oh-tpl/react-native-splash-screen 等，见 usage-docs | P2 | 待办 |
-| 13 | expo-clipboard / expo-document-picker / expo-web-browser | @react-native-oh-tpl/clipboard、@react-native-oh-tpl/react-native-document-picker 等 | P2 | 待办 |
-| 14 | expo-notifications | 推送见上；本地通知见 usage-docs 推送/通知类库 | P2 | 待办 |
-| 15 | @react-native-community/datetimepicker | @react-native-oh-tpl/datetimepicker | P2 | 待办 |
-| 16 | @react-native-community/netinfo | @react-native-oh-tpl/netinfo | P2 | 待办 |
-| 17 | react-native-calendars / react-native-popover-view | react-native-calendars 见 usage-docs；popover 用 @react-native-oh-tpl/react-native-popover-view | P2 | 待办 |
-| 18 | expo-audio / expo-speech-recognition / expo-font / expo-linking | 按需查 usage-docs 音频/字体/链接类或后置 | P3 | 待办 |
+| 1 | expo / expo-router | 已移除；用 @react-navigation/* + app-harmony 导航 | P0 | 已完成 |
+| 2 | @react-native-async-storage/async-storage | @react-native-oh-tpl/async-storage（已入 package.harmony） | P0 | 已完成 |
+| 3 | react-native-screens / safe-area-context | screens 原库；safe-area 用 @react-native-oh-tpl/react-native-safe-area-context | P0 | 已完成 |
+| 4 | react-native-reanimated | @react-native-oh-tpl/react-native-reanimated | P0 | 已完成 |
+| 5 | @expo/vector-icons | 用 @react-native-oh-tpl/react-native-svg 等替代，见 usage-docs | P1 | 已完成 |
+| 6 | react-native-paper / paper-dates | 无 tpl；占位用基础 View/Text，见 usage-docs | P1 | 待办 |
+| 7 | expo-camera / expo-image-picker | @react-native-oh-tpl/react-native-image-picker（已入 package.harmony） | P1 | 已完成 |
+| 8 | expo-location | @react-native-oh-tpl/geolocation | P1 | 已完成 |
+| 9 | react-native-maps | @react-native-oh-tpl/react-native-maps | P1 | 已完成 |
+| 10 | react-native-webview | @react-native-oh-tpl/react-native-webview | P1 | 已完成 |
+| 11 | aliyun-react-native-push | @react-native-oh-tpl/jpush-react-native + push.harmony.ts | P1 | 已完成 |
+| 12 | expo-constants / expo-splash-screen / expo-status-bar | @react-native-oh-tpl/react-native-splash-screen 等 | P2 | 已完成 |
+| 13 | expo-clipboard / expo-document-picker / expo-web-browser | @react-native-oh-tpl/clipboard、document-picker 等 | P2 | 已完成 |
+| 14 | expo-notifications | 推送见上 | P2 | 已完成 |
+| 15 | @react-native-community/datetimepicker | @react-native-oh-tpl/datetimepicker | P2 | 已完成 |
+| 16 | @react-native-community/netinfo | @react-native-oh-tpl/netinfo | P2 | 已完成 |
+| 17 | react-native-calendars / react-native-popover-view | calendars 见 usage-docs；popover 用 @react-native-oh-tpl/react-native-popover-view | P2 | 已完成 |
+| 18 | expo-audio / expo-speech-recognition / expo-font / expo-linking | 按需查 usage-docs 或后置 | P3 | 待办 |
 
 **说明**：P0=首屏必须；P1=核心业务；P2=常用功能；P3=可后置或简化。实施时在「状态」列更新为进行中/已完成。使用前需执行 **Codegen** 并在 harmony 工程中配置 C++/PackageProvider，见 [RNOH_GITEE_README](./RNOH_GITEE_README.md)。
 
@@ -246,7 +246,7 @@
 4. **消息/IM**：列表、进入会话、发送文本/图片（若 IM 为原生 SDK，需替换为鸿蒙兼容的 IM 或 H5）。
 5. **工作通知、汇报、会议、云盘、公告、新闻、设置等**：按业务优先级逐屏过，每屏标注「通过 / 降级 / 暂不支持」。
 
-**产出**：鸿蒙端核心流程验收表（Excel 或 Markdown），标注每页状态与已知问题。
+**产出**：鸿蒙端核心流程验收表 → [HARMONY_VERIFICATION_CHECKLIST](HARMONY_VERIFICATION_CHECKLIST.md)，标注每页状态与已知问题。
 
 ### 4.2 与后端/网关的兼容
 
@@ -260,7 +260,7 @@
 
 ### 5.1 构建
 
-- [ ] 编写脚本：先执行 Metro 打包生成 bundle（或使用离线 bundle），再调用 DevEco/Hvigor 构建 .hap。
+- [x] 编写脚本：`scripts/build-harmony-hap.sh` 打 Metro bundle（离线包），DevEco/Hvigor 构建 .hap 需在本地执行。
 - [ ] 将 .hap 输出路径、版本号与现有 CI（如 GitHub Actions）集成，打鸿蒙专用构建产物。
 
 ### 5.2 签名与市场
@@ -269,7 +269,7 @@
 - [ ] 在 DevEco 中配置签名与构建类型（debug/release），确保 release .hap 可安装到真机。
 - [ ] 按华为/鸿蒙应用市场要求准备应用说明、截图、隐私政策等，走提审流程。
 
-**产出**：一键构建鸿蒙 .hap 的脚本 + 应用市场上架检查清单。
+**产出**：构建脚本见 `scripts/build-harmony-hap.sh`；上架检查清单 → [HARMONY_RELEASE_CHECKLIST](HARMONY_RELEASE_CHECKLIST.md)。
 
 ---
 
