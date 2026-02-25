@@ -12,9 +12,9 @@ import {
   Animated,
   Image,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { IconFA } from '@/src/platform/IconFA';
 import { rpx } from '@/constants/theme';
 import { getCachedUserProfile } from '@/src/store/userProfile';
 import { useSidebar } from '@/src/contexts/SidebarContext';
@@ -30,7 +30,7 @@ const SIDEBAR_DIVIDER = 'rgba(255,255,255,0.24)';
 const SIDEBAR_OVERLAY = 'rgba(0,0,0,0.35)';
 
 export default function Sidebar() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { visible, closeSidebar } = useSidebar();
   const [profile, setProfile] = useState(() => getCachedUserProfile());
@@ -109,7 +109,7 @@ export default function Sidebar() {
             <Text style={styles.companyName} numberOfLines={1}>
               {profile.dept.name}
             </Text>
-            <FontAwesome name="check-circle" size={rpx(32)} color={SIDEBAR_TEXT} style={styles.verifiedIcon} />
+            <IconFA name="check-circle" size={rpx(32)} color={SIDEBAR_TEXT} style={styles.verifiedIcon} />
           </View>
         )}
         <View style={styles.menuSpacer} />
@@ -119,7 +119,7 @@ export default function Sidebar() {
             style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
             onPress={handleSettings}
           >
-            <FontAwesome name="cog" size={22} color={SIDEBAR_TEXT_MUTED} style={styles.menuIcon} />
+            <IconFA name="cog" size={22} color={SIDEBAR_TEXT_MUTED} style={styles.menuIcon} />
             <Text style={styles.menuLabel}>设置</Text>
           </Pressable>
         </View>

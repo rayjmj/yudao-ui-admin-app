@@ -17,9 +17,10 @@ import {
   Linking,
   Platform,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 import { isUnauthorizedError } from '@/src/services/api';
 import { getUserId } from '@/src/store/auth';
 import { getUser, type SystemUserVO } from '@/src/services/systemUser';
@@ -27,13 +28,13 @@ import { getSimpleDeptList, type DeptVO } from '@/src/services/dept';
 import { getSimplePostList, type PostVO } from '@/src/services/post';
 
 export default function ContactDetailScreen() {
-  const { id, fromRoomId, fromRoomType, fromRoomName } = useLocalSearchParams<{
+  const { id, fromRoomId, fromRoomType, fromRoomName } = useAppLocalSearchParams<{
     id: string;
     fromRoomId?: string;
     fromRoomType?: string;
     fromRoomName?: string;
   }>();
-  const router = useRouter();
+  const router = useAppRouter();
   const [user, setUser] = useState<SystemUserVO | null>(null);
   const [deptName, setDeptName] = useState('');
   const [postName, setPostName] = useState('');
@@ -120,8 +121,8 @@ export default function ContactDetailScreen() {
   /** 复制文本到剪贴板 */
   const copyToClipboard = async (text: string) => {
     try {
-      const Clipboard = await import('expo-clipboard');
-      await Clipboard.setStringAsync(text);
+      const { setStringAsync } = await import('@/src/platform/clipboard');
+      await setStringAsync(text);
     } catch {
       Alert.alert('号码', text);
     }
@@ -212,12 +213,12 @@ export default function ContactDetailScreen() {
         {!isSelf && (
           <View style={styles.bottomBar}>
             <Pressable style={styles.actionBtn} onPress={handleMessage}>
-              <FontAwesome name="comment-o" size={rpx(40)} color="#4A90D9" style={styles.actionIconWrap} />
+              <IconFA name="comment-o" size={rpx(40)} color="#4A90D9" style={styles.actionIconWrap} />
               <Text style={styles.actionLabel}>发消息</Text>
             </Pressable>
             <View style={styles.actionDivider} />
             <Pressable style={styles.actionBtn} onPress={handleCall}>
-              <FontAwesome name="phone" size={rpx(40)} color="#4ECDC4" style={styles.actionIconWrap} />
+              <IconFA name="phone" size={rpx(40)} color="#4ECDC4" style={styles.actionIconWrap} />
               <Text style={styles.actionLabel}>拨打电话</Text>
             </Pressable>
           </View>
@@ -236,7 +237,7 @@ function InfoRow({
   highlight,
   onPress,
 }: {
-  iconName: React.ComponentProps<typeof FontAwesome>['name'];
+  iconName: string;
   iconColor?: string;
   label: string;
   value: string;
@@ -244,9 +245,8 @@ function InfoRow({
   highlight?: boolean;
   onPress?: () => void;
 }) {
-  // 镂空样式：只显示图形，无背景色
   const iconEl = (
-    <FontAwesome name={iconName} size={rpx(36)} color={iconColor ?? Theme.textSecondary} style={styles.infoIcon} />
+    <IconFA name={iconName} size={rpx(36)} color={iconColor ?? Theme.textSecondary} style={styles.infoIcon} />
   );
   const content = (
     <View style={[styles.infoRow, !last && styles.infoRowBorder]}>

@@ -1,0 +1,136 @@
+/**
+ * 路由抽象：Expo 用 expo-router，鸿蒙用 React Navigation，供 app/ 与 app-harmony 共用同一页面组件时 1:1 行为。
+ * 鸿蒙入口需在 NavigationContainer 内使用。
+ */
+import { Platform } from 'react-native';
+
+type PushParams = Record<string, string | number | undefined>;
+
+function useAppRouterExpo() {
+  const { useRouter } = require('expo-router');
+  return useRouter();
+}
+
+function useAppRouterHarmony() {
+  const { useNavigation } = require('@react-navigation/native') as { useNavigation: () => { navigate: (a: string, b?: object) => void; replace: (a: string) => void; getParent: () => { reset: (r: object) => void } | undefined } };
+  const navigation = useNavigation();
+
+  return {
+    push: (pathOrObj: string | { pathname: string; params?: PushParams }, params?: PushParams) => {
+      const path = typeof pathOrObj === 'string' ? pathOrObj : pathOrObj.pathname;
+      const merged = params ?? (typeof pathOrObj === 'object' ? pathOrObj.params : undefined) ?? {};
+      if (path === '/notify') {
+        navigation.navigate('notify');
+        return;
+      }
+      if (path === '/login') {
+        navigation.getParent()?.reset?.({ index: 0, routes: [{ name: 'login' }] });
+        return;
+      }
+      if (path === '/im/room/new') {
+        navigation.navigate('im-room', { roomId: 'new', ...merged });
+        return;
+      }
+      if (path === '/im/room/[roomId]' && typeof merged.roomId === 'string') {
+        navigation.navigate('im-room', { roomId: merged.roomId, ...merged });
+        return;
+      }
+      const roomMatch = path.match(/^\/im\/room\/([^/]+)$/);
+      if (roomMatch) {
+        navigation.navigate('im-room', { roomId: roomMatch[1], ...merged });
+        return;
+      }
+      const groupMatch = path.match(/^\/im\/group\/([^/]+)$/);
+      if (groupMatch) {
+        navigation.navigate('im-group', { roomId: groupMatch[1], ...merged });
+        return;
+      }
+      if (path === '/im/room-detail') {
+        navigation.navigate('im-room-detail', merged);
+        return;
+      }
+      if (path === '/im/forward') {
+        navigation.navigate('im-forward');
+        return;
+      }
+      if (path === '/im/search-in-room') {
+        navigation.navigate('im-search-in-room', merged);
+        return;
+      }
+      if (path === '/im/group-search-members') {
+        navigation.navigate('im-group-search-members', merged);
+        return;
+      }
+      const groupAddMatch = path.match(/^\/group\/add-members\/([^/]+)$/);
+      if (groupAddMatch) {
+        navigation.navigate('group-add-members', { roomId: groupAddMatch[1], ...merged });
+        return;
+      }
+      if (path === '/approval') { navigation.navigate('approval'); return; }
+      if (path === '/attendance') { navigation.navigate('attendance'); return; }
+      if (path === '/report') { navigation.navigate('report'); return; }
+      if (path === '/meeting') { navigation.navigate('meeting'); return; }
+      if (path === '/cloud') { navigation.navigate('cloud'); return; }
+      if (path === '/org-structure') { navigation.navigate('org-structure'); return; }
+      if (path.startsWith('/announcement/')) {
+        const id = path.split('/').pop();
+        navigation.navigate('announcement-detail', { id: id ?? '', ...merged });
+        return;
+      }
+      if (path === '/announcement') { navigation.navigate('announcement'); return; }
+      if (path.startsWith('/news/')) {
+        const id = path.split('/').pop();
+        navigation.navigate('news-detail', { id: id ?? '', ...merged });
+        return;
+      }
+      if (path === '/news') { navigation.navigate('news'); return; }
+      if (path.startsWith('/report/detail/')) {
+        const id = path.split('/').pop();
+        navigation.navigate('report-detail', { id: id ?? '', ...merged });
+        return;
+      }
+      if (path.startsWith('/report/create/')) {
+        const templateId = path.split('/').pop();
+        navigation.navigate('report-create', { templateId: templateId ?? '', ...merged });
+        return;
+      }
+      if (path.startsWith('/notify/detail/')) {
+        const id = path.split('/').pop();
+        navigation.navigate('notify-detail', { id: id ?? '', ...merged });
+        return;
+      }
+      if (path.match(/^\/approval\/\d+$/)) {
+        const id = path.split('/').pop();
+        navigation.navigate('approval-detail', { id: id ?? '', ...merged });
+        return;
+      }
+      if (path.startsWith('/meeting/book/')) {
+        const roomId = path.split('/').pop();
+        navigation.navigate('meeting-book', { roomId: roomId ?? '', ...merged });
+        return;
+      }
+      if (path.startsWith('/contact-detail/')) {
+        const id = path.split('/').pop();
+        navigation.navigate('contact-detail', { id: id ?? '', ...merged });
+        return;
+      }
+      const name = path.replace(/^\//, '').split('/')[0];
+      if (name) navigation.navigate(name, merged);
+    },
+    replace: (path: string) => {
+      if (path === '/(tabs)/message') navigation.replace('message');
+      else if (path === '/login') navigation.getParent()?.reset?.({ index: 0, routes: [{ name: 'login' }] });
+      else if (path.startsWith('/')) navigation.replace(path.replace(/^\//, '').split('/')[0]);
+    },
+    back: () => {
+      if ((navigation as any).goBack) (navigation as any).goBack();
+    },
+  };
+}
+
+const isHarmony = (Platform as { OS: string }).OS === 'harmony';
+
+export function useAppRouter() {
+  if (isHarmony) return useAppRouterHarmony();
+  return useAppRouterExpo();
+}

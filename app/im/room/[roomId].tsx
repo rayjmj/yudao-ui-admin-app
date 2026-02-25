@@ -23,7 +23,9 @@ import {
   useWindowDimensions,
   InteractionManager,
 } from 'react-native';
-import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import NetInfo from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -36,7 +38,7 @@ import {
 } from 'expo-audio';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import { Ionicons } from '@expo/vector-icons';
+import { IconIon } from '@/src/platform/IconIon';
 import {
   getRoomHistory,
   sendMessage,
@@ -181,20 +183,20 @@ function needTimeDivider(msgs: RcMessage[], idx: number): boolean {
 
 /** 按 roomId 拆分为独立实例，切换房间时 remount，便于用内存缓存做初始状态（点开即显） */
 export default function ImRoomScreen() {
-  const { roomId, roomType } = useLocalSearchParams<{ roomId: string; roomType?: string }>();
+  const { roomId, roomType } = useAppLocalSearchParams<{ roomId: string; roomType?: string }>();
   const type = roomType || 'd';
   return <ImRoomContent key={`${roomId}-${type}`} />;
 }
 
 function ImRoomContent() {
   const { client, isConnected } = useRcRealtime();
-  const { roomId, roomType, name, otherUserId } = useLocalSearchParams<{
+  const { roomId, roomType, name, otherUserId } = useAppLocalSearchParams<{
     roomId: string;
     roomType: string;
     name: string;
     otherUserId?: string;
   }>();
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const type = roomType || 'd';
   /** 新会话（仅从通讯录进入）：不在此处 createDm；仅当用户发送首条消息时 createDm，且不跳转，留在当前页 */
@@ -207,7 +209,7 @@ function ImRoomContent() {
   // 群聊时从后端拉取最新展示名，改完群名返回会刷新
   const [headerName, setHeaderName] = useState(name || (type === 'p' ? '群聊' : '会话'));
 
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       if (type === 'p' && roomId) {
         getGroupDisplayNames([roomId]).then((map) => {
@@ -510,7 +512,7 @@ function ImRoomContent() {
   }, [loadHistory, roomId, effectiveRoomId, isNewChat]);
 
   // 重新聚焦时按节流拉取：避免频繁请求导致 RC 429，正式环境多用户更稳
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       if (!roomId || roomId === 'new' || isNewChat) return;
       if (lastFocusedRoomRef.current === roomId) {
@@ -914,8 +916,8 @@ function ImRoomContent() {
       return;
     }
     try {
-      const Clipboard = await import('expo-clipboard');
-      await Clipboard.setStringAsync(text.trim());
+      const { setStringAsync } = await import('@/src/platform/clipboard');
+      await setStringAsync(text.trim());
     } catch {
       Alert.alert('提示', '复制失败，请重试');
     }
@@ -1582,7 +1584,7 @@ function ImRoomContent() {
                 onLongPress={handleMsgLongPress}
                 delayLongPress={400}
               >
-                <Ionicons name="document-outline" size={20} color="#666" />
+                <IconIon name="document-outline" size={20} color="#666" />
                 <Text style={s.fileText} numberOfLines={2}>
                   {att.title || '文件'}
                 </Text>
@@ -1604,7 +1606,7 @@ function ImRoomContent() {
           {self && AvatarBlock}
           {multiSelectMode && (
             <View style={s.msgCheckWrap}>
-              <Ionicons
+              <IconIon
                 name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
                 size={22}
                 color={isSelected ? '#07C160' : '#999'}
@@ -1620,7 +1622,7 @@ function ImRoomContent() {
   // 操作面板项
   // ═══════════════════════════════════════════════════
 
-  const actionItems: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }[] = [
+  const actionItems: { icon: string; label: string; onPress: () => void }[] = [
     { icon: 'image-outline', label: '照片', onPress: handlePickImage },
     { icon: 'camera-outline', label: '拍摄', onPress: handleCamera },
     { icon: 'folder-outline', label: '文件', onPress: handlePickFile },
@@ -1662,7 +1664,7 @@ function ImRoomContent() {
             onPress={() => router.push({ pathname: '/im/group/[roomId]', params: { roomId: roomId!, name: headerName } })}
             style={s.headerBack}
           >
-            <Ionicons name="ellipsis-horizontal" size={22} color="#333" />
+            <IconIon name="ellipsis-horizontal" size={22} color="#333" />
           </TouchableOpacity>
         ) : type === 'd' ? (
           <TouchableOpacity
@@ -1674,7 +1676,7 @@ function ImRoomContent() {
             }
             style={s.headerBack}
           >
-            <Ionicons name="ellipsis-horizontal" size={22} color="#333" />
+            <IconIon name="ellipsis-horizontal" size={22} color="#333" />
           </TouchableOpacity>
         ) : (
           <View style={s.headerBack} />
@@ -1711,7 +1713,7 @@ function ImRoomContent() {
               onPress={handleSelectToHere}
               disabled={selectedMsgIds.size === 0}
             >
-              <Ionicons name="arrow-up" size={16} color="#fff" style={{ marginRight: 4 }} />
+              <IconIon name="arrow-up" size={16} color="#fff" style={{ marginRight: 4 }} />
               <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>选择到这里</Text>
             </TouchableOpacity>
           )}
@@ -1779,7 +1781,7 @@ function ImRoomContent() {
         <View style={s.recordOverlay}>
           <View style={s.recordPanel}>
             <View style={s.recordMicCircle}>
-              <Ionicons name="mic" size={36} color="#fff" />
+              <IconIon name="mic" size={36} color="#fff" />
             </View>
             <Text style={s.recordTimer}>{recordDurationSec}″</Text>
             <Text style={s.recordHint}>松开发送</Text>
@@ -1885,7 +1887,7 @@ function ImRoomContent() {
             </Text>
           </View>
           <TouchableOpacity onPress={() => setQuotedMsg(null)} style={s.quotedClose}>
-            <Ionicons name="close-circle" size={22} color="#999" />
+            <IconIon name="close-circle" size={22} color="#999" />
           </TouchableOpacity>
         </View>
       )}
@@ -1895,7 +1897,7 @@ function ImRoomContent() {
       <View style={s.inputBar}>
         {/* 语音/键盘切换 */}
         <Pressable style={s.inputIcon} onPress={handleVoiceToggle}>
-          <Ionicons
+          <IconIon
             name={voiceMode ? 'keypad-outline' : 'mic-outline'}
             size={26}
             color="#333"
@@ -1935,7 +1937,7 @@ function ImRoomContent() {
           activeOpacity={0.6}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         >
-          <Ionicons
+          <IconIon
             name="happy-outline"
             size={26}
             color={showEmojiPanel ? '#1aad19' : '#333'}
@@ -1953,7 +1955,7 @@ function ImRoomContent() {
           </Pressable>
         ) : (
           <Pressable style={s.inputIcon} onPress={handlePlusPress}>
-            <Ionicons name="add-circle-outline" size={28} color="#333" />
+            <IconIon name="add-circle-outline" size={28} color="#333" />
           </Pressable>
         )}
       </View>
@@ -1965,7 +1967,7 @@ function ImRoomContent() {
             {actionItems.map((item) => (
               <Pressable key={item.label} style={s.actionItem} onPress={item.onPress}>
                 <View style={s.actionIconWrap}>
-                  <Ionicons name={item.icon} size={28} color="#333" />
+                  <IconIon name={item.icon} size={28} color="#333" />
                 </View>
                 <Text style={s.actionLabel}>{item.label}</Text>
               </Pressable>
@@ -2026,40 +2028,40 @@ function ImRoomContent() {
                 <View style={s.msgActionMenu}>
                   <View style={s.msgActionRow}>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleCopy} activeOpacity={0.6}>
-                      <Ionicons name="copy-outline" size={20} color="#fff" />
+                      <IconIon name="copy-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>复制</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleForward} activeOpacity={0.6}>
-                      <Ionicons name="arrow-redo-outline" size={20} color="#fff" />
+                      <IconIon name="arrow-redo-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>转发</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleDelete} activeOpacity={0.6}>
-                      <Ionicons name="trash-outline" size={20} color="#fff" />
+                      <IconIon name="trash-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>删除</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleQuote} activeOpacity={0.6}>
-                      <Ionicons name="chatbubble-outline" size={20} color="#fff" />
+                      <IconIon name="chatbubble-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>引用</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleMultiSelect} activeOpacity={0.6}>
-                      <Ionicons name="checkbox-outline" size={20} color="#fff" />
+                      <IconIon name="checkbox-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>多选</Text>
                     </TouchableOpacity>
                     {longPressMsg && longPressMsg.u?._id === currentRcUserId && canRecallOrEdit(longPressMsg) && (
                       <TouchableOpacity style={s.msgActionItem} onPress={handleRecall} activeOpacity={0.6}>
-                        <Ionicons name="arrow-undo-outline" size={20} color="#fff" />
+                        <IconIon name="arrow-undo-outline" size={20} color="#fff" />
                         <Text style={s.msgActionLabel}>撤回</Text>
                       </TouchableOpacity>
                     )}
                     {longPressMsg?.attachments?.some((a) => a.audio_url) && (
                       <>
                         <TouchableOpacity style={s.msgActionItem} onPress={handleVoiceToText} activeOpacity={0.6}>
-                          <Ionicons name="text-outline" size={20} color="#fff" />
+                          <IconIon name="text-outline" size={20} color="#fff" />
                           <Text style={s.msgActionLabel}>转文字</Text>
                         </TouchableOpacity>
                         {longPressMsg?._id && voiceTranscriptionMap[longPressMsg._id] && voiceTranscriptionMap[longPressMsg._id] !== 'loading' && (
                           <TouchableOpacity style={s.msgActionItem} onPress={handleCancelVoiceToText} activeOpacity={0.6}>
-                            <Ionicons name="close-circle-outline" size={20} color="#fff" />
+                            <IconIon name="close-circle-outline" size={20} color="#fff" />
                             <Text style={s.msgActionLabel}>取消转文字</Text>
                           </TouchableOpacity>
                         )}
@@ -2075,40 +2077,40 @@ function ImRoomContent() {
                 <View style={s.msgActionMenu}>
                   <View style={s.msgActionRow}>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleCopy} activeOpacity={0.6}>
-                      <Ionicons name="copy-outline" size={20} color="#fff" />
+                      <IconIon name="copy-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>复制</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleForward} activeOpacity={0.6}>
-                      <Ionicons name="arrow-redo-outline" size={20} color="#fff" />
+                      <IconIon name="arrow-redo-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>转发</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleDelete} activeOpacity={0.6}>
-                      <Ionicons name="trash-outline" size={20} color="#fff" />
+                      <IconIon name="trash-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>删除</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleQuote} activeOpacity={0.6}>
-                      <Ionicons name="chatbubble-outline" size={20} color="#fff" />
+                      <IconIon name="chatbubble-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>引用</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleMultiSelect} activeOpacity={0.6}>
-                      <Ionicons name="checkbox-outline" size={20} color="#fff" />
+                      <IconIon name="checkbox-outline" size={20} color="#fff" />
                       <Text style={s.msgActionLabel}>多选</Text>
                     </TouchableOpacity>
                     {longPressMsg && longPressMsg.u?._id === currentRcUserId && canRecallOrEdit(longPressMsg) && (
                       <TouchableOpacity style={s.msgActionItem} onPress={handleRecall} activeOpacity={0.6}>
-                        <Ionicons name="arrow-undo-outline" size={20} color="#fff" />
+                        <IconIon name="arrow-undo-outline" size={20} color="#fff" />
                         <Text style={s.msgActionLabel}>撤回</Text>
                       </TouchableOpacity>
                     )}
                     {longPressMsg?.attachments?.some((a) => a.audio_url) && (
                       <>
                         <TouchableOpacity style={s.msgActionItem} onPress={handleVoiceToText} activeOpacity={0.6}>
-                          <Ionicons name="text-outline" size={20} color="#fff" />
+                          <IconIon name="text-outline" size={20} color="#fff" />
                           <Text style={s.msgActionLabel}>转文字</Text>
                         </TouchableOpacity>
                         {longPressMsg?._id && voiceTranscriptionMap[longPressMsg._id] && voiceTranscriptionMap[longPressMsg._id] !== 'loading' && (
                           <TouchableOpacity style={s.msgActionItem} onPress={handleCancelVoiceToText} activeOpacity={0.6}>
-                            <Ionicons name="close-circle-outline" size={20} color="#fff" />
+                            <IconIon name="close-circle-outline" size={20} color="#fff" />
                             <Text style={s.msgActionLabel}>取消转文字</Text>
                           </TouchableOpacity>
                         )}

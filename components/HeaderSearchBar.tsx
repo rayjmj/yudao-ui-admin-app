@@ -4,12 +4,12 @@
  */
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconFA } from '@/src/platform/IconFA';
 import { Theme, rpx } from '@/constants/theme';
 
 export default function HeaderSearchBar() {
-  const router = useRouter();
+  const router = useAppRouter();
 
   return (
     <Pressable
@@ -17,7 +17,7 @@ export default function HeaderSearchBar() {
       onPress={() => router.push('/search')}
       hitSlop={8}
     >
-      <FontAwesome name="search" size={16} color={Theme.textPlaceholder} style={styles.icon} />
+      <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.icon} />
       <Text style={styles.placeholder}>搜索</Text>
     </Pressable>
   );

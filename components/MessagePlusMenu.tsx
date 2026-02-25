@@ -5,9 +5,9 @@
  */
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Easing } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import Popover from 'react-native-popover-view';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { IconIon } from '@/src/platform/IconIon';
+import { PopoverOrModal } from '@/src/platform/PopoverOrModal';
 import { Theme, rpx } from '@/constants/theme';
 import { useCloseSwipeMenu } from '@/src/contexts/SwipeMenuContext';
 
@@ -16,7 +16,7 @@ const ICON_COLOR = '#000';
 const MENU_ACTIVE_COLOR = '#409eff';
 
 export default function MessagePlusMenu() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [visible, setVisible] = useState(false);
   const closeSwipeMenu = useCloseSwipeMenu();
 
@@ -30,51 +30,45 @@ export default function MessagePlusMenu() {
     router.push('/group/create');
   };
 
-  return (
-    <Popover
-      isVisible={visible}
-      onRequestClose={() => setVisible(false)}
-      backgroundStyle={{ backgroundColor: 'transparent' }}
-      popoverStyle={{
-        backgroundColor: 'transparent',
-        shadowOpacity: 0,
-        elevation: 0,
+  const trigger = (
+    <Pressable
+      hitSlop={12}
+      style={styles.trigger}
+      onPress={() => {
+        closeSwipeMenu?.();
+        setVisible((v) => !v);
       }}
-      // 整体向右上偏移，让三角更贴近加号中心（再往上提一点）
+    >
+      <View style={styles.circlePlus}>
+        <View style={styles.plusH} />
+        <View style={styles.plusV} />
+      </View>
+    </Pressable>
+  );
+
+  return (
+    <PopoverOrModal
+      visible={visible}
+      onRequestClose={() => setVisible(false)}
+      trigger={trigger}
       popoverShift={{ x: rpx(4), y: -rpx(14) }}
       animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
-      from={(
-        <Pressable
-          hitSlop={12}
-          style={styles.trigger}
-          onPress={() => {
-            closeSwipeMenu?.();
-            setVisible((v) => !v);
-          }}
-        >
-          <View style={styles.circlePlus}>
-            <View style={styles.plusH} />
-            <View style={styles.plusV} />
-          </View>
-        </Pressable>
-      )}
     >
       <View style={styles.menuWrap}>
-        {/* 顶部小三角，对准加号（弹窗在加号下方略偏左，三角在右上指向加号） */}
         <View style={styles.menuArrow} />
         <View style={styles.menu}>
           <Pressable style={styles.menuItem} onPress={onScan}>
-            <Ionicons name="qr-code-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />
+            <IconIon name="qr-code-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />
             <Text style={[styles.menuText, { color: MENU_ACTIVE_COLOR }]}>扫一扫</Text>
           </Pressable>
           <View style={styles.menuDivider} />
           <Pressable style={styles.menuItem} onPress={onGroupChat}>
-            <Ionicons name="people-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />
+            <IconIon name="people-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />
             <Text style={[styles.menuText, { color: MENU_ACTIVE_COLOR }]}>发起群聊</Text>
           </Pressable>
         </View>
       </View>
-    </Popover>
+    </PopoverOrModal>
   );
 }
 

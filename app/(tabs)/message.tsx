@@ -18,11 +18,12 @@ import {
   Easing,
   Image,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Ionicons } from '@expo/vector-icons';
-import Popover from 'react-native-popover-view';
+import { PopoverOrModal } from '@/src/platform/PopoverOrModal';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
+import { IconFA } from '@/src/platform/IconFA';
+import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -145,7 +146,7 @@ const PAGE_BG_NEAR_WHITE = '#f7f8fa';
 const FILTER_BORDER_COLOR = '#e8e9eb';
 
 /** 筛选项：黑色镂空简约图标（-o 为 outline），选中时高亮色 */
-const FILTER_OPTIONS: { key: string; label: string; icon: React.ComponentProps<typeof FontAwesome>['name']; badge?: boolean }[] = [
+const FILTER_OPTIONS: { key: string; label: string; icon: string; badge?: boolean }[] = [
   { key: 'all', label: '全部', icon: 'comments-o', badge: true },
   { key: 'unread', label: '未读', icon: 'square-o', badge: true },
   { key: 'at', label: '@我', icon: 'at' },
@@ -351,7 +352,7 @@ function SwipeableRow({
 const TAB_BAR_HEIGHT = 49;
 
 export default function MessageScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { client, isConnected } = useRcRealtime();
   const { width: screenWidth } = useWindowDimensions();
@@ -829,7 +830,7 @@ export default function MessageScreen() {
 
   const isFocusedRef = useRef(true);
 
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       isFocusedRef.current = true;
       load().finally(() => {
@@ -1061,16 +1062,12 @@ export default function MessageScreen() {
   return (
     <View style={styles.page}>
       <View style={[styles.filterBar, { paddingHorizontal: filterBarPaddingH }]}>
-        <Popover
-          isVisible={dropdownVisible}
+        <PopoverOrModal
+          visible={dropdownVisible}
           onRequestClose={() => setDropdownVisible(false)}
-          backgroundStyle={{ backgroundColor: 'transparent' }}
-          animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
-          arrowSize={{ width: 0, height: 0 }}
-          popoverShift={{ y: -rpx(8) }}
-          from={(
+          trigger={(
             <Pressable ref={triggerRef} style={styles.filterCapsule} onPress={openDropdown}>
-              <FontAwesome
+              <IconFA
                 name="comments-o"
                 size={15}
                 color={filterKey === 'all' ? TRIGGER_TEXT_COLOR : SELECTED_COLOR}
@@ -1079,7 +1076,7 @@ export default function MessageScreen() {
               <Text style={[styles.filterTextTrigger, filterKey !== 'all' && styles.filterTextTriggerActive]}>
                 {currentLabel}
               </Text>
-              <FontAwesome
+              <IconFA
                 name="angle-down"
                 size={12}
                 color={filterKey === 'all' ? TRIGGER_TEXT_COLOR : SELECTED_COLOR}
@@ -1087,6 +1084,8 @@ export default function MessageScreen() {
               />
             </Pressable>
           )}
+          popoverShift={{ x: 0, y: -rpx(8) }}
+          animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
         >
           <View style={[styles.dropdown, { width: dropdownWidth }]}>
             {FILTER_OPTIONS.map((opt, index) => {
@@ -1108,9 +1107,9 @@ export default function MessageScreen() {
                 >
                   <View style={styles.dropdownItemLeft}>
                     {opt.key === 'group' ? (
-                      <Ionicons name="people-outline" size={16} color={iconColor} style={styles.dropdownItemIcon} />
+                      <IconIon name="people-outline" size={16} color={iconColor} style={styles.dropdownItemIcon} />
                     ) : (
-                      <FontAwesome name={opt.icon} size={16} color={iconColor} style={styles.dropdownItemIcon} />
+                      <IconFA name={opt.icon} size={16} color={iconColor} style={styles.dropdownItemIcon} />
                     )}
                     <Text style={[styles.dropdownItemText, isActive && styles.dropdownItemTextActive]}>
                       {opt.label}
@@ -1125,7 +1124,7 @@ export default function MessageScreen() {
               );
             })}
           </View>
-        </Popover>
+        </PopoverOrModal>
       </View>
 
       {rcUnavailable ? (
@@ -1157,7 +1156,7 @@ export default function MessageScreen() {
                   >
                     <View style={styles.itemInner}>
                       <View style={[styles.itemAvatar, styles.notifyAvatarColored]}>
-                        <FontAwesome name="bell-o" size={rpx(36)} color="#FF9800" />
+                        <IconFA name="bell-o" size={rpx(36)} color="#FF9800" />
                       </View>
                       <View style={styles.itemBody}>
                         <View style={styles.itemHead}>
@@ -1282,7 +1281,7 @@ export default function MessageScreen() {
                           </View>
                           {roomSettingsMap[item.rid]?.mute && (
                             <View style={styles.muteIconWrap}>
-                              <Ionicons
+                              <IconIon
                                 name="notifications-off-outline"
                                 size={16}
                                 color={Theme.textSecondary}

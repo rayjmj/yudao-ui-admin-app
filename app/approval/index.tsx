@@ -15,9 +15,11 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Theme, rpx } from '@/constants/theme';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
+import { IconFA } from '@/src/platform/IconFA';
 import {
   getTaskTodoPage,
   getTaskDonePage,
@@ -43,7 +45,7 @@ import {
   getSimpleProcessDefinitionList,
   type ProcessDefinitionItem,
 } from '@/src/services/bpm/definition';
-import DateRangePickerModal from '@/components/DateRangePickerModal';
+import DateRangePickerModal from '@/src/platform/DateRangePickerModal';
 
 // 流程实例状态（与 Web BpmProcessInstanceStatus 一致）
 const PROCESS_INSTANCE_STATUS_OPTIONS = [
@@ -70,16 +72,15 @@ const CC_READ_OPTIONS: { label: string; value: 'all' | 'read' | 'unread' }[] = [
 
 // ─── 底部 Tab 定义 ────────────────────────────────────────────
 type BottomTab = 'start' | 'myApproval' | 'submitted';
-type FaName = React.ComponentProps<typeof FontAwesome>['name'];
 
-const BOTTOM_TABS: { key: BottomTab; label: string; icon: FaName; iconActive: FaName }[] = [
+const BOTTOM_TABS: { key: BottomTab; label: string; icon: string; iconActive: string }[] = [
   { key: 'start', label: '发起申请', icon: 'plus-square-o', iconActive: 'plus-square-o' },
   { key: 'myApproval', label: '我审批的', icon: 'check-square-o', iconActive: 'check-square-o' },
   { key: 'submitted', label: '已提交', icon: 'send-o', iconActive: 'send-o' },
 ];
 
 // 与「我的申请」一致的流程图标与颜色（按流程 key 匹配，未匹配用默认）
-const PROCESS_ICON_MAP: Record<string, { iconName: FaName; color: string }> = {
+const PROCESS_ICON_MAP: Record<string, { iconName: string; color: string }> = {
   attendance_leave: { iconName: 'calendar-o', color: '#4A90D9' },
   attendance_outside: { iconName: 'building-o', color: '#F5A623' },
   attendance_trip: { iconName: 'plane', color: '#7B68EE' },
@@ -87,9 +88,9 @@ const PROCESS_ICON_MAP: Record<string, { iconName: FaName; color: string }> = {
   attendance_correction: { iconName: 'pencil-square-o', color: '#6C5CE7' },
 };
 const DEFAULT_COLORS = ['#4A90D9', '#F5A623', '#7B68EE', '#4ECDC4', '#6C5CE7'];
-const DEFAULT_ICON: FaName = 'list-alt';
+const DEFAULT_ICON = 'list-alt';
 
-function getDefinitionStyle(def: ProcessDefinitionItem, index: number): { iconName: FaName; color: string } {
+function getDefinitionStyle(def: ProcessDefinitionItem, index: number): { iconName: string; color: string } {
   const mapped = PROCESS_ICON_MAP[def.key];
   if (mapped) return mapped;
   return {
@@ -182,7 +183,7 @@ function getInstanceStatusLabel(status: number, result?: number): string {
 // 1) 发起申请 Tab
 // ═══════════════════════════════════════════════════════════════
 function StartApplyTab() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [categories, setCategories] = useState<CategorySimple[]>([]);
   const [definitions, setDefinitions] = useState<ProcessDefinitionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -284,7 +285,7 @@ function StartApplyTab() {
                   onPress={() => onSelect(def)}
                 >
                   <View style={[styles.gridIconWrap, { backgroundColor: color + '18' }]}>
-                    <FontAwesome name={iconName} size={24} color={color} />
+                    <IconFA name={iconName} size={24} color={color} />
                   </View>
                   <Text style={styles.gridLabel} numberOfLines={1}>
                     {def.name}
@@ -312,7 +313,7 @@ function StartApplyTab() {
 // 2) 我审批的 Tab
 // ═══════════════════════════════════════════════════════════════
 function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: number) => void }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { applicants } = useApprovalApplicantFilter();
   const [subTab, setSubTab] = useState<ApprovalSubTab>('pending');
   const [search, setSearch] = useState('');
@@ -675,7 +676,7 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
     const doneResult = subTab === 'done' ? getTaskDoneResult(item as TaskDoneItem) : null;
     const statusLabel = getTaskStatusLabel(subTab, item);
     const titleText = item.processInstance?.name ?? item.name;
-    let statusIcon: FaName = 'check-circle';
+    let statusIcon: string = 'check-circle';
     let statusColor: string = Theme.textSecondary;
     if (subTab === 'pending') {
       statusIcon = 'clock-o';
@@ -702,7 +703,7 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
           <View style={styles.cardContent}>
             <View style={styles.cardRow1}>
               <View style={[styles.cardIconWrap, { backgroundColor: color + '22' }]}>
-                <FontAwesome name={iconName} size={18} color={color} />
+                <IconFA name={iconName} size={18} color={color} />
               </View>
               <Text style={styles.cardProcessName} numberOfLines={1}>{processName}</Text>
               <View style={styles.cardTimeSpacer} />
@@ -711,7 +712,7 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
             <Text style={styles.cardTitle} numberOfLines={2}>{titleText}</Text>
             {showStatusRow && (
               <View style={styles.cardRow3}>
-                <FontAwesome name={statusIcon} size={14} color={statusColor} />
+                <IconFA name={statusIcon} size={14} color={statusColor} />
                 <Text style={styles.cardStatus}>{statusLabel}</Text>
               </View>
             )}
@@ -868,7 +869,7 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
               }}
             >
               <View style={styles.filterBatchIconWrap}>
-                <FontAwesome
+                <IconFA
                   name={batchMode ? 'times-circle' : 'check-square-o'}
                   size={14}
                   color={batchMode ? BLUE : Theme.textSecondary}
@@ -1058,7 +1059,7 @@ type SubmittedQuery = {
 };
 
 function SubmittedTab() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -1192,7 +1193,7 @@ function SubmittedTab() {
     const processName = isDraft ? '草稿' : (def?.name ?? '审批');
     const statusLabel = isDraft ? '草稿' : getInstanceStatusLabel(inst!.status, inst!.result);
     const status = isDraft ? 'draft' : inst!.status;
-    const statusIconAndColor: { icon: FaName; color: string } =
+    const statusIconAndColor: { icon: string; color: string } =
       status === 'draft' || status === 4
         ? { icon: 'minus-circle', color: Theme.textSecondary }
         : status === 1
@@ -1211,7 +1212,7 @@ function SubmittedTab() {
           <View style={styles.cardContent}>
             <View style={styles.cardRow1}>
               <View style={[styles.cardIconWrap, { backgroundColor: color + '22' }]}>
-                <FontAwesome name={iconName} size={18} color={color} />
+                <IconFA name={iconName} size={18} color={color} />
               </View>
               <Text style={styles.cardProcessName} numberOfLines={1}>{processName}</Text>
               <View style={styles.cardTimeSpacer} />
@@ -1221,7 +1222,7 @@ function SubmittedTab() {
               <Text style={styles.cardTitle} numberOfLines={2}>{titleText}</Text>
             ) : null}
             <View style={styles.cardRow3}>
-              <FontAwesome name={statusIconAndColor.icon} size={14} color={statusIconAndColor.color} />
+              <IconFA name={statusIconAndColor.icon} size={14} color={statusIconAndColor.color} />
               <Text style={[styles.cardStatus, { color: statusIconAndColor.color }]}>{statusLabel}</Text>
             </View>
           </View>
@@ -1386,9 +1387,9 @@ const TAB_TITLES: Record<BottomTab, string> = {
 };
 
 export default function ApprovalScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useAppLocalSearchParams<{ tab?: string }>();
   const initialTab: BottomTab =
     params.tab === 'submitted' ? 'submitted' : params.tab === 'myApproval' ? 'myApproval' : 'start';
   const [activeTab, setActiveTab] = useState<BottomTab>(initialTab);
@@ -1398,7 +1399,7 @@ export default function ApprovalScreen() {
   }, [params.tab]);
 
   // 进到审批模块即拉取待处理数量，底部「我审批的」角标在发起申请/已提交 Tab 下也能显示
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       let cancelled = false;
       getTaskTodoPage({ pageNo: 1, pageSize: 1 })
@@ -1449,7 +1450,7 @@ export default function ApprovalScreen() {
               onPress={() => setActiveTab(key)}
             >
               <View style={styles.bottomTabIconWrap}>
-                <FontAwesome
+                <IconFA
                   name={icon}
                   size={22}
                   color={isActive ? BLUE : Theme.textSecondary}

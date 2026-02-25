@@ -4,9 +4,9 @@
  */
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { IconFA } from '@/src/platform/IconFA';
 import { Theme, rpx } from '@/constants/theme';
 import { useSidebar } from '@/src/contexts/SidebarContext';
 import { useCloseSwipeMenu } from '@/src/contexts/SwipeMenuContext';
@@ -19,7 +19,7 @@ type TabHeaderWithSearchProps = {
 };
 
 export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWithSearchProps) {
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { openSidebar } = useSidebar();
   const closeSwipeMenu = useCloseSwipeMenu();
@@ -56,7 +56,7 @@ export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWit
           hitSlop={8}
         >
           <View style={styles.searchPlaceholderWrap}>
-            <FontAwesome name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
+            <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
             <Text style={styles.placeholder}>搜索</Text>
           </View>
         </Pressable>

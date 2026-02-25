@@ -1,6 +1,6 @@
 import '@/src/suppressKeepAwakeError';
 
-import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Platform } from 'react-native';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { PaperProvider } from 'react-native-paper';
 import { useFonts } from 'expo-font';
@@ -36,7 +36,8 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-    ...FontAwesome.font,
+    // 鸿蒙入口不用此 _layout，不加载 FontAwesome 字体以兼容鸿蒙构建
+    ...(Platform.OS !== 'harmony' ? require('@expo/vector-icons/FontAwesome').font : {}),
   });
 
   useEffect(() => {
@@ -113,11 +114,10 @@ function RootLayoutNav() {
     return null;
   }
 
-  return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <PaperProvider>
-        <NoNetworkOverlay />
-        <Stack>
+  const stackContent = (
+    <>
+      <NoNetworkOverlay />
+      <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="attendance" options={{ headerShown: false }} />
         <Stack.Screen name="approval" options={{ headerShown: false }} />
@@ -139,7 +139,12 @@ function RootLayoutNav() {
         <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>
-      </PaperProvider>
+    </>
+  );
+
+  return (
+    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      {Platform.OS === 'harmony' ? stackContent : <PaperProvider>{stackContent}</PaperProvider>}
     </ThemeProvider>
   );
 }
