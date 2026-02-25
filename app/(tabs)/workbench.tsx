@@ -24,7 +24,10 @@ const FETCH_FOR_MORE = MAX_DISPLAY + 1;
 function formatDate(s?: string): string {
   if (!s) return '';
   const d = new Date(s);
-  return d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
+  if (Number.isNaN(d.getTime())) return '';
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  return (m < 10 ? '0' + m : String(m)) + '-' + (day < 10 ? '0' + day : String(day));
 }
 
 /** 公告/新闻类列表区块：标题行（左侧标题 + 右侧「更多」仅当条数>5时显示）+ 最多 5 条列表 */

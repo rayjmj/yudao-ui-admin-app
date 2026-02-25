@@ -26,6 +26,7 @@ import { getUserId } from '@/src/store/auth';
 import { getUser, type SystemUserVO } from '@/src/services/systemUser';
 import { getSimpleDeptList, type DeptVO } from '@/src/services/dept';
 import { getSimplePostList, type PostVO } from '@/src/services/post';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ContactDetailScreen() {
   const { id, fromRoomId, fromRoomType, fromRoomName } = useAppLocalSearchParams<{
@@ -35,6 +36,7 @@ export default function ContactDetailScreen() {
     fromRoomName?: string;
   }>();
   const router = useAppRouter();
+  const insets = useSafeAreaInsets();
   const [user, setUser] = useState<SystemUserVO | null>(null);
   const [deptName, setDeptName] = useState('');
   const [postName, setPostName] = useState('');
@@ -171,7 +173,7 @@ export default function ContactDetailScreen() {
       <View style={styles.page}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
           {/* ======== 头部：头像 + 姓名 + 职位 ======== */}
-          <View style={styles.header}>
+          <View style={[styles.header, { paddingTop: rpx(50) }]}>
             {user.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.avatar} />
             ) : (
@@ -211,7 +213,7 @@ export default function ContactDetailScreen() {
 
         {/* ======== 底部操作栏（查看自己时不显示） ======== */}
         {!isSelf && (
-          <View style={styles.bottomBar}>
+          <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, rpx(16)) }]}>
             <Pressable style={styles.actionBtn} onPress={handleMessage}>
               <IconFA name="comment-o" size={rpx(40)} color="#4A90D9" style={styles.actionIconWrap} />
               <Text style={styles.actionLabel}>发消息</Text>
@@ -279,7 +281,6 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: Theme.bgWhite,
     alignItems: 'center',
-    paddingTop: rpx(50),
     paddingBottom: rpx(40),
   },
   avatar: {
@@ -346,7 +347,6 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Theme.border,
-    paddingBottom: rpx(30), // safe area
     paddingTop: rpx(16),
   },
   actionBtn: {

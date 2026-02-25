@@ -12,7 +12,7 @@ function useAppRouterExpo() {
 }
 
 function useAppRouterHarmony() {
-  const { useNavigation } = require('@react-navigation/native') as { useNavigation: () => { navigate: (a: string, b?: object) => void; replace: (a: string) => void; getParent: () => { reset: (r: object) => void } | undefined } };
+  const { useNavigation } = require('@react-navigation/native') as { useNavigation: () => { navigate: (a: string, b?: object) => void; replace?: (a: string) => void; dispatch: (action: any) => void; getParent: () => { reset: (r: object) => void } | undefined; goBack?: () => void } };
   const navigation = useNavigation();
 
   return {
@@ -61,7 +61,11 @@ function useAppRouterHarmony() {
         navigation.navigate('im-group-search-members', merged);
         return;
       }
-      const groupAddMatch = path.match(/^\/group\/add-members\/([^/]+)$/);
+      if (path === '/group/create') {
+        navigation.navigate('group-create', merged);
+        return;
+      }
+      const groupAddMatch = path.match(/^(?:\/im)?\/group\/add-members\/([^/]+)$/);
       if (groupAddMatch) {
         navigation.navigate('group-add-members', { roomId: groupAddMatch[1], ...merged });
         return;
@@ -99,9 +103,40 @@ function useAppRouterHarmony() {
         navigation.navigate('notify-detail', { id: id ?? '', ...merged });
         return;
       }
-      if (path.match(/^\/approval\/\d+$/)) {
-        const id = path.split('/').pop();
-        navigation.navigate('approval-detail', { id: id ?? '', ...merged });
+      if (path.startsWith('/approval/create/')) {
+        const withoutQuery = path.split('?')[0];
+        const definitionId = withoutQuery.split('/').pop();
+        const qs = path.includes('?') ? path.split('?')[1] : '';
+        const qsParams: Record<string, string> = {};
+        qs.split('&').forEach(pair => {
+          const [k, v] = pair.split('=');
+          if (k) qsParams[k] = decodeURIComponent(v || '');
+        });
+        navigation.navigate('approval-create', { definitionId: definitionId ?? '', ...qsParams, ...merged });
+        return;
+      }
+      if (path === '/approval/select-approvers') {
+        navigation.navigate('approval-select-approvers', merged);
+        return;
+      }
+      if (path === '/approval/select-applicant') {
+        navigation.navigate('approval-select-applicant', merged);
+        return;
+      }
+      const approvalDetailMatch = path.match(/^\/approval\/([^/?]+)(\?.*)?$/);
+      if (approvalDetailMatch) {
+        const id = approvalDetailMatch[1];
+        const qs = approvalDetailMatch[2] ? approvalDetailMatch[2].slice(1) : '';
+        const qsParams: Record<string, string> = {};
+        qs.split('&').forEach(pair => {
+          const [k, v] = pair.split('=');
+          if (k) qsParams[k] = decodeURIComponent(v || '');
+        });
+        navigation.navigate('approval-detail', { id, ...qsParams, ...merged });
+        return;
+      }
+      if (path === '/meeting/my') {
+        navigation.navigate('meeting-my', merged);
         return;
       }
       if (path.startsWith('/meeting/book/')) {
@@ -118,9 +153,27 @@ function useAppRouterHarmony() {
       if (name) navigation.navigate(name, merged);
     },
     replace: (path: string) => {
-      if (path === '/(tabs)/message') navigation.replace('message');
-      else if (path === '/login') navigation.getParent()?.reset?.({ index: 0, routes: [{ name: 'login' }] });
-      else if (path.startsWith('/')) navigation.replace(path.replace(/^\//, '').split('/')[0]);
+      const { CommonActions } = require('@react-navigation/native');
+      if (path === '/(tabs)/message' || path === '/(tabs)') {
+        try {
+          if (typeof navigation.replace === 'function') navigation.replace('message');
+          else navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: '(tabs)' }] }));
+        } catch { /* auth state change will handle navigation */ }
+        return;
+      }
+      if (path === '/login') {
+        try {
+          const parent = navigation.getParent();
+          if (parent?.reset) parent.reset({ index: 0, routes: [{ name: 'login' }] });
+          else navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'login' }] }));
+        } catch { /* auth state change will handle navigation */ }
+        return;
+      }
+      const name = path.replace(/^\//, '').split('/')[0];
+      try {
+        if (typeof navigation.replace === 'function') navigation.replace(name);
+        else navigation.navigate(name);
+      } catch { /* fallback: ignore */ }
     },
     back: () => {
       if ((navigation as any).goBack) (navigation as any).goBack();

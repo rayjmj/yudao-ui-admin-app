@@ -70,6 +70,15 @@ export async function getReport(id: number): Promise<ReportVO> {
   return await get<ReportVO>(`/bpm/report/get?id=${id}`);
 }
 
+function buildQs(params: Record<string, string | number | undefined>): string {
+  const pairs: string[] = [];
+  Object.entries(params).forEach(([k, v]) => {
+    if (v === undefined || v === null || v === '') return;
+    pairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+  });
+  return pairs.join('&');
+}
+
 /** 我提交的汇报分页 */
 export async function getMyReportPage(params: {
   pageNo: number;
@@ -77,12 +86,8 @@ export async function getMyReportPage(params: {
   templateId?: number;
   status?: number;
 }): Promise<PageResult<ReportVO>> {
-  const query = new URLSearchParams();
-  query.set('pageNo', String(params.pageNo));
-  query.set('pageSize', String(params.pageSize));
-  if (params.templateId) query.set('templateId', String(params.templateId));
-  if (params.status !== undefined) query.set('status', String(params.status));
-  return await get<PageResult<ReportVO>>(`/bpm/report/page-my?${query.toString()}`);
+  const qs = buildQs({ pageNo: params.pageNo, pageSize: params.pageSize, templateId: params.templateId, status: params.status });
+  return await get<PageResult<ReportVO>>(`/bpm/report/page-my?${qs}`);
 }
 
 /** 我收到的汇报分页 */
@@ -91,11 +96,8 @@ export async function getReceivedReportPage(params: {
   pageSize: number;
   templateId?: number;
 }): Promise<PageResult<ReportVO>> {
-  const query = new URLSearchParams();
-  query.set('pageNo', String(params.pageNo));
-  query.set('pageSize', String(params.pageSize));
-  if (params.templateId) query.set('templateId', String(params.templateId));
-  return await get<PageResult<ReportVO>>(`/bpm/report/page-received?${query.toString()}`);
+  const qs = buildQs({ pageNo: params.pageNo, pageSize: params.pageSize, templateId: params.templateId });
+  return await get<PageResult<ReportVO>>(`/bpm/report/page-received?${qs}`);
 }
 
 /** 标记已读 */

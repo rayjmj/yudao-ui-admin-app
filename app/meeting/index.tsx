@@ -361,7 +361,7 @@ export default function MeetingRoomListScreen() {
               offset: dateColumnWidth * index,
               index,
             })}
-            initialScrollIndex={selectedIndex >= 0 ? selectedIndex : 180}
+            initialScrollIndex={selectedIndex >= 0 ? Math.floor(selectedIndex / 7) * 7 : Math.floor(180 / 7) * 7}
             contentContainerStyle={styles.dateScrollContent}
             snapToInterval={dateColumnWidth * 7}
             pagingEnabled={false}

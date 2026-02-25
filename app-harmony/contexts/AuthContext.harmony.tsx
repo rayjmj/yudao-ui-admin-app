@@ -9,6 +9,7 @@ import {
   subscribeAuth as subscribeSharedAuth,
   isLoggedIn as isSharedLoggedIn,
 } from '@/src/store/auth';
+import { initUserProfileFromStorage, clearUserProfile } from '@/src/store/userProfile';
 
 const AUTH_STORAGE_KEY = '@yudao_app_auth';
 
@@ -119,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await initAuthFromStorage();
       await initSharedAuth();
+      await initUserProfileFromStorage();
       const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
       if (raw) {
         const payload = JSON.parse(raw) as StoredAuth;
@@ -163,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await clearAuth();
+    await clearUserProfile();
     setIsLoggedIn(false);
   }, []);
 

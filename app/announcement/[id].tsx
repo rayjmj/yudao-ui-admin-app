@@ -33,7 +33,13 @@ function formatDate(s?: string | number): string {
       date = new Date(str);
     }
   }
-  return date.toLocaleString('zh-CN');
+  if (Number.isNaN(date.getTime())) return '';
+  const y = date.getFullYear();
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  const hh = date.getHours();
+  const mm = date.getMinutes();
+  return y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d) + ' ' + (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
 }
 
 const PAGE_HTML_HEAD = `<!DOCTYPE html>

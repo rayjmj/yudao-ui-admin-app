@@ -2,7 +2,7 @@
  * 左侧滑出菜单（企业微信风格）：深蓝底、白字、半透明卡片，层次清晰
  * 用户信息来自本地缓存的登录用户数据，打开时不请求后台。
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -21,7 +21,6 @@ import { useSidebar } from '@/src/contexts/SidebarContext';
 
 const SIDEBAR_WIDTH = Math.min(Dimensions.get('window').width * 0.78, 320);
 
-/** 再浅一度深蓝侧栏 + 白字 */
 const SIDEBAR_BG = '#3a4f6d';
 const SIDEBAR_CARD = 'rgba(255,255,255,0.16)';
 const SIDEBAR_TEXT = '#fff';
@@ -34,11 +33,13 @@ export default function Sidebar() {
   const insets = useSafeAreaInsets();
   const { visible, closeSidebar } = useSidebar();
   const [profile, setProfile] = useState(() => getCachedUserProfile());
-  const [slideAnim] = useState(() => new Animated.Value(-SIDEBAR_WIDTH));
-  const [overlayOpacity] = useState(() => new Animated.Value(0));
+  const slideAnim = useRef(new Animated.Value(-SIDEBAR_WIDTH)).current;
+  const overlayOpacity = useRef(new Animated.Value(0)).current;
+  const hasBeenVisible = useRef(false);
 
   useEffect(() => {
     if (visible) {
+      hasBeenVisible.current = true;
       setProfile(getCachedUserProfile());
       Animated.parallel([
         Animated.timing(slideAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
@@ -59,17 +60,18 @@ export default function Sidebar() {
     router.push('/settings');
   };
 
-  if (!visible) return null;
+  if (!hasBeenVisible.current && !visible) return null;
 
   return (
     <>
       <Animated.View
         style={[styles.overlay, { opacity: overlayOpacity }]}
-        pointerEvents="box-none"
+        pointerEvents={visible ? 'auto' : 'none'}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
       </Animated.View>
       <Animated.View
+        pointerEvents={visible ? 'auto' : 'none'}
         style={[
           styles.drawer,
           { width: SIDEBAR_WIDTH, paddingTop: insets.top + 16, transform: [{ translateX: slideAnim }] },

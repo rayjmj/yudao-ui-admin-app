@@ -1,41 +1,10 @@
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  ScrollView,
-  Pressable,
-  TextInput,
-  StyleSheet,
-  ActivityIndicator,
-  RefreshControl,
-  Modal,
-  Switch,
-  Platform,
-  Alert,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
-import { useAppRouter } from '@/src/platform/useAppRouter';
-import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
-import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
-import { IconFA } from '@/src/platform/IconFA';
-import {
-  getTaskTodoPage,
-  getTaskDonePage,
-  getTaskCopyPage,
-  approveTask,
-  rejectTask,
-  type TaskTodoItem,
-  type TaskDoneItem,
-} from '@/src/services/bpm/task';
-import {
-  getProcessInstanceMyPage,
-  type ProcessInstanceMyItem,
-} from '@/src/services/bpm/processInstance';
-import { getApprovalDrafts } from '@/src/utils/approvalDrafts';
-import { getApprovalCcReadIds, markApprovalCcAsRead } from '@/src/utils/approvalCcReadIds';
 import { useApprovalApplicantFilter } from '@/src/contexts/ApprovalApplicantFilterContext';
+import DateRangePickerModal from '@/src/platform/DateRangePickerModal';
+import { IconFA } from '@/src/platform/IconFA';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import {
   getCategorySimpleList,
   type CategorySimple,
@@ -45,7 +14,36 @@ import {
   getSimpleProcessDefinitionList,
   type ProcessDefinitionItem,
 } from '@/src/services/bpm/definition';
-import DateRangePickerModal from '@/src/platform/DateRangePickerModal';
+import {
+  getProcessInstanceMyPage,
+  type ProcessInstanceMyItem,
+} from '@/src/services/bpm/processInstance';
+import {
+  approveTask,
+  getTaskCopyPage,
+  getTaskDonePage,
+  getTaskTodoPage,
+  rejectTask,
+  type TaskDoneItem,
+  type TaskTodoItem,
+} from '@/src/services/bpm/task';
+import { getApprovalCcReadIds, markApprovalCcAsRead } from '@/src/utils/approvalCcReadIds';
+import { getApprovalDrafts } from '@/src/utils/approvalDrafts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // 流程实例状态（与 Web BpmProcessInstanceStatus 一致）
 const PROCESS_INSTANCE_STATUS_OPTIONS = [
@@ -114,18 +112,16 @@ function formatDateRangeShort(range: [string, string]): string {
 type ApprovalSubTab = 'pending' | 'done' | 'cc';
 
 // ─── 工具 ─────────────────────────────────────────────────────
+function pad2(n: number) { return n < 10 ? '0' + n : String(n); }
+
 function formatTime(s?: string): string {
   if (!s) return '';
   const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return '';
   const now = new Date();
-  if (d.toDateString() === now.toDateString())
-    return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-  return d.toLocaleDateString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate())
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
 /** 卡片右上角时间：固定显示到分钟 MM-DD HH:mm，兼容后端多种格式（含时间戳、2026/2/9 09:57:26 等），保证有值就显示 */
@@ -149,7 +145,7 @@ function formatTimeShort(s?: string | number): string {
     if (raw.length >= 16) return raw.slice(0, 16).replace(/\//g, '-');
     return raw || '—';
   }
-  return d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
 /** 已办任务审批结果：后端返回 status（2=通过 3=拒绝）或 result（1=通过 2=拒绝），统一推导 */

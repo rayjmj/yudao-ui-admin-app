@@ -122,7 +122,9 @@ function formatTimeWeChat(ts?: string): string {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const yesterday = new Date(today.getTime() - 86400000);
     const msgDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const timeStr = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const hh = d.getHours();
+    const mm = d.getMinutes();
+    const timeStr = (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
     if (msgDay.getTime() === today.getTime()) return timeStr;
     if (msgDay.getTime() === yesterday.getTime()) return `昨天 ${timeStr}`;
     const diffDays = Math.floor((today.getTime() - msgDay.getTime()) / 86400000);

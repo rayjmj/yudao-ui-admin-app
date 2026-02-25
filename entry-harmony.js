@@ -3,8 +3,8 @@
  * 仅当 package.json 的 main 指向本文件时使用（即使用 package.harmony.json 安装后）。
  */
 
-// Polyfill: Hermes on HarmonyOS 不支持 URLSearchParams
-if (typeof globalThis.URLSearchParams === 'undefined' || !URLSearchParams.prototype.set) {
+// Polyfill: Hermes on HarmonyOS 的内置 URLSearchParams 可能不完整（toString() 异常），强制覆盖
+{
   globalThis.URLSearchParams = class URLSearchParams {
     _entries = [];
     constructor(init) {

@@ -17,6 +17,15 @@ export interface PageResult<T> {
   total: number;
 }
 
+function buildQs(params: Record<string, string | number | undefined>): string {
+  const pairs: string[] = [];
+  Object.entries(params).forEach(([k, v]) => {
+    if (v === undefined || v === null || v === '') return;
+    pairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+  });
+  return pairs.join('&');
+}
+
 /** 分页查询公告（管理端用，可传 status 筛选） */
 export async function getAnnouncementPage(params: {
   pageNo: number;
@@ -24,12 +33,8 @@ export async function getAnnouncementPage(params: {
   title?: string;
   status?: number;
 }): Promise<PageResult<AnnouncementVO>> {
-  const q = new URLSearchParams();
-  q.set('pageNo', String(params.pageNo));
-  q.set('pageSize', String(params.pageSize));
-  if (params.title) q.set('title', params.title);
-  if (params.status !== undefined) q.set('status', String(params.status));
-  return await get<PageResult<AnnouncementVO>>(`/hr/announcement/page?${q.toString()}`);
+  const qs = buildQs({ pageNo: params.pageNo, pageSize: params.pageSize, title: params.title, status: params.status });
+  return await get<PageResult<AnnouncementVO>>(`/hr/announcement/page?${qs}`);
 }
 
 /** 分页查询公告（仅开启状态，后端强制 status=1，供 App 端使用） */
@@ -38,11 +43,8 @@ export async function getAnnouncementPageOpen(params: {
   pageSize: number;
   title?: string;
 }): Promise<PageResult<AnnouncementVO>> {
-  const q = new URLSearchParams();
-  q.set('pageNo', String(params.pageNo));
-  q.set('pageSize', String(params.pageSize));
-  if (params.title) q.set('title', params.title);
-  return await get<PageResult<AnnouncementVO>>(`/hr/announcement/page-open?${q.toString()}`);
+  const qs = buildQs({ pageNo: params.pageNo, pageSize: params.pageSize, title: params.title });
+  return await get<PageResult<AnnouncementVO>>(`/hr/announcement/page-open?${qs}`);
 }
 
 /** 工作台展示用：仅开启状态，最多 limit 条 */

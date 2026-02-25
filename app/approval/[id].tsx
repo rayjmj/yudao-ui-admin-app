@@ -32,7 +32,10 @@ import { getUserId } from '@/src/store/auth';
 
 function formatTime(s?: string): string {
   if (!s) return '';
-  return new Date(s).toLocaleString('zh-CN');
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  const pad = (n: number) => n < 10 ? '0' + n : String(n);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
 // 流程实例状态：与后端 BpmProcessInstanceStatus 一致

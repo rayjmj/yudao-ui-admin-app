@@ -307,10 +307,10 @@ export async function notifyMessageSent(
 ): Promise<void> {
   try {
     const preview = msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
-    const params = new URLSearchParams({ roomId, msg: preview });
-    if (ts) params.set('ts', ts);
+    const pairs = [`roomId=${encodeURIComponent(roomId)}`, `msg=${encodeURIComponent(preview)}`];
+    if (ts) pairs.push(`ts=${encodeURIComponent(ts)}`);
     await post<void>(
-      '/system/rocket-chat/notify-message-sent?' + params.toString(),
+      '/system/rocket-chat/notify-message-sent?' + pairs.join('&'),
       undefined
     );
   } catch {
@@ -321,8 +321,8 @@ export async function notifyMessageSent(
 /** 撤回/删除消息（仅本人消息可撤回，走后端） */
 export async function deleteMessage(msgId: string, roomId: string): Promise<boolean> {
   try {
-    const q = new URLSearchParams({ msgId, roomId });
-    const res = await post<boolean>(`/system/rocket-chat/message-delete?${q.toString()}`, undefined);
+    const qs = `msgId=${encodeURIComponent(msgId)}&roomId=${encodeURIComponent(roomId)}`;
+    const res = await post<boolean>(`/system/rocket-chat/message-delete?${qs}`, undefined);
     return res === true;
   } catch {
     return false;
@@ -351,8 +351,8 @@ export async function getMessageReadReceipts(messageId: string): Promise<ReadRec
 /** 编辑消息（走后端） */
 export async function updateMessage(msgId: string, roomId: string, text: string): Promise<RcMessage | null> {
   try {
-    const q = new URLSearchParams({ msgId, roomId, text });
-    const res = await post<RcMessage | Record<string, unknown>>(`/system/rocket-chat/message-update?${q.toString()}`, undefined);
+    const qs = `msgId=${encodeURIComponent(msgId)}&roomId=${encodeURIComponent(roomId)}&text=${encodeURIComponent(text)}`;
+    const res = await post<RcMessage | Record<string, unknown>>(`/system/rocket-chat/message-update?${qs}`, undefined);
     if (res && typeof res === 'object' && '_id' in res) return res as RcMessage;
     return null;
   } catch {

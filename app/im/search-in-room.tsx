@@ -23,12 +23,16 @@ function formatTime(ts?: string): string {
   if (!ts) return '';
   try {
     const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return ts;
     const now = new Date();
+    const hh = d.getHours();
+    const mm = d.getMinutes();
+    const timeStr = (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
     const isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    if (isToday) {
-      return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-    }
-    return d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    if (isToday) return timeStr;
+    const mo = d.getMonth() + 1;
+    const da = d.getDate();
+    return (mo < 10 ? '0' + mo : mo) + '-' + (da < 10 ? '0' + da : da) + ' ' + timeStr;
   } catch {
     return ts;
   }

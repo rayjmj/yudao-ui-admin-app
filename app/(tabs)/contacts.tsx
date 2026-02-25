@@ -91,10 +91,12 @@ export default function ContactsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const sectionListRef = useRef<SectionList>(null);
-  /** 字母块在窗口中的位置，用于触摸映射。使用 measureInWindow 保证 Android/iOS 及各尺寸设备坐标一致 */
+  /** 字母块在窗口中的位置，用于触摸映射 */
   const letterBlockWindow = useRef<{ top: number; height: number; measured: boolean }>({ top: 0, height: 1, measured: false });
+  /** letterBlock 在 letterIndex 父容器中的 Y 偏移（用于 locationY 计算） */
+  const letterBlockLayoutY = useRef(0);
   const letterBlockRef = useRef<View>(null);
-  const [activeLetter, setActiveLetter] = useState<string | null>(null); // 仅在触摸时高亮，默认无选中
+  const [activeLetter, setActiveLetter] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -202,9 +204,9 @@ export default function ContactsScreen() {
     [getSectionIndexForLetter]
   );
 
-  /* 字母块布局：使用 measureInWindow 获取窗口坐标，Android 上 pageY 与窗口坐标一致，保证滑动定位准确 */
-  const onLetterBlockLayout = useCallback(() => {
-    // Android 布局可能稍有延迟，下一帧再测量确保坐标准确
+  /* 字母块布局：记录 letterBlock 在父容器中的 Y 偏移 + 窗口坐标 */
+  const onLetterBlockLayout = useCallback((e: LayoutChangeEvent) => {
+    letterBlockLayoutY.current = e.nativeEvent.layout.y;
     const doMeasure = () => {
       letterBlockRef.current?.measureInWindow((_x, top, _w, height) => {
         if (height > 0) {
@@ -212,34 +214,34 @@ export default function ContactsScreen() {
         }
       });
     };
-    if (Platform.OS === 'android') {
-      requestAnimationFrame(() => requestAnimationFrame(doMeasure));
-    } else {
-      doMeasure();
-    }
+    requestAnimationFrame(() => requestAnimationFrame(doMeasure));
   }, []);
 
-  /* 根据触摸位置计算当前字母索引：使用 pageY（窗口坐标），Android 滑动时 locationY 不可靠 */
+  /* 根据触摸位置计算当前字母索引 */
   const getLetterFromTouch = useCallback(
     (evt: GestureResponderEvent | { nativeEvent: NativeTouchEvent }) => {
       const nativeEvt = evt.nativeEvent as NativeTouchEvent & { pageY?: number; locationY?: number };
       const { top, height, measured } = letterBlockWindow.current;
       if (height <= 0) return LETTERS[0];
-      // 优先使用 pageY，与 measureInWindow 同坐标系，Android 滑动时定位准确
-      const pageY = nativeEvt.pageY;
+
       let relativeYInBlock: number;
-      if (measured && typeof pageY === 'number') {
+      const platformOS = (Platform as any).OS as string;
+
+      // locationY 是相对于 responder（letterIndex）的 Y 坐标
+      // letterBlock 在 letterIndex 中有 justifyContent:center 产生偏移，需要减去
+      const locationY = nativeEvt.locationY;
+      if (typeof locationY === 'number') {
+        relativeYInBlock = locationY - letterBlockLayoutY.current;
+      } else if (measured && typeof nativeEvt.pageY === 'number') {
         let effectiveTop = top;
-        // Android：measureInWindow 的 Y 可能扣除了状态栏，pageY 未扣，需加回以对齐
-        if (Platform.OS === 'android' && typeof StatusBar.currentHeight === 'number') {
+        if (platformOS === 'android' && typeof StatusBar.currentHeight === 'number') {
           effectiveTop = top + StatusBar.currentHeight;
         }
-        relativeYInBlock = pageY - effectiveTop;
+        relativeYInBlock = nativeEvt.pageY - effectiveTop;
       } else {
-        const locationY = nativeEvt.locationY ?? 0;
-        relativeYInBlock = locationY;
+        relativeYInBlock = 0;
       }
-      // 用 round 使每个字母命中区居中，避免边界处选中下一字母（如点 Q 得 R）
+
       const rawIndex = (relativeYInBlock / height) * (LETTERS.length - 1);
       const index = Math.round(rawIndex);
       const clamped = Math.max(0, Math.min(LETTERS.length - 1, index));

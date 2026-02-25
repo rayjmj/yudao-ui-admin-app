@@ -1,33 +1,285 @@
 /**
- * expo-audio shim for HarmonyOS RNOH builds.
+ * expo-audio shim for HarmonyOS — 对接 HarmonyAudioModule 原生 TurboModule
+ * 提供真实的 AVRecorder 录音和 AVPlayer 播放能力。
  */
+var React = require('react');
+var RN = require('react-native');
+
+var NativeAudio = null;
+try {
+  NativeAudio = RN.TurboModuleRegistry
+    ? RN.TurboModuleRegistry.get('HarmonyAudioModule')
+    : null;
+  if (!NativeAudio && RN.NativeModules) {
+    NativeAudio = RN.NativeModules.HarmonyAudioModule || null;
+  }
+} catch (_) {}
+
 function noop() {}
 
-const Sound = {
-  createAsync: async () => ({ sound: { playAsync: noop, stopAsync: noop, unloadAsync: noop, setPositionAsync: noop, getStatusAsync: async () => ({ isLoaded: false }) } }),
+/* ── 权限 ── */
+
+function requestRecordingPermissionsAsync() {
+  if (!NativeAudio) {
+    return Promise.resolve({ granted: true, status: 'granted', canAskAgain: true, expires: 'never' });
+  }
+  return new Promise(function (resolve) {
+    NativeAudio.requestMicPermission(function (err, granted) {
+      if (err || !granted) {
+        resolve({ granted: false, status: 'denied', canAskAgain: true, expires: 'never' });
+      } else {
+        resolve({ granted: true, status: 'granted', canAskAgain: true, expires: 'never' });
+      }
+    });
+  });
+}
+
+function setAudioModeAsync() {
+  return Promise.resolve();
+}
+
+/* ── 录音 ── */
+
+var RecordingPresets = { HIGH_QUALITY: {} };
+var RecordingOptionsPresets = { HIGH_QUALITY: {} };
+
+function useAudioRecorder(_preset) {
+  var stateRef = React.useRef({
+    uri: null,
+    _recording: false,
+    _startTime: 0,
+    _durationMs: 0,
+  });
+
+  var recorder = React.useMemo(function () {
+    return {
+      prepareToRecordAsync: function () {
+        if (!NativeAudio) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+          NativeAudio.prepareRecorder(function (err) {
+            if (err) reject(new Error(err));
+            else resolve();
+          });
+        });
+      },
+
+      record: function () {
+        stateRef.current._recording = true;
+        stateRef.current._startTime = Date.now();
+        stateRef.current.uri = null;
+        stateRef.current._durationMs = 0;
+        if (NativeAudio) {
+          NativeAudio.startRecording(function (err) {
+            if (err) {
+              stateRef.current._recording = false;
+            }
+          });
+        }
+      },
+
+      stop: function () {
+        stateRef.current._recording = false;
+        var elapsed = Date.now() - stateRef.current._startTime;
+        if (!NativeAudio) {
+          stateRef.current._durationMs = elapsed;
+          return Promise.resolve();
+        }
+        return new Promise(function (resolve, reject) {
+          NativeAudio.stopRecording(function (err, uri, durationMs) {
+            if (err) {
+              stateRef.current._durationMs = elapsed;
+              reject(new Error(err));
+            } else {
+              stateRef.current.uri = uri;
+              stateRef.current._durationMs = durationMs || elapsed;
+              resolve();
+            }
+          });
+        });
+      },
+
+      get uri() {
+        return stateRef.current.uri;
+      },
+
+      _getState: function () {
+        return stateRef.current;
+      },
+    };
+  }, []);
+
+  return recorder;
+}
+
+function useAudioRecorderState(recorder, intervalMs) {
+  var interval = intervalMs || 500;
+  var pair = React.useState({
+    isRecording: false,
+    durationMillis: 0,
+    isDoneRecording: false,
+  });
+  var state = pair[0];
+  var setState = pair[1];
+
+  React.useEffect(
+    function () {
+      if (!recorder || !recorder._getState) return;
+      var iv = setInterval(function () {
+        var s = recorder._getState();
+        if (s._recording && s._startTime > 0) {
+          setState({
+            isRecording: true,
+            durationMillis: Date.now() - s._startTime,
+            isDoneRecording: false,
+          });
+        } else {
+          setState(function (prev) {
+            if (prev.isRecording) {
+              return {
+                isRecording: false,
+                durationMillis: s._durationMs || prev.durationMillis,
+                isDoneRecording: true,
+              };
+            }
+            return prev;
+          });
+        }
+      }, interval);
+      return function () {
+        clearInterval(iv);
+      };
+    },
+    [recorder, interval],
+  );
+
+  return state;
+}
+
+/* ── 播放 ── */
+
+function createAudioPlayer(url) {
+  var _playing = false;
+  var _currentTime = 0;
+  var _duration = 0;
+  var _destroyed = false;
+  var _listeners = {};
+  var _pollTimer = null;
+
+  function pollStatus() {
+    if (_destroyed || !NativeAudio) return;
+    NativeAudio.getPlayerStatus(function (_err, playing, currentTimeMs, durationMs, finished) {
+      if (_destroyed) return;
+      _playing = playing;
+      _currentTime = (currentTimeMs || 0) / 1000;
+      _duration = (durationMs || 0) / 1000;
+
+      if (finished) {
+        var cbs = _listeners['playbackStatusUpdate'];
+        if (cbs) {
+          cbs.forEach(function (cb) {
+            try {
+              cb({ didJustFinish: true, playing: false, currentTime: _currentTime });
+            } catch (_) {}
+          });
+        }
+      }
+    });
+    _pollTimer = setTimeout(pollStatus, 120);
+  }
+
+  if (NativeAudio) {
+    NativeAudio.startPlayer(url, function () {});
+  }
+  pollStatus();
+
+  return {
+    play: function () {
+      // AVPlayer auto-plays on creation (prepared → play), no-op here
+    },
+
+    stop: function () {
+      _playing = false;
+      if (NativeAudio) NativeAudio.stopPlayer(function () {});
+    },
+
+    remove: function () {
+      _destroyed = true;
+      _playing = false;
+      if (_pollTimer) {
+        clearTimeout(_pollTimer);
+        _pollTimer = null;
+      }
+      if (NativeAudio) NativeAudio.releasePlayer(function () {});
+    },
+
+    get playing() {
+      return _playing;
+    },
+    get currentTime() {
+      return _currentTime;
+    },
+    get duration() {
+      return _duration;
+    },
+
+    addListener: function (event, callback) {
+      if (!_listeners[event]) _listeners[event] = [];
+      _listeners[event].push(callback);
+      return {
+        remove: function () {
+          _listeners[event] = (_listeners[event] || []).filter(function (cb) {
+            return cb !== callback;
+          });
+        },
+      };
+    },
+  };
+}
+
+/* ── 兼容 API（其他页面可能引用） ── */
+
+var Sound = {
+  createAsync: function () {
+    return Promise.resolve({
+      sound: {
+        playAsync: noop,
+        stopAsync: noop,
+        unloadAsync: noop,
+        setPositionAsync: noop,
+        getStatusAsync: function () {
+          return Promise.resolve({ isLoaded: false });
+        },
+      },
+    });
+  },
 };
 
 function useAudioPlayer() {
-  return { play: noop, pause: noop, stop: noop, seekTo: noop, duration: 0, currentTime: 0, isPlaying: false };
+  return {
+    play: noop,
+    pause: noop,
+    stop: noop,
+    seekTo: noop,
+    duration: 0,
+    currentTime: 0,
+    isPlaying: false,
+  };
 }
 
-function useAudioRecorder() {
-  return { record: noop, stop: noop, getURI: () => null, prepareToRecordAsync: noop, startAsync: noop, stopAndUnloadAsync: noop };
-}
-
-const AudioModule = {
-  setAudioModeAsync: noop,
+var AudioModule = {
+  setAudioModeAsync: setAudioModeAsync,
   setIsEnabledAsync: noop,
 };
 
-const RecordingOptionsPresets = {
-  HIGH_QUALITY: {},
-};
-
 module.exports = {
-  Sound,
-  useAudioPlayer,
-  useAudioRecorder,
-  AudioModule,
-  RecordingOptionsPresets,
+  Sound: Sound,
+  useAudioPlayer: useAudioPlayer,
+  useAudioRecorder: useAudioRecorder,
+  useAudioRecorderState: useAudioRecorderState,
+  createAudioPlayer: createAudioPlayer,
+  setAudioModeAsync: setAudioModeAsync,
+  requestRecordingPermissionsAsync: requestRecordingPermissionsAsync,
+  AudioModule: AudioModule,
+  RecordingPresets: RecordingPresets,
+  RecordingOptionsPresets: RecordingOptionsPresets,
 };

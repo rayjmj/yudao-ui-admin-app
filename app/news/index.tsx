@@ -31,7 +31,11 @@ function formatDate(s?: string | number): string {
       date = new Date(str);
     }
   }
-  return date.toLocaleDateString('zh-CN');
+  if (Number.isNaN(date.getTime())) return '';
+  const y = date.getFullYear();
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  return y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d);
 }
 
 export default function NewsListScreen() {

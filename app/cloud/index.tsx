@@ -28,6 +28,15 @@ import type { CloudFolderVO, CloudFileVO, CloudFolderCreateReqVO } from '@/src/s
 import type { CloudShareVO } from '@/src/services/cloud/share';
 import type { CloudRecycleItemVO } from '@/src/services/cloud/recycle';
 
+function fmtDate(s: string | number): string {
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  return y + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
+}
+
 /* ============== 顶部 Tab 定义 ============== */
 type TopTab = 'files' | 'shares' | 'recycle';
 
@@ -414,8 +423,8 @@ export default function CloudScreen() {
                     浏览 {s.viewCount}  下载 {s.downloadCount}
                   </Text>
                   <Text style={styles.shareMetaText}>
-                    {s.createTime ? new Date(s.createTime).toLocaleDateString() : ''}
-                    {s.expireTime ? ` · 过期 ${new Date(s.expireTime).toLocaleDateString()}` : ' · 永久有效'}
+                    {s.createTime ? fmtDate(s.createTime) : ''}
+                    {s.expireTime ? ` · 过期 ${fmtDate(s.expireTime)}` : ' · 永久有效'}
                   </Text>
                 </View>
                 {s.status === 1 && (
@@ -466,7 +475,7 @@ export default function CloudScreen() {
                       <Text style={styles.rowName} numberOfLines={1}>{item.resourceName}</Text>
                       <Text style={styles.recycleMeta}>
                         {item.size > 0 ? formatFileSize(item.size) + ' · ' : ''}
-                        {item.deletedTime ? new Date(item.deletedTime).toLocaleDateString() : ''} 删除
+                        {item.deletedTime ? fmtDate(item.deletedTime) : ''} 删除
                         {item.deletedByName ? ` · ${item.deletedByName}` : ''}
                       </Text>
                     </View>

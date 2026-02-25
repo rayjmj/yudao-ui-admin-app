@@ -9,7 +9,7 @@
 - **根配置**：`build-profile.json5`、`hvigorfile.ts`、`oh-package.json5`、`hvigor/hvigor-config.json5`
 - **entry 模块**：`entry/build-profile.json5`（含 C++ 外部构建）、`entry/hvigorfile.ts`
 - **C++**：`entry/src/main/cpp/CMakeLists.txt`、`PackageProvider.cpp`，依赖 `oh_modules/@rnoh/react-native-openharmony`
-- **ArkTS**：`EntryAbility`（继承 RNAbility）、`RNPackagesFactory.ets`、`pages/Index.ets`（RNApp，appKey: yudao-ui-admin-app）
+- **ArkTS**：`EntryAbility`（继承 RNAbility）、`RNPackagesFactory.ets`、`pages/Index.ets`（RNApp，appKey: yudao-ui-admin-app）、`audio/AudioTurboModule.ts`（原生录音/播放 TurboModule）
 - **资源**：`module.json5`、`main_pages.json`、`string.json`、`color.json`，`rawfile/` 用于放置 Metro bundle
 - **AppScope**：`app.json5`（bundleName: com.yudao.uiadmin.app）、`resources`
 

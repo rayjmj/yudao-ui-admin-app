@@ -2,17 +2,22 @@
  * 鸿蒙端主栈：与 app/_layout Stack 对应，全部 1:1 复用 app/ 页面组件（经 platform 抽象层）。
  */
 import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { createStackNavigator } from '@react-navigation/stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Theme } from '../../constants/theme';
+import { useAppRouter } from '../../src/platform/useAppRouter';
 import { TabNavigator } from './TabNavigator';
 import { PlaceholderScreen } from '../screens/PlaceholderScreen';
 import LoginScreen from '../../app/login';
 
 import ApprovalScreen from '../../app/approval/index';
 import ApprovalDetailScreen from '../../app/approval/[id]';
-import AttendanceScreen from '../../app/attendance/index';
-import ReportIndexScreen from '../../app/report/(tabs)/index';
-import ReportDetailScreen from '../../app/report/detail/[id]';
-import ReportCreateScreen from '../../app/report/create/[templateId]';
+import ApprovalCreateScreen from '../../app/approval/create/[definitionId]';
+import ApprovalSelectApprovers from '../../app/approval/select-approvers';
+import ApprovalSelectApplicant from '../../app/approval/select-applicant';
+import AttendanceTabs from './AttendanceTabs';
+import ReportModule from './ReportTabs';
 import ContactDetailScreen from '../../app/contact-detail/[id]';
 import OrgStructureScreen from '../../app/org-structure';
 import NotifyListScreen from '../../app/notify/index';
@@ -38,46 +43,97 @@ import ImForwardScreen from '../../app/im/forward';
 import ImSearchInRoomScreen from '../../app/im/search-in-room';
 import ImGroupSearchMembersScreen from '../../app/im/group-search-members';
 import AddGroupMembersScreen from '../../app/im/group/add-members/[roomId]';
+import GroupCreateScreen from '../../app/group/create';
 
 const Stack = createStackNavigator();
 
+function CustomHeader({ title }: { title: string }) {
+  const insets = useSafeAreaInsets();
+  const router = useAppRouter();
+  return (
+    <View style={[hStyles.header, { paddingTop: insets.top }]}>
+      <View style={hStyles.headerInner}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          activeOpacity={0.5}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          style={hStyles.backBtn}
+        >
+          <Text style={hStyles.backArrow}>{'‹'}</Text>
+        </TouchableOpacity>
+        <Text style={hStyles.headerTitle}>{title}</Text>
+        <View style={hStyles.backBtn} />
+      </View>
+    </View>
+  );
+}
+
+const hStyles = StyleSheet.create({
+  header: { backgroundColor: Theme.bgWhite },
+  headerInner: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  backBtn: {
+    width: 32,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  backArrow: {
+    fontSize: 32,
+    lineHeight: 34,
+    color: Theme.textPrimary,
+    fontWeight: '300',
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '600',
+    color: Theme.textPrimary,
+  },
+});
+
 export function MainStack() {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: true }}>
-      <Stack.Screen name="(tabs)" component={TabNavigator} options={{ headerShown: false }} />
-      <Stack.Screen name="approval" component={ApprovalScreen} options={{ title: '审批' }} />
-      <Stack.Screen name="approval-detail" component={ApprovalDetailScreen} options={{ title: '审批详情' }} />
-      <Stack.Screen name="attendance" component={AttendanceScreen} options={{ title: '打卡' }} />
-      <Stack.Screen name="report" component={ReportIndexScreen} options={{ title: '汇报' }} />
-      <Stack.Screen name="report-detail" component={ReportDetailScreen} options={{ title: '汇报详情' }} />
-      <Stack.Screen name="report-create" component={ReportCreateScreen} options={{ title: '写汇报' }} />
-      <Stack.Screen name="contact-detail" component={ContactDetailScreen} options={{ title: '联系人' }} />
-      <Stack.Screen name="org-structure" component={OrgStructureScreen} options={{ title: '组织架构' }} />
-      <Stack.Screen name="group" component={PlaceholderScreen} options={{ title: 'group' }} />
-      <Stack.Screen name="group-add-members" component={AddGroupMembersScreen} options={{ title: '添加群成员' }} />
-      <Stack.Screen name="im-room" component={ImRoomScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="im-group" component={ImGroupScreen} options={{ title: '群聊信息' }} />
-      <Stack.Screen name="im-room-detail" component={ImRoomDetailScreen} options={{ title: '聊天详情' }} />
-      <Stack.Screen name="im-forward" component={ImForwardScreen} options={{ title: '转发' }} />
-      <Stack.Screen name="im-search-in-room" component={ImSearchInRoomScreen} options={{ title: '查找聊天内容' }} />
-      <Stack.Screen name="im-group-search-members" component={ImGroupSearchMembersScreen} options={{ title: '搜索群成员' }} />
-      <Stack.Screen name="notify" component={NotifyListScreen} options={{ title: '工作通知' }} />
-      <Stack.Screen name="notify-detail" component={NotifyDetailScreen} options={{ title: '通知详情' }} />
-      <Stack.Screen name="meeting" component={MeetingRoomListScreen} options={{ title: '会议室' }} />
-      <Stack.Screen name="meeting-book" component={MeetingBookScreen} options={{ title: '预约会议室' }} />
-      <Stack.Screen name="meeting-my" component={MeetingMyScreen} options={{ title: '我的预约' }} />
-      <Stack.Screen name="cloud" component={CloudScreen} options={{ title: '企业云盘' }} />
-      <Stack.Screen name="announcement" component={AnnouncementListScreen} options={{ title: '公告' }} />
-      <Stack.Screen name="announcement-detail" component={AnnouncementDetailScreen} options={{ title: '公告详情' }} />
-      <Stack.Screen name="news" component={NewsListScreen} options={{ title: '新闻' }} />
-      <Stack.Screen name="news-detail" component={NewsDetailScreen} options={{ title: '新闻详情' }} />
-      <Stack.Screen name="search" component={SearchScreen} options={{ title: '搜索', headerShown: false }} />
-      <Stack.Screen name="scan" component={ScanScreen} options={{ title: '扫一扫' }} />
-      <Stack.Screen name="login" component={LoginScreen} options={{ title: '登录' }} />
-      <Stack.Screen name="agreement" component={AgreementScreen} options={{ title: '协议' }} />
-      <Stack.Screen name="phone-code" component={PhoneCodeScreen} options={{ title: '区号' }} />
-      <Stack.Screen name="settings" component={SettingsScreen} options={{ title: '设置', headerShown: false }} />
-      <Stack.Screen name="modal" component={ModalScreen} options={{ title: 'Modal' }} />
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" component={TabNavigator} />
+      <Stack.Screen name="approval" component={ApprovalScreen} />
+      <Stack.Screen name="approval-detail" component={ApprovalDetailScreen} />
+      <Stack.Screen name="approval-create" component={ApprovalCreateScreen} />
+      <Stack.Screen name="approval-select-approvers" component={ApprovalSelectApprovers} />
+      <Stack.Screen name="approval-select-applicant" component={ApprovalSelectApplicant} />
+      <Stack.Screen name="attendance" component={AttendanceTabs} />
+      <Stack.Screen name="report" component={ReportModule} />
+      <Stack.Screen name="contact-detail" component={ContactDetailScreen} options={{ headerShown: true, header: () => <CustomHeader title="人员详情" /> }} />
+      <Stack.Screen name="org-structure" component={OrgStructureScreen} />
+      <Stack.Screen name="group-create" component={GroupCreateScreen} />
+      <Stack.Screen name="group-add-members" component={AddGroupMembersScreen} />
+      <Stack.Screen name="im-room" component={ImRoomScreen} />
+      <Stack.Screen name="im-group" component={ImGroupScreen} />
+      <Stack.Screen name="im-room-detail" component={ImRoomDetailScreen} />
+      <Stack.Screen name="im-forward" component={ImForwardScreen} />
+      <Stack.Screen name="im-search-in-room" component={ImSearchInRoomScreen} />
+      <Stack.Screen name="im-group-search-members" component={ImGroupSearchMembersScreen} />
+      <Stack.Screen name="notify" component={NotifyListScreen} options={{ headerShown: true, header: () => <CustomHeader title="工作通知" /> }} />
+      <Stack.Screen name="notify-detail" component={NotifyDetailScreen} options={{ headerShown: true, header: () => <CustomHeader title="通知详情" /> }} />
+      <Stack.Screen name="meeting" component={MeetingRoomListScreen} />
+      <Stack.Screen name="meeting-book" component={MeetingBookScreen} />
+      <Stack.Screen name="meeting-my" component={MeetingMyScreen} />
+      <Stack.Screen name="cloud" component={CloudScreen} />
+      <Stack.Screen name="announcement" component={AnnouncementListScreen} />
+      <Stack.Screen name="announcement-detail" component={AnnouncementDetailScreen} />
+      <Stack.Screen name="news" component={NewsListScreen} />
+      <Stack.Screen name="news-detail" component={NewsDetailScreen} />
+      <Stack.Screen name="search" component={SearchScreen} />
+      <Stack.Screen name="scan" component={ScanScreen} />
+      <Stack.Screen name="login" component={LoginScreen} />
+      <Stack.Screen name="agreement" component={AgreementScreen} />
+      <Stack.Screen name="phone-code" component={PhoneCodeScreen} />
+      <Stack.Screen name="settings" component={SettingsScreen} />
+      <Stack.Screen name="modal" component={ModalScreen} />
     </Stack.Navigator>
   );
 }

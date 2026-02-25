@@ -151,7 +151,9 @@ function formatTimeDivider(ts: string): string {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const yest = new Date(today.getTime() - 86400000);
     const msgD = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const t = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    const hh = d.getHours();
+    const mm = d.getMinutes();
+    const t = (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
     if (msgD.getTime() === today.getTime()) return t;
     if (msgD.getTime() === yest.getTime()) return `昨天 ${t}`;
     if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日 ${t}`;
@@ -286,7 +288,7 @@ function ImRoomContent() {
   /** 正在编辑的消息 */
   const [editMsg, setEditMsg] = useState<RcMessage | null>(null);
   const [editText, setEditText] = useState('');
-  const msgMeasureRef = useRef<Record<string, { measure: (f: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void } | null>>({});
+  const msgMeasureRef = useRef<Record<string, { measure?: (f: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void; measureInWindow?: (f: (x: number, y: number, w: number, h: number) => void) => void } | null>>({});
   const { width: winW, height: winH } = useWindowDimensions();
   const [menuRenderedHeight, setMenuRenderedHeight] = useState(72); // 菜单实际高度，消除与气泡间空隙
   /** 已读回执：msgId -> 是否已读（仅私聊自己的消息） */
@@ -997,15 +999,18 @@ function ImRoomContent() {
     });
   }, [messages]);
 
-  const onViewableItemsChanged = useCallback(
+  const trimSelectionRef = useRef(trimSelectionToVisibleRange);
+  trimSelectionRef.current = trimSelectionToVisibleRange;
+  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 60 });
+
+  const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
       viewableIndicesRef.current = new Set(
         viewableItems.map((v) => v.index).filter((i): i is number => i != null)
       );
-      trimSelectionToVisibleRange();
-    },
-    [trimSelectionToVisibleRange]
-  );
+      trimSelectionRef.current();
+    }
+  ).current;
 
   /** 选择到这里：只选勾选消息与按钮位置之间的消息；按钮下面的消息（index < minVis）一律取消勾选（列表 inverted，index 0=最新，minVis=底部可见） */
   const handleSelectToHere = useCallback(() => {
@@ -1418,22 +1423,18 @@ function ImRoomContent() {
     );
 
     const isSelected = multiSelectMode && selectedMsgIds.has(item._id);
-    const handleMsgLongPress = () => {
+    const handleMsgLongPress = (e?: { nativeEvent?: { pageX?: number; pageY?: number; locationX?: number; locationY?: number } }) => {
       if (multiSelectMode) return;
       setLongPressMsg(item);
-      const ref = msgMeasureRef.current[item._id] as { measure?: (f: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void } | null;
-      const doMeasure = () => {
-        if (ref?.measure) {
-          ref.measure((_x, _y, w, h, pageX, pageY) => {
-            setMenuPosition({ x: pageX, y: pageY, w, h });
-          });
-        } else {
-          setMenuPosition(null);
-        }
-      };
-      InteractionManager.runAfterInteractions(() => {
-        requestAnimationFrame(doMeasure);
-      });
+      const pageX = e?.nativeEvent?.pageX;
+      const pageY = e?.nativeEvent?.pageY;
+      const locY = e?.nativeEvent?.locationY ?? 0;
+      if (pageX != null && pageY != null && pageY > 0) {
+        const bubbleTop = pageY - locY;
+        setMenuPosition({ x: pageX, y: bubbleTop, w: 0, h: 0 });
+      } else {
+        setMenuPosition(null);
+      }
     };
     const toggleSelect = () => {
       if (!multiSelectMode) return;
@@ -1732,7 +1733,7 @@ function ImRoomContent() {
               loadMoreHistory();
             }}
             onEndReachedThreshold={0.2}
-            viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+            viewabilityConfig={viewabilityConfigRef.current}
             onViewableItemsChanged={onViewableItemsChanged}
             onMomentumScrollEnd={trimSelectionToVisibleRange}
             onScrollEndDrag={trimSelectionToVisibleRange}
@@ -2006,12 +2007,14 @@ function ImRoomContent() {
           <Pressable style={s.actionMenuOverlay} onPress={closeMenu}>
             {menuPosition && (() => {
               const menuWidth = 280;
-              const offsetAbove = menuRenderedHeight;
-              let top = menuPosition.y - offsetAbove;
+              const gap = 6;
+              let top = menuPosition.y - menuRenderedHeight - gap;
               const minTop = insets.top + 12;
               const maxTop = winH - menuRenderedHeight - insets.bottom - 20;
               top = Math.max(minTop, Math.min(top, maxTop));
-              const leftRaw = menuPosition.x + menuPosition.w / 2 - menuWidth / 2;
+              const leftRaw = menuPosition.w > 0
+                ? menuPosition.x + menuPosition.w / 2 - menuWidth / 2
+                : menuPosition.x - menuWidth / 2;
               const left = Math.max(12, Math.min(leftRaw, winW - menuWidth - 12));
               return (
               <Pressable
