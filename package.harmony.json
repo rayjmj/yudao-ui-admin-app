@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "鸿蒙 RNOH 分支依赖：RN 0.72 + RNOH，无 Expo。使用方式见 docs/PLAN_A_HARMONYOS_RNOH.md 阶段 2",
-  "main": "index.js",
+  "main": "entry-harmony.js",
   "scripts": {
     "start": "react-native start",
     "codegen": "react-native codegen-harmony --cpp-output-path ./harmony/entry/src/main/cpp/generated --rnoh-module-path ./harmony/entry/oh_modules/@rnoh/react-native-openharmony"

@@ -29,7 +29,13 @@
 ## 与本仓库的关系
 
 - **main 分支**：不包含 harmony 构建，仅 iOS/Android（Expo + RN 0.81）。
-- **harmony-rnoh 分支**：在鸿蒙侧使用 RN 0.72 + RNOH，JS 业务与 `src/`、`app/` 共享；入口与依赖差异见 [PLAN_A](docs/PLAN_A_HARMONYOS_RNOH.md)。
+- **harmony-rnoh 分支**：在鸿蒙侧使用 RN 0.72 + RNOH，JS 业务与 `src/`、`app/` 共享；入口为 **entry-harmony.js** + **App.harmony.tsx**（裸 RN + React Navigation），无 Expo。依赖与脚本见 [PLAN_A](docs/PLAN_A_HARMONYOS_RNOH.md)。
+
+## 鸿蒙侧首次跑 Metro（阶段 2 后）
+
+1. 执行 `./scripts/install-harmony-deps.sh`（会备份并替换为 package.harmony.json 后 `npm install`）。
+2. 若需 Babel：`cp babel.config.harmony.js babel.config.js`。
+3. 启动 Metro：`npm start`（即 `react-native start`），鸿蒙设备/模拟器加载 bundle 入口为 **entry-harmony.js**。
 
 ## 环境与 Codegen
 

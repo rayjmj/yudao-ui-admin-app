@@ -113,8 +113,8 @@
 3. 保留的通用依赖（先不替换原生实现）：`react`、`react-native`、`@react-navigation/native`、`react-native-screens`、`react-native-safe-area-context`、业务相关纯 JS 库（如 `pinyin-pro`）。Expo 相关全部移除或改为 stub/条件引用。
 
 **任务清单**：
-- [ ] 鸿蒙分支可 `npm install` 且 `npx react-native start`（或 RNOH 指定命令）能启动 Metro。
-- [ ] 鸿蒙端加载的 bundle 入口为裸 RN 的 `AppRegistry.registerComponent('App', () => App)`，不依赖 `expo-router/entry`。
+- [x] 鸿蒙分支可 `npm install`（使用 `./scripts/install-harmony-deps.sh` 切换为 package.harmony.json）且 `npm start` 能启动 Metro。
+- [x] 鸿蒙端加载的 bundle 入口为 **entry-harmony.js**（`AppRegistry.registerComponent`），根组件为 **App.harmony.tsx**（React Navigation 最小栈），不依赖 `expo-router/entry`。
 
 ### 4.3 路由从 expo-router 迁移到 React Navigation
 
