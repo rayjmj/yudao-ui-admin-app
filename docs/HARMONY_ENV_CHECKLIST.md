@@ -23,9 +23,10 @@
 
 ## 首次使用前
 
-- [ ] 从 RNOH 官方/社区获取 **RN 0.72 + Harmony 模板**，将其中 `harmony/` 复制到本仓覆盖占位，或按 [PLAN_A 阶段 1](PLAN_A_HARMONYOS_RNOH.md) 从零搭建
-- [ ] 在项目根目录执行 `npm run codegen`（需先安装 RNOH 依赖，见 harmony/README.md）
-- [ ] 用 DevEco 打开 `harmony/`，能成功构建 .hap
+- [ ] 本仓已提供 **harmony/ 最小骨架**（entry/src/main/cpp、ets/pages、resources/rawfile），便于 DevEco 打开目录；可先用 DevEco 打开 `harmony/` 确认结构。
+- [ ] 从 RNOH 官方/社区获取 **RN 0.72 + Harmony 模板**，将其中完整 `harmony/` 复制到本仓**覆盖**当前占位（保留包名等改为 com.yudao.uiadmin.app），或按 [PLAN_A 阶段 1](PLAN_A_HARMONYOS_RNOH.md) 从零搭建。
+- [ ] 在项目根目录执行 `npm run codegen`（需先执行 `./scripts/install-harmony-deps.sh` 并安装 RNOH 依赖，见 harmony/README.md）。
+- [ ] 用 DevEco 打开 `harmony/`，配置签名后能成功构建 .hap。
 
 ## 参考
 

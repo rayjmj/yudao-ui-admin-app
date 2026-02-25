@@ -120,7 +120,7 @@
 
 - [x] 根据当前 `app/` 下的文件结构，整理出**路由表**（栈/ Tab/ 嵌套关系），在鸿蒙分支用 `app-harmony/navigation/`（RootNavigator、MainStack、TabNavigator）+ `PlaceholderScreen` 实现等价结构。
 - [x] 将原 `app/_layout.tsx` 的 Stack 与 `(tabs)` 复刻为 React Navigation 的 Navigator 组合；当前为占位页，后续可逐屏替换为复用 `app/**` 或鸿蒙专用实现。
-- [ ] 深度链接 / scheme：若当前使用 `expo-linking`，鸿蒙侧用 React Navigation 的 linking 或鸿蒙系统 linking 能力单独实现，保证主要跳转路径一致。
+- [x] 深度链接 / scheme：已配置 `NavigationContainer` 的 `linking`（prefixes: yudaouiadminapp://，与 app.json 一致），见 [HARMONY_DEEPLINK](HARMONY_DEEPLINK.md)；鸿蒙系统侧传 URL 入 JS 以 RNOH 文档为准。
 
 **产出**：鸿蒙分支上，从启动到主要 Tab/栈结构可导航；核心页面为占位，可打开且无 Expo 运行时依赖。验收表见 [HARMONY_VERIFICATION_CHECKLIST](HARMONY_VERIFICATION_CHECKLIST.md)。
 

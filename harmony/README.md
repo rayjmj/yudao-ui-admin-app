@@ -4,7 +4,13 @@
 
 ## 当前状态
 
-此处为**占位结构**。要得到可构建的完整工程，请任选其一：
+本目录已包含**最小骨架**，便于 DevEco 打开与浏览：
+
+- `entry/src/main/cpp/`：CMakeLists.txt、PackageProvider.cpp 占位，`generated/` 为 Codegen 输出目录
+- `entry/src/main/ets/pages/Index.ets`：ArkTS 占位页
+- `entry/src/main/resources/rawfile/`：可放置 Metro bundle
+
+要得到**可构建**的完整工程，请任选其一：
 
 ### 方式一：从 RNOH 模板复制（推荐）
 

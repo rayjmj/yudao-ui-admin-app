@@ -6,9 +6,33 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { RootNavigator } from './app-harmony/navigation/RootNavigator';
 
+// 与 app.json scheme 一致，供鸿蒙/系统深度链接调起
+const linking = {
+  prefixes: ['yudaouiadminapp://'],
+  config: {
+    screens: {
+      Main: {
+        screens: {
+          '(tabs)': {
+            screens: {
+              index: '',
+              message: 'message',
+              workbench: 'workbench',
+              contacts: 'contacts',
+              me: 'me',
+            },
+          },
+          approval: 'approval',
+          login: 'login',
+        },
+      },
+    },
+  },
+};
+
 export default function App() {
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <RootNavigator />
     </NavigationContainer>
   );
