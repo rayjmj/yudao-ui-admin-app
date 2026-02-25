@@ -1,4 +1,18 @@
-// RNOH 包提供程序（占位）
-// 完整实现需从 RNOH 模板复制，并注册 RNOHGeneratedPackage 等。
-// 参考：docs/RNOH_GITEE_README.md Codegen 章节、Gitee ohos_react_native。
-// 复制模板后本文件将被覆盖，包含 #include "RNOH/PackageProvider.h" 与 getPackages() 实现。
+/**
+ * RNOH 包提供程序：注册 C++ 侧 Package。
+ * 参考：Oniro / Gitee ohos_react_native
+ */
+#include "RNOH/PackageProvider.h"
+#include "AsyncStoragePackage.h"
+#include "RNCNetInfoPackage.h"
+#include "SafeAreaViewPackage.h"
+
+using namespace rnoh;
+
+std::vector<std::shared_ptr<Package>> PackageProvider::getPackages(Package::Context ctx) {
+  return {
+    std::make_shared<AsyncStoragePackage>(ctx),
+    std::make_shared<RNCNetInfoPackage>(ctx),
+    std::make_shared<SafeAreaViewPackage>(ctx),
+  };
+}

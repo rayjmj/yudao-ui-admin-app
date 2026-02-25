@@ -4,7 +4,7 @@
 import React from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { useAuth } from '../contexts/AuthContext.harmony';
-import { LoginScreen } from '../screens/LoginScreen.harmony';
+import LoginScreen from '../../app/login';
 import { MainStack } from './MainStack';
 
 export function RootNavigator() {

@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "com.yudao.uiadmin.app",
+    "vendor": "yudao",
+    "versionCode": 1000000,
+    "versionName": "1.0.0",
+    "icon": "$media:appIcon",
+    "label": "$string:app_name"
+  }
+}

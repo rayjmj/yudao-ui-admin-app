@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "芋道 App 鸿蒙端" },
+    { "name": "EntryAbility_desc", "value": "入口" },
+    { "name": "EntryAbility_label", "value": "芋道 App" }
+  ]
+}

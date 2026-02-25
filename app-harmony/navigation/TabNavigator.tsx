@@ -4,27 +4,58 @@
  */
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { PlaceholderScreen } from '../screens/PlaceholderScreen';
-// 1:1 复用 app/ 页面（通过 src/platform 抽象层在鸿蒙下用 navigation/图标替代）
+import { IconFA } from '../../src/platform/IconFA';
+import { IconIon } from '../../src/platform/IconIon';
+import TabHeaderWithSearch from '../../components/TabHeaderWithSearch';
+import MessagePlusMenu from '../../components/MessagePlusMenu';
 import MessageScreen from '../../app/(tabs)/message';
 import WorkbenchScreen from '../../app/(tabs)/workbench';
 import ContactsScreen from '../../app/(tabs)/contacts';
 import MeScreen from '../../app/(tabs)/me';
-import IndexRedirectScreen from '../screens/IndexRedirectScreen';
 
 const Tab = createBottomTabNavigator();
+
+const customHeader = ({ options }: { options: { title?: string; headerRight?: () => React.ReactNode } }) => (
+  <TabHeaderWithSearch title={options.title ?? ''} headerRight={options.headerRight?.()} />
+);
 
 export function TabNavigator() {
   return (
     <Tab.Navigator
-      screenOptions={{ headerShown: true }}
+      screenOptions={{
+        headerShown: true,
+        headerStyle: { backgroundColor: 'transparent' },
+        headerShadowVisible: false,
+        header: customHeader,
+      }}
       initialRouteName="message"
     >
-      <Tab.Screen name="index" component={IndexRedirectScreen} options={{ title: '首页', tabBarButton: () => null }} />
-      <Tab.Screen name="message" component={MessageScreen} options={{ title: '消息' }} />
-      <Tab.Screen name="workbench" component={WorkbenchScreen} options={{ title: '工作台' }} />
-      <Tab.Screen name="contacts" component={ContactsScreen} options={{ title: '通讯录' }} />
-      <Tab.Screen name="me" component={MeScreen} options={{ title: '我的', tabBarButton: () => null }} />
+      <Tab.Screen
+        name="message"
+        component={MessageScreen}
+        options={{
+          title: '消息',
+          tabBarIcon: ({ color }) => <IconFA name="comments-o" size={24} color={color} style={{ marginBottom: -2 }} />,
+          headerRight: () => <MessagePlusMenu />,
+        }}
+      />
+      <Tab.Screen
+        name="workbench"
+        component={WorkbenchScreen}
+        options={{
+          title: '工作台',
+          tabBarIcon: ({ color }) => <IconIon name="grid-outline" size={24} color={color} style={{ marginBottom: -2 }} />,
+        }}
+      />
+      <Tab.Screen
+        name="contacts"
+        component={ContactsScreen}
+        options={{
+          title: '通讯录',
+          tabBarIcon: ({ color }) => <IconFA name="user-o" size={24} color={color} style={{ marginBottom: -2 }} />,
+        }}
+      />
+      <Tab.Screen name="me" component={MeScreen} options={{ tabBarButton: () => null }} />
     </Tab.Navigator>
   );
 }

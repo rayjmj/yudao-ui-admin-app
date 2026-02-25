@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { useNavigation } from '@react-navigation/native';
 
-export function IndexRedirectScreen() {
+export default function IndexRedirectScreen() {
   const navigation = useNavigation<any>();
   useEffect(() => {
     navigation.replace('message');

@@ -5,7 +5,7 @@ import React from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import { TabNavigator } from './TabNavigator';
 import { PlaceholderScreen } from '../screens/PlaceholderScreen';
-import { LoginScreen } from '../screens/LoginScreen.harmony';
+import LoginScreen from '../../app/login';
 
 import ApprovalScreen from '../../app/approval/index';
 import ApprovalDetailScreen from '../../app/approval/[id]';

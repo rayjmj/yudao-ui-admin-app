@@ -577,17 +577,32 @@ export default function MessageScreen() {
       });
   }, [groupAvatarListMap]);
 
-  const onViewableItemsChanged = useCallback(
+  const onViewableItemsChangedRef = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item: RcSubscription }> }) => {
       viewableItems.forEach(({ item }) => {
         if ((item.t === 'p' || item.t === 'c') && item.rid) {
           loadGroupAvatarLazy(item.rid, item.t as 'p' | 'c');
         }
         supplementLastMessageLazy(item);
-        prefetchRoomHistoryLazy(item); // 可视区进入时预取聊天历史，点开即显
+        prefetchRoomHistoryLazy(item);
       });
+    }
+  );
+  onViewableItemsChangedRef.current = ({ viewableItems }: { viewableItems: Array<{ item: RcSubscription }> }) => {
+    viewableItems.forEach(({ item }) => {
+      if ((item.t === 'p' || item.t === 'c') && item.rid) {
+        loadGroupAvatarLazy(item.rid, item.t as 'p' | 'c');
+      }
+      supplementLastMessageLazy(item);
+      prefetchRoomHistoryLazy(item);
+    });
+  };
+
+  const onViewableItemsChanged = useCallback(
+    (info: { viewableItems: Array<{ item: RcSubscription }> }) => {
+      onViewableItemsChangedRef.current(info);
     },
-    [loadGroupAvatarLazy, supplementLastMessageLazy]
+    []
   );
 
   const viewabilityConfig = useRef({

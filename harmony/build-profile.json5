@@ -1,0 +1,49 @@
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "material": {
+          "certpath": "/Users/ray/.ohos/config/openharmony/default_harmony_kIn9K8VvwCr9_Ux2wBQO7t17lr2FuZqmmorTBSCEqfY=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "000000197C254CF335F79078B82C5EB0475BA4393349627489807751AFA76CD3523F05AC20E43D83C2",
+          "profile": "/Users/ray/.ohos/config/openharmony/default_harmony_kIn9K8VvwCr9_Ux2wBQO7t17lr2FuZqmmorTBSCEqfY=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "/Users/ray/.ohos/config/openharmony/default_harmony_kIn9K8VvwCr9_Ux2wBQO7t17lr2FuZqmmorTBSCEqfY=.p12",
+          "storePassword": "000000193C6A65A6E3FF4404724D7423FB16774868EA9B2C2526CDB44ACBCC49209BF2408FA7668BA3"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "compileSdkVersion": "6.0.2(22)",
+        "compatibleSdkVersion": "6.0.2(22)",
+        "runtimeOS": "HarmonyOS",
+        "targetSdkVersion": "6.0.2(22)"
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

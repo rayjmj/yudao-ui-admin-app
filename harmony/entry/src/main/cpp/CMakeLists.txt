@@ -1,6 +1,33 @@
-# RNOH 鸿蒙端 C++ 构建配置（占位）
-# 完整配置需从 RNOH 模板复制，并设置 RNOH_CPP_DIR、RNOH_GENERATED_DIR 等
-# 参考：docs/RNOH_GITEE_README.md、Gitee ohos_react_native
+# RNOH 鸿蒙端 C++ 构建：生成 librnoh_app.so
+# 执行 ohpm i 后 oh_modules 位于 harmony/oh_modules
+project(rnapp)
 cmake_minimum_required(VERSION 3.4.1)
-project(rnoh_app)
-# 以下需在复制 RNOH 模板后补全：add_library、target_link_libraries、generated 等
+set(CMAKE_SKIP_BUILD_RPATH TRUE)
+set(OH_MODULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../oh_modules")
+set(RNOH_APP_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+
+set(RNOH_CPP_DIR "${OH_MODULE_DIR}/@rnoh/react-native-openharmony/src/main/cpp")
+set(RNOH_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/generated")
+set(CMAKE_ASM_FLAGS "-Wno-error=unused-command-line-argument -Qunused-arguments")
+set(CMAKE_CXX_FLAGS "-fstack-protector-strong -Wl,-z,relro,-z,now,-z,noexecstack -s -fPIE -pie")
+add_compile_definitions(WITH_HITRACE_SYSTRACE)
+set(WITH_HITRACE_SYSTRACE 1)
+
+add_subdirectory("${RNOH_CPP_DIR}" ./rn)
+
+# TPL: AsyncStorage
+add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/async-storage/src/main/cpp" ./async-storage)
+# TPL: NetInfo
+add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/netinfo/src/main/cpp" ./netinfo)
+# TPL: SafeAreaContext
+add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/react-native-safe-area-context/src/main/cpp" ./safe-area)
+
+add_library(rnoh_app SHARED
+  "./PackageProvider.cpp"
+  "${RNOH_CPP_DIR}/RNOHAppNapiBridge.cpp"
+)
+
+target_link_libraries(rnoh_app PUBLIC rnoh)
+target_link_libraries(rnoh_app PUBLIC rnoh_async_storage)
+target_link_libraries(rnoh_app PUBLIC rnoh_netinfo)
+target_link_libraries(rnoh_app PUBLIC rnoh_safe_area)

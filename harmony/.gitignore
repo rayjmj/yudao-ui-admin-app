@@ -1,0 +1,28 @@
+# ohpm 依赖（类似 node_modules）
+oh_modules/
+
+# 构建产物
+build/
+*.hap
+*.app
+*.hsp
+
+# CMake 构建缓存（DevEco Studio 生成）
+.cxx/
+entry/.cxx/
+
+# Hvigor 构建缓存
+.hvigor/
+hvigor/.gradle/
+
+# 本地配置（含签名路径、SDK 路径等，机器相关不提交）
+local.properties
+
+# IDE 生成
+.clang-tidy
+.clangd
+.idea/
+
+# Lock 文件（ohpm 生成，可选忽略）
+oh-package-lock.json5
+entry/oh-package-lock.json5

@@ -4,7 +4,11 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { initAuthFromStorage, saveAuth, clearAuth, getToken, subscribeAuth } from '@/src/store/auth';
+import {
+  initAuthFromStorage as initSharedAuth,
+  subscribeAuth as subscribeSharedAuth,
+  isLoggedIn as isSharedLoggedIn,
+} from '@/src/store/auth';
 
 const AUTH_STORAGE_KEY = '@yudao_app_auth';
 
@@ -14,6 +18,89 @@ type StoredAuth = {
   tenantId?: string | null;
   userId?: number | null;
 };
+
+// 鸿蒙侧自维护一份轻量登录态，不直接依赖 src/store/auth，避免拉入多余依赖。
+let token: string | null = null;
+let refreshTokenValue: string | null = null;
+let tenantId: string | null = null;
+let userId: number | null = null;
+
+type AuthListener = () => void;
+const listeners: AuthListener[] = [];
+
+function notifyAuthChange(): void {
+  listeners.forEach((fn) => fn());
+}
+
+function subscribeAuth(listener: AuthListener): () => void {
+  listeners.push(listener);
+  return () => {
+    const i = listeners.indexOf(listener);
+    if (i >= 0) listeners.splice(i, 1);
+  };
+}
+
+function getToken(): string | null {
+  return token;
+}
+
+function setAuthInMemory(payload: StoredAuth | null): void {
+  token = payload?.token ?? null;
+  refreshTokenValue = payload?.refreshToken ?? null;
+  tenantId = payload?.tenantId ?? null;
+  userId = payload?.userId ?? null;
+}
+
+async function initAuthFromStorage(): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) {
+      setAuthInMemory(null);
+      return;
+    }
+    const payload = JSON.parse(raw) as StoredAuth;
+    if (payload?.token) {
+      setAuthInMemory(payload);
+    } else {
+      setAuthInMemory(null);
+    }
+  } catch {
+    setAuthInMemory(null);
+  }
+}
+
+async function saveAuth(payload: {
+  accessToken: string;
+  refreshToken?: string;
+  tenantId?: string | number | null;
+  userId?: number | null;
+}): Promise<void> {
+  const { accessToken, refreshToken: rt, tenantId: tid, userId: uid } = payload;
+  token = accessToken;
+  refreshTokenValue = rt ?? null;
+  tenantId = tid != null ? String(tid) : null;
+  userId = uid ?? null;
+  await AsyncStorage.setItem(
+    AUTH_STORAGE_KEY,
+    JSON.stringify({
+      token: accessToken,
+      refreshToken: rt ?? null,
+      tenantId: tid != null ? String(tid) : null,
+      userId: uid ?? null,
+    } as StoredAuth),
+  );
+  notifyAuthChange();
+}
+
+async function clearAuth(): Promise<void> {
+  setAuthInMemory(null);
+  notifyAuthChange();
+  try {
+    await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // 存储清除失败不影响登出，内存已清空
+  }
+}
 
 type AuthContextValue = {
   authReady: boolean;
@@ -31,6 +118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loadFromStorage = useCallback(async () => {
     try {
       await initAuthFromStorage();
+      await initSharedAuth();
       const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
       if (raw) {
         const payload = JSON.parse(raw) as StoredAuth;
@@ -51,6 +139,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsub = subscribeAuth(() => setIsLoggedIn(!!getToken()));
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeSharedAuth(() => {
+      const loggedIn = isSharedLoggedIn();
+      setIsLoggedIn(loggedIn);
+      if (!loggedIn) setAuthInMemory(null);
+    });
     return unsub;
   }, []);
 

@@ -1,0 +1,12 @@
+{
+  "modelVersion": "5.0.3",
+  "description": "芋道 App 鸿蒙端，RNOH 0.72",
+  "dependencies": {
+    "@rnoh/react-native-openharmony": "0.72.53"
+  },
+  "overrides": {
+    "@rnoh/react-native-openharmony": "0.72.53"
+  },
+  "devDependencies": {},
+  "dynamicDependencies": {}
+}

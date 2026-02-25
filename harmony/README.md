@@ -1,49 +1,116 @@
 # HarmonyOS (RNOH) 原生工程
 
-本目录为 React Native Open Harmony 的鸿蒙端工程，用于在 **harmony-rnoh** 分支构建 .hap。
+本目录为 **React Native Open Harmony (RNOH)** 的鸿蒙端工程，用于在鸿蒙环境构建 .hap，与仓库根目录的 `entry-harmony.js` + `App.harmony.tsx` 配合使用。
 
 ## 当前状态
 
-本目录已包含**最小骨架**，便于 DevEco 打开与浏览：
+本目录为**完整 RNOH 工程结构**，参考 [Oniro RNOH 文档](https://docs.oniroproject.org/application-development/codeLabs/cross-platform/rn-example/open-harmony-application-code/) 与 [eclipse-oniro4openharmony/app-rnoh-example](https://github.com/eclipse-oniro4openharmony/app-rnoh-example) 配置，包含：
 
-- `entry/src/main/cpp/`：CMakeLists.txt、PackageProvider.cpp 占位，`generated/` 为 Codegen 输出目录
-- `entry/src/main/ets/pages/Index.ets`：ArkTS 占位页
-- `entry/src/main/resources/rawfile/`：可放置 Metro bundle
+- **根配置**：`build-profile.json5`、`hvigorfile.ts`、`oh-package.json5`、`hvigor/hvigor-config.json5`
+- **entry 模块**：`entry/build-profile.json5`（含 C++ 外部构建）、`entry/hvigorfile.ts`
+- **C++**：`entry/src/main/cpp/CMakeLists.txt`、`PackageProvider.cpp`，依赖 `oh_modules/@rnoh/react-native-openharmony`
+- **ArkTS**：`EntryAbility`（继承 RNAbility）、`RNPackagesFactory.ets`、`pages/Index.ets`（RNApp，appKey: yudao-ui-admin-app）
+- **资源**：`module.json5`、`main_pages.json`、`string.json`、`color.json`，`rawfile/` 用于放置 Metro bundle
+- **AppScope**：`app.json5`（bundleName: com.yudao.uiadmin.app）、`resources`
 
-要得到**可构建**的完整工程，请任选其一：
+## 前置条件
 
-### 方式一：从 RNOH 模板复制（推荐）
+1. **DevEco Studio**：支持 HarmonyOS NEXT / OpenHarmony，并安装对应 API 12 SDK。
+2. **OHPM**：在 `harmony/` 目录下安装鸿蒙依赖（见下方步骤）。ohpm 通常随 DevEco Studio 一起安装，需在终端能执行 `ohpm`。
 
-1. 使用 RNOH 官方/社区提供的 **RN 0.72 + Harmony 模板** 创建临时工程，例如：
-   ```bash
-   npx react-native@0.72.5 init RnohSample --version 0.72.5
-   cd RnohSample && npm install @react-native-oh/react-native-harmony@0.72.53
-   # 按 RNOH 文档初始化 harmony 目录
-   ```
-2. 将临时工程中的 **harmony/** 目录完整复制到本仓库根目录，覆盖本占位。
-3. 修改包名、应用名、签名等为本项目（如 `com.yudao.uiadmin.app`）。
+### macOS 下让终端识别 ohpm（command not found 时）
 
-### 方式二：从零搭建
+ohpm 一般位于 DevEco Studio 应用内，终端默认找不到。二选一：
 
-按 [PLAN_A 阶段 1](docs/PLAN_A_HARMONYOS_RNOH.md) 与 [ohos_react_native 文档](https://gitee.com/openharmony-sig/ohos_react_native) 创建：
+**方式一：把 ohpm 加入 PATH（推荐）**
 
-- `entry/src/main/cpp/`（CMakeLists.txt、PackageProvider.cpp、generated/）
-- `entry/src/main/ets/`（EntryAbility、页面等）
-- `entry/src/main/resources/rawfile/`
-- Hvigor、build-profile 等配置
+若已安装 DevEco Studio，在 `~/.zshrc` 中加入（路径按你本机 DevEco 安装位置调整）：
+
+```bash
+# 鸿蒙 ohpm（随 DevEco Studio 安装）
+export PATH="$PATH:/Applications/DevEco-Studio.app/Contents/tools/ohpm/bin"
+```
+
+保存后执行 `source ~/.zshrc`，再执行 `ohpm -v` 能打出版本即表示可用。
+
+若 DevEco 不在默认目录，可先查找再写 PATH：
+
+```bash
+find /Applications -name ohpm 2>/dev/null
+```
+
+**方式二：用绝对路径执行**
+
+不改 PATH 时，可直接用完整路径：
+
+```bash
+/Applications/DevEco-Studio.app/Contents/tools/ohpm/bin/ohpm install
+```
+
+（路径以你本机为准。）
+
+若未安装 DevEco Studio，需先安装并勾选 SDK 与 Command-line Tools，ohpm 会一并安装。
+
+## 使用步骤
+
+### 1. 安装鸿蒙依赖（OHPM）
+
+在**本仓库根目录**已使用 `./scripts/install-harmony-deps.sh` 切换为鸿蒙 npm 依赖的前提下，进入 **harmony** 目录安装 OHPM 依赖：
+
+```bash
+cd harmony
+ohpm install
+```
+
+若终端报 `ohpm: command not found`，请按上文「macOS 下让终端识别 ohpm」配置 PATH 或用绝对路径执行。
+
+安装完成后会在当前目录生成 `oh_modules/`，其中包含 `@rnoh/react-native-openharmony`，C++ 构建会从这里读取 RNOH 源码。
+
+### 2. 配置签名（首次构建前）
+
+用 **DevEco Studio** 打开 **harmony** 目录（File → Open → 选择本仓库下的 `harmony` 文件夹）。  
+在 **File → Project Structure → Signing Configs** 中：
+
+- 选择 **Support OpenHarmony**
+- 选择 **Automatically generate signature** 生成调试签名
+
+保存后，`build-profile.json5` 中会写入 `signingConfigs` 与 `products[].signingConfig`。
+
+### 3. 图标资源（若报错缺少 appIcon/startIcon）
+
+若构建或运行时报缺少 `$media:appIcon`、`$media:startIcon`，请在 DevEco 中：
+
+- 为 **AppScope** 与 **entry** 的 `resources/base/media/` 添加相应图标资源（或从主仓 `assets/images/` 复制 icon 后重命名），或在资源管理器中右键添加 Image 资源。
+
+### 4. 启动 Metro（JS 开发）
+
+在**仓库根目录**（使用鸿蒙依赖时）：
+
+```bash
+npm start
+```
+
+鸿蒙设备/模拟器将通过 Metro 加载 **entry-harmony.js** 对应的 bundle。
+
+### 5. 构建 .hap
+
+- 在 DevEco 中打开 **harmony** 工程后，选择 **Build → Build Hap(s)/APP(s) → Build Hap(s)**。
+- 或使用仓库根目录脚本生成 JS bundle 后，再在 DevEco 中构建：
+
+  ```bash
+  ./scripts/build-harmony-hap.sh
+  ```
+
+  脚本会将 bundle 输出到 `harmony/entry/src/main/resources/rawfile/`（若支持），随后在 DevEco 中执行 Hvigor 构建。
 
 ## 与本仓库的关系
 
-- **main 分支**：不包含 harmony 构建，仅 iOS/Android（Expo + RN 0.81）。
-- **harmony-rnoh 分支**：在鸿蒙侧使用 RN 0.72 + RNOH，JS 业务与 `src/`、`app/` 共享；入口为 **entry-harmony.js** + **App.harmony.tsx**（裸 RN + React Navigation），无 Expo。依赖与脚本见 [PLAN_A](docs/PLAN_A_HARMONYOS_RNOH.md)。
+- **JS 入口**：仓库根目录的 **entry-harmony.js** 与 **App.harmony.tsx**（React Navigation + 复用 `app/` 页面）。
+- **依赖**：鸿蒙侧使用 **package.harmony.json**（通过 `./scripts/install-harmony-deps.sh` 切换），RN 0.72 + RNOH；OHPM 依赖仅在 **harmony/** 下使用，通过 `ohpm install` 安装。
+- **文档**：根目录 **docs/PLAN_A_HARMONYOS_RNOH.md**、**README.md** 中的鸿蒙章节。
 
-## 鸿蒙侧首次跑 Metro（阶段 2 后）
+## 参考
 
-1. 执行 `./scripts/install-harmony-deps.sh`（会备份并替换为 package.harmony.json 后 `npm install`）。
-2. 若需 Babel：`cp babel.config.harmony.js babel.config.js`。
-3. 启动 Metro：`npm start`（即 `react-native start`），鸿蒙设备/模拟器加载 bundle 入口为 **entry-harmony.js**。
-
-## 环境与 Codegen
-
-- 环境检查：[docs/HARMONY_ENV_CHECKLIST.md](docs/HARMONY_ENV_CHECKLIST.md)
-- Codegen：在项目根目录配置 `npm run codegen`，输出到 `harmony/entry/src/main/cpp/generated` 与 RNOH 模块路径，见 [docs/RNOH_GITEE_README.md](docs/RNOH_GITEE_README.md)。
+- [Oniro - OpenHarmony application code (RNOH)](https://docs.oniroproject.org/application-development/codeLabs/cross-platform/rn-example/open-harmony-application-code/)
+- [eclipse-oniro4openharmony/app-rnoh-example](https://github.com/eclipse-oniro4openharmony/app-rnoh-example)
+- [Gitee ohos_react_native](https://gitee.com/openharmony-sig/ohos_react_native)

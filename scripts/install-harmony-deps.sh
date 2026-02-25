@@ -12,6 +12,15 @@ echo "Backing up package.json to package.json.bak"
 cp package.json package.json.bak
 echo "Using package.harmony.json as package.json"
 cp package.harmony.json package.json
+# 鸿蒙依赖是 RN 0.72，与主分支 RN 0.81 冲突，必须清空 node_modules 再安装
+if [ -d node_modules ]; then
+  echo "Removing node_modules for clean install (RN 0.72 vs 0.81 conflict)"
+  rm -rf node_modules
+fi
+if [ -f package-lock.json ]; then
+  echo "Removing package-lock.json for clean install"
+  rm -f package-lock.json
+fi
 npm install
 if [ -f babel.config.harmony.js ] && [ ! -f babel.config.js ]; then
   cp babel.config.harmony.js babel.config.js
