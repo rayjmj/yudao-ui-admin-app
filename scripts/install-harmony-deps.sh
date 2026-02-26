@@ -26,4 +26,4 @@ if [ -f babel.config.harmony.js ] && [ ! -f babel.config.js ]; then
   cp babel.config.harmony.js babel.config.js
   echo "Copied babel.config.harmony.js -> babel.config.js for Metro."
 fi
-echo "Done. Restore main deps with: mv package.json.bak package.json && npm install"
+echo "Done. Restore main deps with: ./scripts/restore-main-deps.sh"

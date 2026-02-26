@@ -1,8 +1,24 @@
 /**
- * 鸿蒙分支用 Babel 配置（裸 RN，无 Expo）。
- * 使用 package.harmony.json 安装依赖后，可复制为本名使用：
- *   cp babel.config.harmony.js babel.config.js
+ * Babel 配置（多端兼容）
+ *
+ * - Expo / iOS / Android：使用 babel-preset-expo（随 expo 包自动安装）。
+ * - HarmonyOS（裸 RN 0.72）：babel-preset-expo 不存在，回退到 metro-react-native-babel-preset。
+ *
+ * 逻辑与 metro.config.js 的 try/catch 保持一致，无需在切换依赖时手动替换此文件。
  */
-module.exports = {
-  presets: ['module:metro-react-native-babel-preset'],
+
+let presetName;
+
+try {
+  require.resolve('babel-preset-expo');
+  presetName = 'babel-preset-expo';
+} catch {
+  presetName = 'module:metro-react-native-babel-preset';
+}
+
+module.exports = function (api) {
+  api.cache(true);
+  return {
+    presets: [presetName],
+  };
 };

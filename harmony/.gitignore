@@ -16,7 +16,7 @@ entry/.cxx/
 hvigor/.gradle/
 
 # 本地配置（含签名路径、SDK 路径等，机器相关不提交）
-local.properties
+# local.properties
 
 # IDE 生成
 .clang-tidy
@@ -24,5 +24,5 @@ local.properties
 .idea/
 
 # Lock 文件（ohpm 生成，可选忽略）
-oh-package-lock.json5
-entry/oh-package-lock.json5
+# oh-package-lock.json5
+# entry/oh-package-lock.json5

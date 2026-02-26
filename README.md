@@ -12,7 +12,7 @@
 | **HarmonyOS** | RN 0.72 + RNOH，无 Expo | `entry-harmony.js` → `App.harmony.tsx` | `package.harmony.json`（需通过脚本切换） |
 
 - **日常开发 iOS/Android**：使用默认 `package.json`，`npm install` 后 `npm start` / `npm run ios` / `npm run android`。
-- **鸿蒙开发/构建**：先执行 `./scripts/install-harmony-deps.sh` 切换为鸿蒙依赖，再启动 Metro 或在 DevEco 中构建 .hap；恢复主分支依赖：`mv package.json.bak package.json && npm install`。
+- **鸿蒙开发/构建**：先执行 `./scripts/install-harmony-deps.sh` 切换为鸿蒙依赖，再启动 Metro 或在 DevEco 中构建 .hap；恢复主分支依赖：`./scripts/restore-main-deps.sh`。
 
 ---
 
@@ -160,7 +160,11 @@ npm run android:auto
 
 4. **恢复主分支依赖**（继续开发 iOS/Android 时）：
    ```bash
-   mv package.json.bak package.json && npm install
+   ./scripts/restore-main-deps.sh
+   ```
+   若同时需要重建 iOS 原生壳（切换后首次运行 iOS 时推荐）：
+   ```bash
+   ./scripts/restore-main-deps.sh --ios
    ```
 
 ---
@@ -271,6 +275,7 @@ npm run android:auto
 ├── package.harmony.json    # 鸿蒙依赖（RN 0.72 + RNOH）
 └── scripts/
     ├── install-harmony-deps.sh   # 切换为鸿蒙依赖
+    ├── restore-main-deps.sh      # 恢复主分支依赖（Expo + RN 0.81）
     ├── build-harmony-hap.sh      # 打鸿蒙 Metro bundle
     ├── run-ios-generic-destination.sh
     ├── start-android-emulator.sh

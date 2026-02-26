@@ -21,6 +21,9 @@ module.exports = (config) => {
         cameraPermission: '需要使用相机进行拍照打卡',
       },
     ],
+    [
+      'expo-audio'
+    ],
   ];
   plugins.push('./plugins/withPodfileSources.js');
   plugins.push('./plugins/withAndroidMavenRepositories.js');

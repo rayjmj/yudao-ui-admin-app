@@ -1,24 +1,36 @@
-/**
- * Metro bundler 配置（RN 0.72 + HarmonyOS RNOH）
- *
- * 重要：RN 0.72 的 CLI 自带默认 Metro 配置（sourceExts / platforms / resolver 等），
- * 不需要也不应该使用 @react-native/metro-config（那是 RN 0.75+ 的包）。
- * 这里只需导出增量覆盖项，CLI 会自动合并到默认配置上。
- */
 const path = require('path');
 const fs = require('fs');
-const {
-  createHarmonyMetroConfig,
-} = require('@react-native-oh/react-native-harmony/metro.config');
+
+/**
+ * Metro bundler 配置
+ *
+ * - 在安装了 Harmony 依赖（@react-native-oh/react-native-harmony）时：
+ *   使用 RNOH 提供的 createHarmonyMetroConfig，并在 harmony 平台启用 shims 逻辑。
+ * - 在纯 Expo / iOS / Android 环境下（当前这种情况）：
+ *   如果找不到 Harmony 的 metro.config 包，则回退到 Expo 官方默认配置，
+ *   确保不会因为缺少 Harmony 依赖而导致 Metro 直接启动失败。
+ */
+
+let baseConfig;
+let harmonyResolveRequest = null;
+
+try {
+  // 首选：RNOH 提供的 Harmony 专用配置（仅在依赖存在时生效）
+  // eslint-disable-next-line import/no-extraneous-dependencies
+  const { createHarmonyMetroConfig } = require('@react-native-oh/react-native-harmony/metro.config');
+  baseConfig = createHarmonyMetroConfig({
+    reactNativeHarmonyPackageName: '@react-native-oh/react-native-harmony',
+  });
+  harmonyResolveRequest = baseConfig.resolver?.resolveRequest;
+} catch (e) {
+  // Fallback：在 iOS / Android / Web 等无 Harmony 依赖的环境，使用 Expo 默认配置
+  // 这样 `npm run start` / `npm run ios` 不再依赖 Harmony 包。
+  const { getDefaultConfig } = require('expo/metro-config');
+  baseConfig = getDefaultConfig(__dirname);
+}
 
 const projectRoot = __dirname;
 const shimsDir = path.resolve(projectRoot, 'shims');
-
-const harmonyConfig = createHarmonyMetroConfig({
-  reactNativeHarmonyPackageName: '@react-native-oh/react-native-harmony',
-});
-
-const harmonyResolveRequest = harmonyConfig.resolver?.resolveRequest;
 
 /**
  * harmony 平台下，将 expo-* / @expo/* 重定向到 shims/ 目录的空壳模块。
@@ -55,7 +67,7 @@ function hasShim(moduleName) {
 
 module.exports = {
   transformer: {
-    ...harmonyConfig.transformer,
+    ...baseConfig.transformer,
     getTransformOptions: async () => ({
       transform: {
         experimentalImportSupport: false,
@@ -64,7 +76,7 @@ module.exports = {
     }),
   },
   resolver: {
-    ...harmonyConfig.resolver,
+    ...baseConfig.resolver,
     nodeModulesPaths: [path.resolve(projectRoot, 'node_modules')],
     resolveRequest: (context, moduleName, platform) => {
       // 1. tsconfig @/* 路径别名 → 项目根目录相对路径

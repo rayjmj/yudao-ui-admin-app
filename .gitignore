@@ -5,15 +5,15 @@
 node_modules/
 
 # Expo
-.expo/
+# .expo/
 dist/
 web-build/
 expo-env.d.ts
 *.tsbuildinfo
 
 # 原生构建目录（本地生成，不提交）
-/ios/
-/android/
+# /ios/
+# /android/
 .kotlin/
 
 # 证书与密钥（勿提交）

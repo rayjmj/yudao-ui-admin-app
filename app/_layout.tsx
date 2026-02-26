@@ -11,7 +11,6 @@ import { AppState, type AppStateStatus } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
-import { NoNetworkOverlay } from '@/src/components/NoNetworkOverlay';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
 import { clearImCache } from '@/src/services/im/imCache';
 import { initAuthFromStorage, isLoggedIn, subscribeAuth } from '@/src/store/auth';
@@ -115,31 +114,28 @@ function RootLayoutNav() {
   }
 
   const stackContent = (
-    <>
-      <NoNetworkOverlay />
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="attendance" options={{ headerShown: false }} />
-        <Stack.Screen name="approval" options={{ headerShown: false }} />
-        <Stack.Screen name="report" options={{ headerShown: false }} />
-        <Stack.Screen name="contact-detail" options={{ headerShown: false }} />
-        <Stack.Screen name="org-structure" options={{ headerShown: false }} />
-        <Stack.Screen name="group" options={{ headerShown: false }} />
-        <Stack.Screen name="im" options={{ headerShown: false }} />
-        <Stack.Screen name="notify" options={{ headerShown: false }} />
-        <Stack.Screen name="meeting" options={{ headerShown: false }} />
-        <Stack.Screen name="cloud" options={{ headerShown: false }} />
-        <Stack.Screen name="announcement" options={{ headerShown: false }} />
-        <Stack.Screen name="news" options={{ headerShown: false }} />
-        <Stack.Screen name="search" options={{ headerShown: false }} />
-        <Stack.Screen name="scan" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="agreement" options={{ headerShown: false }} />
-        <Stack.Screen name="phone-code" options={{ headerShown: false }} />
-        <Stack.Screen name="settings" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
-      </Stack>
-    </>
+    <Stack>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="attendance" options={{ headerShown: false }} />
+      <Stack.Screen name="approval" options={{ headerShown: false }} />
+      <Stack.Screen name="report" options={{ headerShown: false }} />
+      <Stack.Screen name="contact-detail" options={{ headerShown: false }} />
+      <Stack.Screen name="org-structure" options={{ headerShown: false }} />
+      <Stack.Screen name="group" options={{ headerShown: false }} />
+      <Stack.Screen name="im" options={{ headerShown: false }} />
+      <Stack.Screen name="notify" options={{ headerShown: false }} />
+      <Stack.Screen name="meeting" options={{ headerShown: false }} />
+      <Stack.Screen name="cloud" options={{ headerShown: false }} />
+      <Stack.Screen name="announcement" options={{ headerShown: false }} />
+      <Stack.Screen name="news" options={{ headerShown: false }} />
+      <Stack.Screen name="search" options={{ headerShown: false }} />
+      <Stack.Screen name="scan" options={{ headerShown: false }} />
+      <Stack.Screen name="login" options={{ headerShown: false }} />
+      <Stack.Screen name="agreement" options={{ headerShown: false }} />
+      <Stack.Screen name="phone-code" options={{ headerShown: false }} />
+      <Stack.Screen name="settings" options={{ headerShown: false }} />
+      <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+    </Stack>
   );
 
   return (
