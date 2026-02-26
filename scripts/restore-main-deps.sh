@@ -5,18 +5,29 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-# ---------- 1. 恢复 package.json ----------
-if [ -f package.json.bak ]; then
-  echo "Restoring package.json from package.json.bak"
-  mv package.json.bak package.json
-elif git diff --name-only HEAD -- package.json | grep -q package.json 2>/dev/null; then
-  echo "No package.json.bak found, restoring from git HEAD"
-  git checkout HEAD -- package.json
-else
-  echo "package.json already appears to be the main branch version, skipping restore"
-fi
+# ---------- 1. 停止运行中的 Metro / react-native 进程 ----------
+echo "Stopping any running Metro bundler..."
+pkill -f "react-native.*start" 2>/dev/null || true
+pkill -f "metro" 2>/dev/null || true
+sleep 1
 
-# ---------- 2. 清理旧依赖（RN 0.72 vs 0.81 冲突，必须全清） ----------
+# ---------- 2. 清理 Metro / Watchman / Bundler 缓存 ----------
+echo "Clearing Metro bundler caches..."
+rm -rf "${TMPDIR:-/tmp}/metro-cache"
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name "metro-file-map-*" -exec rm -rf {} + 2>/dev/null || true
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name "haste-map-*" -exec rm -rf {} + 2>/dev/null || true
+watchman watch-del "$ROOT" 2>/dev/null || true
+
+# ---------- 3. 恢复 package.json ----------
+if [ ! -f package.main.json ]; then
+  echo "❌ package.main.json not found"
+  exit 1
+fi
+echo "Using package.main.json as package.json"
+cp package.main.json package.json
+rm -f package.json.bak 2>/dev/null || true
+
+# ---------- 4. 清理旧依赖（RN 0.72 vs 0.81 冲突，必须全清） ----------
 echo "Removing node_modules for clean install"
 rm -rf node_modules
 if [ -f package-lock.json ]; then
@@ -24,16 +35,20 @@ if [ -f package-lock.json ]; then
   rm -f package-lock.json
 fi
 
-# ---------- 3. 清理构建缓存 ----------
-echo "Clearing build caches (.expo, build, metro/watchman)"
+# ---------- 5. 清理构建缓存 ----------
+echo "Clearing build caches (.expo, build, node_modules/.cache)"
 rm -rf .expo build
-watchman watch-del "$ROOT" 2>/dev/null || true
+rm -rf node_modules/.cache 2>/dev/null || true
 
-# ---------- 4. 安装依赖 ----------
+# ---------- 6. 安装依赖 ----------
 echo "Running npm install..."
 npm install
 
-# ---------- 5. 可选：重建 iOS 原生壳 ----------
+# ---------- 7. 再次清理 Metro 缓存（npm install 可能触发旧缓存写入） ----------
+rm -rf "${TMPDIR:-/tmp}/metro-cache"
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name "metro-file-map-*" -exec rm -rf {} + 2>/dev/null || true
+
+# ---------- 8. iOS 原生依赖处理 ----------
 REBUILD_IOS=false
 for arg in "$@"; do
   case "$arg" in
@@ -46,6 +61,12 @@ if [ "$REBUILD_IOS" = true ]; then
   rm -rf ios
   npx expo prebuild --clean --platform ios
   echo "iOS shell regenerated."
+elif [ -f ios/Podfile ] && [ ! -d ios/Pods ]; then
+  echo "ios/Pods missing, running pod install..."
+  cd ios
+  pod install
+  cd "$ROOT"
+  echo "CocoaPods dependencies installed."
 fi
 
 echo ""
@@ -53,11 +74,9 @@ echo "========================================="
 echo "  Main branch deps restored successfully"
 echo "========================================="
 echo ""
-echo "Next steps:"
-echo "  npm start          # 启动 Metro"
-echo "  npm run ios        # 运行 iOS 模拟器"
-echo "  npm run android    # 运行 Android"
+echo "若需完整重建 iOS 原生壳: ./scripts/restore-main-deps.sh --ios"
 echo ""
-if [ "$REBUILD_IOS" = false ]; then
-  echo "若需重建 iOS 原生壳: ./scripts/restore-main-deps.sh --ios"
-fi
+
+# ---------- 9. 启动 Metro ----------
+echo "Starting Metro bundler..."
+exec npm run start

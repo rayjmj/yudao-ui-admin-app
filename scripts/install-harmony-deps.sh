@@ -4,15 +4,34 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
 if [ ! -f package.harmony.json ]; then
-  echo "package.harmony.json not found"
+  echo "❌ package.harmony.json not found"
   exit 1
 fi
+
+# ---------- 1. 停止运行中的 Metro / react-native 进程 ----------
+echo "Stopping any running Metro bundler..."
+pkill -f "react-native.*start" 2>/dev/null || true
+pkill -f "metro" 2>/dev/null || true
+sleep 1
+
+# ---------- 2. 清理 Metro / Watchman / Bundler 缓存 ----------
+echo "Clearing Metro bundler caches..."
+rm -rf "${TMPDIR:-/tmp}/metro-cache"
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name "metro-file-map-*" -exec rm -rf {} + 2>/dev/null || true
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name "haste-map-*" -exec rm -rf {} + 2>/dev/null || true
+rm -rf "$ROOT/node_modules/.cache" 2>/dev/null || true
+rm -rf "$ROOT/.expo" 2>/dev/null || true
+watchman watch-del "$ROOT" 2>/dev/null || true
+
+# ---------- 3. 替换 package.json ----------
 echo "Backing up package.json to package.json.bak"
 cp package.json package.json.bak
 echo "Using package.harmony.json as package.json"
 cp package.harmony.json package.json
-# 鸿蒙依赖是 RN 0.72，与主分支 RN 0.81 冲突，必须清空 node_modules 再安装
+
+# ---------- 4. 清理旧依赖（RN 0.72 vs 0.81 冲突，必须全清） ----------
 if [ -d node_modules ]; then
   echo "Removing node_modules for clean install (RN 0.72 vs 0.81 conflict)"
   rm -rf node_modules
@@ -21,9 +40,29 @@ if [ -f package-lock.json ]; then
   echo "Removing package-lock.json for clean install"
   rm -f package-lock.json
 fi
+
+# ---------- 5. 安装依赖 ----------
+echo "Running npm install..."
 npm install
+
+# ---------- 6. 再次清理 Metro 缓存（npm install 可能触发旧缓存写入） ----------
+rm -rf "${TMPDIR:-/tmp}/metro-cache"
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name "metro-file-map-*" -exec rm -rf {} + 2>/dev/null || true
+
+# ---------- 7. Babel 配置 ----------
 if [ -f babel.config.harmony.js ] && [ ! -f babel.config.js ]; then
   cp babel.config.harmony.js babel.config.js
   echo "Copied babel.config.harmony.js -> babel.config.js for Metro."
 fi
-echo "Done. Restore main deps with: ./scripts/restore-main-deps.sh"
+
+echo ""
+echo "========================================="
+echo "  鸿蒙 RNOH 依赖安装完成"
+echo "========================================="
+echo ""
+echo "Restore main deps with: ./scripts/restore-main-deps.sh"
+echo ""
+
+# ---------- 8. 启动 Metro ----------
+echo "Starting Metro bundler (--reset-cache)..."
+exec npm run start -- --reset-cache
