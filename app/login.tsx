@@ -9,6 +9,7 @@ import {
   Alert,
   ScrollView,
   KeyboardAvoidingView,
+  Linking,
   Platform,
 } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -17,7 +18,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import {
   login,
+  getSocialAuthRedirectUrl,
   sendSmsCode,
+  SOCIAL_TYPE_WECHAT_OPEN,
+  socialLogin,
   smsLogin,
 } from '@/src/services/auth';
 import { saveAuth, isLoggedIn } from '@/src/store/auth';
@@ -27,6 +31,8 @@ import { getPhoneCode } from '@/src/store/phoneCode';
 import type { PhoneCodeItem } from '@/src/data/phoneCodes';
 import { registerForPushNotificationsAsync } from '@/src/utils/notificationSetup';
 import { getImInit, updateTokenFromInit } from '@/src/services/im/rocketChat';
+import * as ExpoLinking from 'expo-linking';
+import { useLocalSearchParams } from 'expo-router';
 
 const LOGIN_BLUE = '#409EFF';
 
@@ -34,6 +40,7 @@ type Screen = 'main' | 'email' | 'phone';
 
 export default function LoginScreen() {
   const router = useAppRouter();
+  const params = useLocalSearchParams<{ code?: string; state?: string; error?: string; error_description?: string }>();
   const insets = useSafeAreaInsets();
   const [screen, setScreen] = useState<Screen>('main');
   const [agreed, setAgreed] = useState(false);
@@ -47,6 +54,7 @@ export default function LoginScreen() {
 
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
+  const socialCallbackHandledRef = useRef<string | null>(null);
   const codeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 卸载时清除验证码倒计时定时器
@@ -67,6 +75,62 @@ export default function LoginScreen() {
       router.replace('/(tabs)/message');
     }
   }, [router]);
+
+  React.useEffect(() => {
+    const code = typeof params.code === 'string' ? params.code : '';
+    const state = typeof params.state === 'string' ? params.state : '';
+    const authError = typeof params.error_description === 'string'
+      ? params.error_description
+      : typeof params.error === 'string'
+        ? params.error
+        : '';
+    const callbackKey = `${code}|${state}|${authError}`;
+    if (socialCallbackHandledRef.current === callbackKey) return;
+    if (!code && !authError) return;
+    socialCallbackHandledRef.current = callbackKey;
+    if (authError) {
+      Alert.alert('微信登录失败', authError);
+      return;
+    }
+    if (!code || !state) {
+      Alert.alert('微信登录失败', '回调参数缺失，请重试');
+      return;
+    }
+    const doSocialLogin = async () => {
+      setLoading(true);
+      try {
+        const res = await socialLogin(SOCIAL_TYPE_WECHAT_OPEN, code, state);
+        await saveAuth({
+          accessToken: res.accessToken,
+          refreshToken: res.refreshToken,
+          tenantId: res.tenantId,
+          userId: res.userId,
+        });
+        try {
+          const profile = await getUserProfile();
+          await setCachedUserProfile(profile);
+        } catch {
+          // 忽略
+        }
+        try {
+          const init = await Promise.race([
+            getImInit(),
+            new Promise<null>((r) => setTimeout(() => r(null), 2500)),
+          ]);
+          if (init?.token) updateTokenFromInit(init);
+        } catch {
+          // 忽略
+        }
+        registerForPushNotificationsAsync();
+        router.replace('/(tabs)');
+      } catch (e) {
+        Alert.alert('微信登录失败', e instanceof Error ? e.message : '请稍后重试');
+      } finally {
+        setLoading(false);
+      }
+    };
+    doSocialLogin().catch(() => undefined);
+  }, [params.code, params.error, params.error_description, params.state, router]);
 
   const requireAgreed = () => {
     if (!agreed) {
@@ -208,8 +272,21 @@ export default function LoginScreen() {
     }
   };
 
-  const handleWechatLogin = () => {
-    Alert.alert('微信登录', '敬请期待，后续版本将支持');
+  const handleWechatLogin = async () => {
+    if (!requireAgreed()) return;
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setLoading(true);
+    try {
+      const redirectUri = ExpoLinking.createURL('login');
+      const authorizeUrl = await getSocialAuthRedirectUrl(SOCIAL_TYPE_WECHAT_OPEN, redirectUri);
+      await Linking.openURL(authorizeUrl);
+    } catch (e) {
+      Alert.alert('微信登录', e instanceof Error ? e.message : '暂时无法发起授权');
+    } finally {
+      submittingRef.current = false;
+      setLoading(false);
+    }
   };
 
   const openEmail = () => {

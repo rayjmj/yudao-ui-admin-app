@@ -9,6 +9,7 @@ const SEND_SMS_CODE_URL = `${config.API_BASE_URL}/system/auth/send-sms-code`;
 const SMS_LOGIN_URL = `${config.API_BASE_URL}/system/auth/sms-login`;
 const GET_SOCIAL_CLIENT_CONFIG_URL = `${config.API_BASE_URL}/system/auth/get-social-client-config`;
 const SOCIAL_LOGIN_URL = `${config.API_BASE_URL}/system/auth/social-login`;
+const SOCIAL_AUTH_REDIRECT_URL = `${config.API_BASE_URL}/system/auth/social-auth-redirect`;
 
 /** 社交平台类型：32=微信开放平台（移动应用） */
 export const SOCIAL_TYPE_WECHAT_OPEN = 32;
@@ -150,6 +151,29 @@ export async function socialLogin(
     userId: getNum(payload, 'userId', 'user_id'),
     tenantId: getNum(payload, 'tenantId', 'tenant_id') ?? (getStr(payload, 'tenantId', 'tenant_id') || undefined),
   };
+}
+
+export async function getSocialAuthRedirectUrl(type: number, redirectUri: string): Promise<string> {
+  const url = `${SOCIAL_AUTH_REDIRECT_URL}?type=${type}&redirectUri=${encodeURIComponent(redirectUri)}`;
+  const res = await fetch(url);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`请求失败 (HTTP ${res.status})`);
+  if (!text || !text.trim()) throw new Error('响应为空');
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new Error('授权地址获取失败');
+  }
+  const codeNum = json.code != null ? Number(json.code) : null;
+  if (codeNum !== null && codeNum !== 0 && codeNum !== 200) {
+    const msg = (json.msg as string) || '授权地址获取失败';
+    throw new Error(msg);
+  }
+  const payload = getPayload(json);
+  const authUrl = getStr(payload, 'authorizeUrl') || getStr(payload, 'url') || getStr(payload, 'data');
+  if (!authUrl) throw new Error('授权地址为空');
+  return authUrl;
 }
 
 function getPayload(obj: Record<string, unknown>): Record<string, unknown> {

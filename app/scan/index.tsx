@@ -1,6 +1,6 @@
 /**
  * 扫一扫 — 使用 expo-camera 扫描二维码
- * 支持：1) Web 扫码登录二维码 yudaoapp://scan-login?ticketId=xxx
+ * 支持：1) Web 扫码登录二维码 yudaouiadminapp://scan-login?ticketId=xxx
  *       2) 普通 http(s) URL 打开浏览器
  *       3) 其他内容展示
  */
@@ -12,7 +12,7 @@ import { Theme, rpx } from '@/constants/theme';
 import { post } from '@/src/services/api';
 import { getToken } from '@/src/store/auth';
 
-const SCAN_LOGIN_PREFIX = 'yudaoapp://scan-login';
+const SCAN_LOGIN_PREFIX = 'yudaouiadminapp://scan-login';
 
 function parseScanLoginTicketId(data: string): string | null {
   if (!data.startsWith(SCAN_LOGIN_PREFIX)) return null;

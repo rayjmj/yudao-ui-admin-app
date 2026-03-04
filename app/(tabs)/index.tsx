@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import { useAppRouter } from '@/src/platform/useAppRouter';
+import { hasDataEaseAccess } from '@/src/services/dataease';
 
 /**
- * (tabs) 默认入口：重定向到消息页
+ * (tabs) 默认入口：按 BI 访问权限重定向
  */
 export default function TabsIndex() {
   const router = useAppRouter();
   useEffect(() => {
-    router.replace('/(tabs)/message');
+    router.replace(hasDataEaseAccess() ? '/(tabs)/bi' : '/(tabs)/message');
   }, [router]);
   return null;
 }

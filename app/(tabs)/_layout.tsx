@@ -12,6 +12,7 @@ import { SidebarProvider } from '@/src/contexts/SidebarContext';
 import { SwipeMenuProvider } from '@/src/contexts/SwipeMenuContext';
 import Sidebar from '@/components/Sidebar';
 import { getRcToken } from '@/src/services/im/rocketChat';
+import { hasDataEaseAccess } from '@/src/services/dataease';
 
 function TabBarIcon(props: { name: string; color: string }) {
   return <IconFA name={props.name} size={24} color={props.color} style={{ marginBottom: -2 }} />;
@@ -21,14 +22,13 @@ const headerStyle = {
   headerShown: true as const,
   headerStyle: { backgroundColor: 'transparent' },
   headerShadowVisible: false,
-  header: ({ options }: { options: { title?: string; headerRight?: () => React.ReactNode } }) => (
-    <TabHeaderWithSearch title={options.title ?? ''} headerRight={options.headerRight?.()} />
-  ),
+  header: ({ options }: any) => <TabHeaderWithSearch title={options.title ?? ''} headerRight={options.headerRight?.()} />,
 };
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
+  const canAccessDataEase = hasDataEaseAccess();
 
   useEffect(() => {
     const unsub = subscribeAuth(() => setLoggedIn(isLoggedIn()));
@@ -55,9 +55,17 @@ export default function TabLayout() {
             ...headerStyle,
             tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
           }}
-          initialRouteName="message"
+          initialRouteName={canAccessDataEase ? 'bi' : 'message'}
         >
           <Tabs.Screen name="index" options={{ href: null }} />
+          <Tabs.Screen
+            name="bi"
+            options={{
+              href: canAccessDataEase ? undefined : null,
+              title: '报表',
+              tabBarIcon: ({ color }) => <TabBarIcon name="bar-chart" color={color} />,
+            }}
+          />
           <Tabs.Screen
             name="message"
             options={{

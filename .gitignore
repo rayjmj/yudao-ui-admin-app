@@ -4,6 +4,13 @@
 # 依赖
 node_modules/
 
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+
 # Expo
 # .expo/
 dist/

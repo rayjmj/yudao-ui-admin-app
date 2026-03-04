@@ -32,6 +32,7 @@ import NewsListScreen from '../../app/news/index';
 import NewsDetailScreen from '../../app/news/[id]';
 import SearchScreen from '../../app/search/index';
 import ScanScreen from '../../app/scan/index';
+import BiCallbackScreen from '../../app/bi-callback';
 import AgreementScreen from '../../app/agreement';
 import PhoneCodeScreen from '../../app/phone-code';
 import SettingsScreen from '../../app/settings';
@@ -129,6 +130,7 @@ export function MainStack() {
       <Stack.Screen name="news-detail" component={NewsDetailScreen} />
       <Stack.Screen name="search" component={SearchScreen} />
       <Stack.Screen name="scan" component={ScanScreen} />
+      <Stack.Screen name="bi-callback" component={BiCallbackScreen} />
       <Stack.Screen name="login" component={LoginScreen} />
       <Stack.Screen name="agreement" component={AgreementScreen} />
       <Stack.Screen name="phone-code" component={PhoneCodeScreen} />

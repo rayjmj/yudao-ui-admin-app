@@ -22,6 +22,7 @@ const linking = {
           '(tabs)': {
             screens: {
               index: '',
+              bi: 'bi',
               message: 'message',
               workbench: 'workbench',
               contacts: 'contacts',
@@ -29,6 +30,7 @@ const linking = {
             },
           },
           approval: 'approval',
+          'bi-callback': 'bi-callback',
           login: 'login',
         },
       },

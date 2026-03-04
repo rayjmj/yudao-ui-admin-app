@@ -161,6 +161,28 @@ function useAppRouterHarmony() {
         } catch { /* auth state change will handle navigation */ }
         return;
       }
+      if (path === '/(tabs)/bi') {
+        try {
+          const parent = navigation.getParent();
+          parent?.dispatch(CommonActions.reset({
+            index: 0,
+            routes: [{
+              name: '(tabs)',
+              state: {
+                routes: [
+                  { name: 'bi' },
+                  { name: 'message' },
+                  { name: 'workbench' },
+                  { name: 'contacts' },
+                  { name: 'me' },
+                ],
+                index: 0,
+              },
+            }],
+          }));
+        } catch { /* fallback */ }
+        return;
+      }
       if (path === '/login') {
         try {
           const parent = navigation.getParent();

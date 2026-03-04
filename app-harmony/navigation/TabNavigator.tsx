@@ -1,5 +1,5 @@
 /**
- * 鸿蒙端 Tab 导航：与 app/(tabs) 对应 — index, message, workbench, contacts, me
+ * 鸿蒙端 Tab 导航：与 app/(tabs) 对应 — index, bi, message, workbench, contacts, me
  * 消息/工作台/通讯录/我的 使用 app/ 下同一页面组件（平台抽象层保证 1:1 行为）。
  */
 import React from 'react';
@@ -8,6 +8,8 @@ import { IconFA } from '../../src/platform/IconFA';
 import { IconIon } from '../../src/platform/IconIon';
 import TabHeaderWithSearch from '../../components/TabHeaderWithSearch';
 import MessagePlusMenu from '../../components/MessagePlusMenu';
+import { hasDataEaseAccess } from '../../src/services/dataease';
+import BiTabScreen from '../../app/(tabs)/bi';
 import MessageScreen from '../../app/(tabs)/message';
 import WorkbenchScreen from '../../app/(tabs)/workbench';
 import ContactsScreen from '../../app/(tabs)/contacts';
@@ -20,6 +22,8 @@ const customHeader = ({ options }: { options: { title?: string; headerRight?: ()
 );
 
 export function TabNavigator() {
+  const canAccessDataEase = hasDataEaseAccess();
+
   return (
     <Tab.Navigator
       screenOptions={{
@@ -28,8 +32,18 @@ export function TabNavigator() {
         headerShadowVisible: false,
         header: customHeader,
       }}
-      initialRouteName="message"
+      initialRouteName={canAccessDataEase ? 'bi' : 'message'}
     >
+      {canAccessDataEase && (
+        <Tab.Screen
+          name="bi"
+          component={BiTabScreen}
+          options={{
+            title: '报表',
+            tabBarIcon: ({ color }) => <IconFA name="bar-chart" size={24} color={color} style={{ marginBottom: -2 }} />,
+          }}
+        />
+      )}
       <Tab.Screen
         name="message"
         component={MessageScreen}
