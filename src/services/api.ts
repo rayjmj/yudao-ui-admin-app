@@ -93,6 +93,16 @@ export function isUnauthorizedError(e: unknown): boolean {
   return e instanceof Error && e.message === UNAUTHORIZED_MSG;
 }
 
+/**
+ * 检查 Response 是否为 401，若是则尝试刷新 token 或清除登录态并抛出
+ * 用于 directUploadCloudFile 等使用原生 fetch 的请求
+ */
+export async function ensureAuthorized(res: Response): Promise<void> {
+  if (res.status !== 401) return;
+  await handleUnauthorized();
+  throw new Error(UNAUTHORIZED_MSG);
+}
+
 const baseURL = config.API_BASE_URL;
 
 /** yudao 后端统一响应：成功 code=0 或 200、data 为业务数据 */

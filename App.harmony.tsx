@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from './app-harmony/contexts/AuthContext.harmon
 import { RootNavigator } from './app-harmony/navigation/RootNavigator';
 import { SwipeMenuProvider } from './src/contexts/SwipeMenuContext';
 import { SidebarProvider } from './src/contexts/SidebarContext';
+import { CloudUploadProvider } from './src/contexts/CloudUploadContext';
 import Sidebar from './components/Sidebar';
 import { requestInitPermissions } from './src/utils/initPermissions';
 
@@ -51,14 +52,16 @@ function AppInner() {
 
   return (
     <NavigationContainer linking={linking}>
-      <SidebarProvider>
-        <SwipeMenuProvider>
-          <View style={{ flex: 1 }}>
-            <RootNavigator />
-            <Sidebar />
-          </View>
-        </SwipeMenuProvider>
-      </SidebarProvider>
+      <CloudUploadProvider>
+        <SidebarProvider>
+          <SwipeMenuProvider>
+            <View style={{ flex: 1 }}>
+              <RootNavigator />
+              <Sidebar />
+            </View>
+          </SwipeMenuProvider>
+        </SidebarProvider>
+      </CloudUploadProvider>
     </NavigationContainer>
   );
 }

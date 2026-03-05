@@ -56,6 +56,11 @@ export function cancelBooking(id: number): Promise<boolean> {
   return put<boolean>(`/meeting-booking/cancel?id=${id}`);
 }
 
+/** 签到：仅限本人在会议时间内操作 */
+export function signInBooking(id: number): Promise<boolean> {
+  return put<boolean>(`/meeting-booking/sign-in?id=${id}`);
+}
+
 /** 按会议室+日期查询预订列表（展示当前会议室预订状态与开始/结束时间） */
 export type MeetingBookingByRoomVO = {
   id: number;

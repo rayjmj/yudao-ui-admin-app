@@ -44,6 +44,10 @@ export const FA_TO_EMOJI: Record<string, string> = {
   'square-o': '☐',
   'at': '@',
   'users': '👥',
+  'folder': '📁',
+  'file-o': '📄',
+  'link': '🔗',
+  'image': '🖼',
 };
 
 export const ION_TO_EMOJI: Record<string, string> = {

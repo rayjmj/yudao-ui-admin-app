@@ -1,11 +1,10 @@
 /**
- * 我的预约 — 分页列表，支持取消
+ * 我的预约 — 分页列表，支持取消、签到，过期自动标记为已结束
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -20,6 +19,7 @@ import { Theme, rpx } from '@/constants/theme';
 import {
   getMyBookingPage,
   cancelBooking,
+  signInBooking,
   type MeetingBookingVO,
 } from '@/src/services/meeting/booking';
 
@@ -41,6 +41,29 @@ function formatDateTime(s: string): string {
   const h = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${y}-${m}-${day} ${h}:${min}`;
+}
+
+/** 计算展示用状态：过期未更新的「已预约」在前端视为「已结束」 */
+function getEffectiveStatus(item: MeetingBookingVO): number {
+  if (item.status !== 1) return item.status;
+  const now = Date.now();
+  const endMs = new Date(item.endTime).getTime();
+  return endMs <= now ? 3 : 1;
+}
+
+/** 是否可取消：仅「已预约」且未过结束时间 */
+function canCancel(item: MeetingBookingVO): boolean {
+  if (item.status !== 1) return false;
+  return new Date(item.endTime).getTime() > Date.now();
+}
+
+/** 是否可签到：已预约且在会议时间内（startTime <= now < endTime） */
+function canSignIn(item: MeetingBookingVO): boolean {
+  if (item.status !== 1) return false;
+  const now = Date.now();
+  const startMs = new Date(item.startTime).getTime();
+  const endMs = new Date(item.endTime).getTime();
+  return startMs <= now && now < endMs;
 }
 
 export default function MyBookingsScreen() {
@@ -99,7 +122,7 @@ export default function MyBookingsScreen() {
   }, [pageNo]);
 
   const handleCancel = (item: MeetingBookingVO) => {
-    if (item.status !== 1) return;
+    if (!canCancel(item)) return;
     Alert.alert('取消预约', `确定取消「${item.title}」吗？`, [
       { text: '不了', style: 'cancel' },
       {
@@ -115,6 +138,16 @@ export default function MyBookingsScreen() {
         },
       },
     ]);
+  };
+
+  const handleSignIn = async (item: MeetingBookingVO) => {
+    if (!canSignIn(item)) return;
+    try {
+      await signInBooking(item.id);
+      setList((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 2 } : x)));
+    } catch (e: any) {
+      Alert.alert('签到失败', e?.message || '请稍后重试');
+    }
   };
 
   return (
@@ -160,27 +193,39 @@ export default function MyBookingsScreen() {
               </View>
             ) : null
           }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              {item.roomName && (
-                <Text style={styles.cardRoom}>会议室：{item.roomName}</Text>
-              )}
-              <Text style={styles.cardTime}>
-                {formatDateTime(item.startTime)} — {formatDateTime(item.endTime)}
-              </Text>
-              <View style={styles.cardRow}>
-                <Text style={[styles.status, item.status === 1 ? styles.statusBooked : styles.statusOther]}>
-                  {STATUS_MAP[item.status] ?? '未知'}
-                </Text>
-                {item.status === 1 && (
-                  <Pressable onPress={() => handleCancel(item)} style={styles.cancelBtn}>
-                    <Text style={styles.cancelBtnText}>取消预约</Text>
-                  </Pressable>
+          renderItem={({ item }) => {
+            const effectiveStatus = getEffectiveStatus(item);
+            const showCancel = canCancel(item) && !canSignIn(item); // 会议进行中不显示取消，只显示签到
+            const showSignIn = canSignIn(item);
+            return (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                {item.roomName && (
+                  <Text style={styles.cardRoom}>会议室：{item.roomName}</Text>
                 )}
+                <Text style={styles.cardTime}>
+                  {formatDateTime(item.startTime)} — {formatDateTime(item.endTime)}
+                </Text>
+                <View style={styles.cardRow}>
+                  <Text style={[styles.status, effectiveStatus === 1 || effectiveStatus === 2 ? styles.statusBooked : styles.statusOther]}>
+                    {STATUS_MAP[effectiveStatus] ?? '未知'}
+                  </Text>
+                  <View style={styles.actionRow}>
+                    {showSignIn && (
+                      <Pressable onPress={() => handleSignIn(item)} style={styles.signInBtn}>
+                        <Text style={styles.signInBtnText}>签到</Text>
+                      </Pressable>
+                    )}
+                    {showCancel && (
+                      <Pressable onPress={() => handleCancel(item)} style={styles.cancelBtn}>
+                        <Text style={styles.cancelBtnText}>取消预约</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
               </View>
-            </View>
-          )}
+            );
+          }}
         />
       )}
     </View>
@@ -232,6 +277,9 @@ const styles = StyleSheet.create({
   status: { fontSize: rpx(24) },
   statusBooked: { color: MEETING_TEAL },
   statusOther: { color: Theme.textSecondary },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: rpx(16) },
+  signInBtn: { paddingVertical: rpx(8), paddingHorizontal: rpx(16), backgroundColor: MEETING_TEAL, borderRadius: rpx(8) },
+  signInBtnText: { fontSize: rpx(26), color: '#fff' },
   cancelBtn: { paddingVertical: rpx(8), paddingHorizontal: rpx(16) },
   cancelBtnText: { fontSize: rpx(26), color: '#fa5151' },
   empty: { padding: rpx(48), alignItems: 'center' },

@@ -34,6 +34,12 @@ const TENCENT_MAP_KEY =
 const ALIYUN_PUSH_APP_KEY = process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_KEY || "";
 const ALIYUN_PUSH_APP_SECRET = process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_SECRET || "";
 
+/** Web 端访问地址（用于生成分享链接，未配置时从 API 地址推导） */
+const WEB_BASE_URL =
+  process.env.EXPO_PUBLIC_WEB_BASE_URL ||
+  rawBaseUrl.replace(/\/admin-api\/?$/i, "").replace(/\/+$/, "") ||
+  "https://your-domain.com";
+
 export const config = {
   /** 后端 API 根地址（含 /admin-api，与 Web 端 VITE_BASE_URL+VITE_API_URL 一致） */
   get API_BASE_URL() {
@@ -49,4 +55,6 @@ export const config = {
   ALIYUN_PUSH_APP_KEY,
   /** 阿里云推送 AppSecret（Android） */
   ALIYUN_PUSH_APP_SECRET,
+  /** Web 端访问地址（用于生成云盘分享链接） */
+  WEB_BASE_URL,
 } as const;

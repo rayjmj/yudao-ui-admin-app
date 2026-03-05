@@ -1,5 +1,5 @@
 /**
- * 会议室 — 合并预订与预约记录（与截图一致：日期条、图例、房间时间轴、立即预定）
+ * 会议室 — 合并预订与预约记录（与截图一致：日期条、图例、房间时间轴、立即预订）
  */
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
@@ -25,7 +25,7 @@ import { listByRoom, type MeetingBookingByRoomVO } from '@/src/services/meeting/
 
 const MEETING_TEAL = '#0d9488';
 const AVAILABLE_GRAY = '#e2e8f0';  // 可预约
-const BOOKED_GRAY = '#909399';      // 已预定
+const BOOKED_GRAY = '#909399';      // 已预订
 const PENDING_ORANGE = '#e6a23c';   // 审核中
 const DAY_START = 8 * 60;
 const DAY_END = 23 * 60;
@@ -228,9 +228,9 @@ export default function MeetingRoomListScreen() {
   const getSegments = (roomId: number) => {
     const bookings = bookingsByRoom[roomId] ?? [];
     const typeLabels: Record<string, string> = { 
-      mine: '我的预定', 
+      mine: '我的预订', 
       pending: '审核中', 
-      booked: '已预定' 
+      booked: '已预订' 
     };
     
     return bookings
@@ -390,7 +390,7 @@ export default function MeetingRoomListScreen() {
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: BOOKED_GRAY }]} />
-          <Text style={styles.legendText}>已预定</Text>
+          <Text style={styles.legendText}>已预订</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: PENDING_ORANGE }]} />
@@ -398,7 +398,7 @@ export default function MeetingRoomListScreen() {
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: MEETING_TEAL }]} />
-          <Text style={styles.legendText}>我的预定</Text>
+          <Text style={styles.legendText}>我的预订</Text>
         </View>
       </View>
 
@@ -435,7 +435,7 @@ export default function MeetingRoomListScreen() {
                       onPress={() => router.push(`/meeting/book/${room.id}` as any)}
                       style={styles.bookBtn}
                     >
-                      <Text style={styles.bookBtnText}>立即预定</Text>
+                      <Text style={styles.bookBtnText}>立即预订</Text>
                     </Pressable>
                   )}
                 </View>

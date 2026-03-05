@@ -20,6 +20,7 @@ import {
   addNotificationResponseListener,
 } from '@/src/utils/notificationSetup';
 import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/utils/initPermissions';
+import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -114,6 +115,7 @@ function RootLayoutNav() {
   }
 
   const stackContent = (
+    <CloudUploadProvider>
     <Stack>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="attendance" options={{ headerShown: false }} />
@@ -137,6 +139,7 @@ function RootLayoutNav() {
       <Stack.Screen name="settings" options={{ headerShown: false }} />
       <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
     </Stack>
+    </CloudUploadProvider>
   );
 
   return (

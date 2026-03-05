@@ -17,6 +17,18 @@ export async function directUploadCloudFile(params: {
   spaceType: number;
   deptId?: number | null;
 }): Promise<CloudFileVO> {
+  return directUploadCloudFileWithProgress(params).then((r) => r.data);
+}
+
+/** 带进度的上传，用于显示上传进度条 */
+export function directUploadCloudFileWithProgress(params: {
+  uri: string;
+  fileName: string;
+  folderId: number | null;
+  spaceType: number;
+  deptId?: number | null;
+  onProgress?: (loaded: number, total: number) => void;
+}): Promise<{ data: CloudFileVO }> {
   const formData = new FormData();
   formData.append('file', {
     uri: params.uri,
@@ -32,32 +44,49 @@ export async function directUploadCloudFile(params: {
   }
 
   const url = `${baseURL}${PREFIX}/direct-upload`;
-  const headers: Record<string, string> = {};
   const t = getToken();
-  if (t) headers['Authorization'] = `Bearer ${t}`;
   const tid = getTenantId();
-  if (tid) headers['tenant-id'] = tid;
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: formData,
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    if (t) xhr.setRequestHeader('Authorization', `Bearer ${t}`);
+    if (tid) xhr.setRequestHeader('tenant-id', String(tid));
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && params.onProgress) {
+        params.onProgress(e.loaded, e.total);
+      }
+    };
+
+    xhr.onload = () => {
+      ensureAuthorized({ status: xhr.status } as Response)
+        .then(() => {
+          if (xhr.status < 200 || xhr.status >= 300) {
+            reject(new Error(`上传失败 HTTP ${xhr.status}`));
+            return;
+          }
+          let json: any;
+          try {
+            json = JSON.parse(xhr.responseText || '{}');
+          } catch {
+            reject(new Error('上传响应不是 JSON'));
+            return;
+          }
+          const code = json?.code != null ? Number(json.code) : null;
+          if (code !== null && code !== 0 && code !== 200) {
+            reject(new Error(json?.msg || `上传失败(${code})`));
+            return;
+          }
+          const data = json?.data ?? json;
+          resolve({ data: data as CloudFileVO });
+        })
+        .catch(reject);
+    };
+
+    xhr.onerror = () => reject(new Error('网络请求失败'));
+    xhr.send(formData as any);
   });
-  await ensureAuthorized(res);
-  if (!res.ok) throw new Error(`上传失败 HTTP ${res.status}`);
-  const text = await res.text();
-  let json: any;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error('上传响应不是 JSON');
-  }
-  const code = json?.code != null ? Number(json.code) : null;
-  if (code !== null && code !== 0 && code !== 200) {
-    throw new Error(json?.msg || `上传失败(${code})`);
-  }
-  const data = json?.data ?? json;
-  return data as CloudFileVO;
 }
 
 export async function getCloudFile(id: number): Promise<CloudFileVO> {

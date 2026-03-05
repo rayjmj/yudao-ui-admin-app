@@ -1,7 +1,9 @@
 /**
  * 剪贴板抽象：iOS/Android 用 expo-clipboard，鸿蒙用 tpl 或占位。
+ * 使用静态 import 避免 Metro 动态加载失败（unknown module）。
  */
 import { Platform } from 'react-native';
+import * as ExpoClipboard from 'expo-clipboard';
 
 export async function setStringAsync(text: string): Promise<void> {
   if (Platform.OS === 'harmony') {
@@ -15,6 +17,12 @@ export async function setStringAsync(text: string): Promise<void> {
     }
     return;
   }
-  const Clipboard = await import('expo-clipboard');
-  await Clipboard.setStringAsync(text);
+  try {
+    await ExpoClipboard.setStringAsync(text);
+  } catch (e) {
+    if (__DEV__) {
+      console.warn('[clipboard] setStringAsync failed:', e);
+    }
+    throw new Error('复制失败');
+  }
 }

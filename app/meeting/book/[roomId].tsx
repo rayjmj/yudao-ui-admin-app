@@ -1,5 +1,6 @@
 /**
  * 预订会议室 — 选择日期、开始/结束时间、填写主题与备注并提交；展示该日已占用时段
+ * 日期/时间选择器：iOS/Android 用 react-native-paper-dates，鸿蒙用纯 JS 组件
  */
 import React, { useState, useCallback, useEffect } from 'react';
 import {
@@ -11,15 +12,15 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
-  Platform,
   TouchableOpacity,
 } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Theme, rpx } from '@/constants/theme';
 import { createBooking, listByRoom, type MeetingBookingByRoomVO } from '@/src/services/meeting/booking';
+import DatePickerSingleModal from '@/src/platform/DatePickerSingleModal';
+import TimePickerModalPlatform from '@/src/platform/TimePickerModal';
 
 const MEETING_TEAL = '#0d9488';
 
@@ -211,40 +212,41 @@ export default function BookRoomScreen() {
         </Pressable>
       </ScrollView>
 
-      {showDatePicker && (
-        <DateTimePicker
-          value={bookingDate}
-          mode="date"
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          minimumDate={new Date()}
-          onChange={(_, d) => {
-            if (d) setBookingDate(d);
-            setShowDatePicker(false);
-          }}
-        />
-      )}
-      {showStartPicker && (
-        <DateTimePicker
-          value={startTime}
-          mode="time"
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          onChange={(_, d) => {
-            if (d) setStartTime(d);
-            setShowStartPicker(false);
-          }}
-        />
-      )}
-      {showEndPicker && (
-        <DateTimePicker
-          value={endTime}
-          mode="time"
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          onChange={(_, d) => {
-            if (d) setEndTime(d);
-            setShowEndPicker(false);
-          }}
-        />
-      )}
+      <DatePickerSingleModal
+        visible={showDatePicker}
+        title="预约日期"
+        value={bookingDate}
+        minimumDate={new Date()}
+        onConfirm={(d) => {
+          setBookingDate(d);
+          setShowDatePicker(false);
+        }}
+        onClose={() => setShowDatePicker(false)}
+      />
+      <TimePickerModalPlatform
+        visible={showStartPicker}
+        title="开始时间"
+        value={{ hours: startTime.getHours(), minutes: startTime.getMinutes() }}
+        onConfirm={({ hours, minutes }) => {
+          const d = new Date(startTime);
+          d.setHours(hours, minutes, 0, 0);
+          setStartTime(d);
+          setShowStartPicker(false);
+        }}
+        onClose={() => setShowStartPicker(false)}
+      />
+      <TimePickerModalPlatform
+        visible={showEndPicker}
+        title="结束时间"
+        value={{ hours: endTime.getHours(), minutes: endTime.getMinutes() }}
+        onConfirm={({ hours, minutes }) => {
+          const d = new Date(endTime);
+          d.setHours(hours, minutes, 0, 0);
+          setEndTime(d);
+          setShowEndPicker(false);
+        }}
+        onClose={() => setShowEndPicker(false)}
+      />
     </View>
   );
 }

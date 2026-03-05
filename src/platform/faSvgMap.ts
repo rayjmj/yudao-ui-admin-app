@@ -30,6 +30,10 @@ import {
   faMoneyBill,
   faAt,
   faUsers,
+  faFolder,
+  faFile,
+  faLink,
+  faImage,
 } from '@fortawesome/free-solid-svg-icons';
 import {
   faComment,
@@ -90,4 +94,8 @@ export const FA_SVG_MAP: Record<string, IconDefinition> = {
   'square-o': faSquareO,
   'at': faAt,
   'users': faUsers,
+  'folder': faFolder,
+  'file-o': faFile,
+  'link': faLink,
+  'image': faImage,
 };
