@@ -19,6 +19,8 @@ import {
   parseNotifyBpmParams,
   parseNotifyReportParams,
   getNotifyCategory,
+  isApprovalCompleted,
+  formatNotifyContent,
   NOTIFY_CATEGORY_LABELS,
   type NotifyMessageVO,
   type NotifyCategory,
@@ -29,7 +31,16 @@ const TABS: { key: 'all' | NotifyCategory; label: string }[] = [
   { key: 'approval', label: '审批' },
   { key: 'attendance', label: '打卡' },
   { key: 'report', label: '汇报' },
+  { key: 'other', label: '其他' },
 ];
+
+/** 分类标签颜色（商业风格） */
+const TAG_STYLES: Record<NotifyCategory, { bg: string; text: string }> = {
+  approval: { bg: '#e8f4ff', text: '#1890ff' },
+  attendance: { bg: '#e6f7ed', text: Theme.primary },
+  report: { bg: '#fff7e6', text: '#fa8c16' },
+  other: { bg: '#f5f5f5', text: Theme.textSecondary },
+};
 
 function formatDate(s?: string): string {
   if (!s) return '';
@@ -112,6 +123,7 @@ export default function NotifyListScreen() {
       approval: approval.length,
       attendance: attendance.length,
       report: report.length,
+      other: other.length,
     };
     const tabKey = TABS[activeTab]?.key ?? 'all';
     const filtered =
@@ -123,7 +135,9 @@ export default function NotifyListScreen() {
             ? attendance
             : tabKey === 'report'
               ? report
-              : [];
+              : tabKey === 'other'
+                ? other
+                : [];
     return { counts, filteredList: filtered };
   }, [list, activeTab]);
 
@@ -153,7 +167,7 @@ export default function NotifyListScreen() {
     }
     router.push({
       pathname: '/notify/detail/[id]',
-      params: { id: String(item.id), title: item.templateNickname, content: item.templateContent, time: item.createTime ?? '' },
+      params: { id: String(item.id), title: item.templateNickname, content: formatNotifyContent(item), time: item.createTime ?? '' },
     });
   };
 
@@ -210,6 +224,7 @@ export default function NotifyListScreen() {
         <FlatList
           data={filteredList}
           keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -225,29 +240,46 @@ export default function NotifyListScreen() {
             const category = getNotifyCategory(item);
             const showTag = activeTab === 0;
             const actionText =
-              bpm ? '去审批' : reportId ? '查看' : category === 'attendance' ? '去打卡' : '查看';
+              bpm
+                ? isApprovalCompleted(item)
+                  ? '查看'
+                  : '去审批'
+                : reportId
+                  ? '查看'
+                  : category === 'attendance'
+                    ? '去打卡'
+                    : '查看';
+            const isPrimaryAction = actionText === '去审批' || actionText === '去打卡';
+            const unread = !item.readStatus;
             return (
               <Pressable
-                style={styles.item}
+                style={[styles.card, unread && styles.cardUnread]}
                 onPress={() => onItemPress(item)}
               >
-                <View style={styles.itemTitleRow}>
-                  {showTag && (
-                    <View style={styles.tagWrap}>
-                      <Text style={styles.tagText}>
-                        {NOTIFY_CATEGORY_LABELS[category]}
+                {unread && <View style={styles.unreadDot} />}
+                <View style={styles.cardInner}>
+                  <View style={styles.itemTitleRow}>
+                    {showTag && (
+                      <View style={[styles.tagWrap, { backgroundColor: TAG_STYLES[category].bg }]}>
+                        <Text style={[styles.tagText, { color: TAG_STYLES[category].text }]}>
+                          {NOTIFY_CATEGORY_LABELS[category]}
+                        </Text>
+                      </View>
+                    )}
+                    <Text style={[styles.itemTitle, unread && styles.itemTitleUnread]} numberOfLines={2}>
+                      {item.templateNickname}：{formatNotifyContent(item)}
+                    </Text>
+                  </View>
+                  <View style={styles.itemRow}>
+                    <Text style={styles.itemTime}>
+                      {formatDate(item.createTime)}
+                    </Text>
+                    <View style={[styles.actionBtn, isPrimaryAction && styles.actionBtnPrimary]}>
+                      <Text style={[styles.actionBtnText, isPrimaryAction && styles.actionBtnTextPrimary]}>
+                        {actionText}
                       </Text>
                     </View>
-                  )}
-                  <Text style={styles.itemTitle} numberOfLines={2}>
-                    {item.templateNickname}：{item.templateContent}
-                  </Text>
-                </View>
-                <View style={styles.itemRow}>
-                  <Text style={styles.itemTime}>
-                    {formatDate(item.createTime)}
-                  </Text>
-                  <Text style={styles.itemAction}>{actionText}</Text>
+                  </View>
                 </View>
               </Pressable>
             );
@@ -276,7 +308,7 @@ const styles = StyleSheet.create({
   tabBar: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.border,
-    backgroundColor: Theme.bgPage,
+    backgroundColor: Theme.bgWhite,
   },
   tabScrollContent: {
     paddingHorizontal: rpx(16),
@@ -303,7 +335,7 @@ const styles = StyleSheet.create({
     color: Theme.textSecondary,
   },
   tabTextActive: {
-    color: '#1E6FFF',
+    color: '#1890ff',
     fontWeight: '600',
   },
   tabCount: {
@@ -311,12 +343,34 @@ const styles = StyleSheet.create({
     color: Theme.textSecondary,
   },
   tabCountActive: {
-    color: '#1E6FFF',
+    color: '#1890ff',
   },
-  item: {
-    padding: rpx(24),
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+  listContent: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: rpx(40),
+  },
+  card: {
+    marginBottom: 12,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: Theme.bgWhite,
+    flexDirection: 'row',
+  },
+  cardUnread: {
+    backgroundColor: Theme.bgWhite,
+  },
+  unreadDot: {
+    width: 6,
+    backgroundColor: '#1890ff',
+    alignSelf: 'stretch',
+    marginLeft: 0,
+  },
+  cardInner: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    paddingLeft: 14,
   },
   itemTitleRow: {
     flexDirection: 'row',
@@ -324,33 +378,49 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   tagWrap: {
-    backgroundColor: Theme.border,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
     marginTop: 2,
   },
   tagText: {
     fontSize: 11,
-    color: Theme.textSecondary,
+    fontWeight: '500',
   },
   itemTitle: {
     flex: 1,
     fontSize: 15,
-    color: Theme.text,
+    color: Theme.textPrimary,
+    lineHeight: 22,
+  },
+  itemTitleUnread: {
+    fontWeight: '600',
   },
   itemRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 10,
   },
   itemTime: {
     fontSize: 12,
     color: Theme.textSecondary,
   },
-  itemAction: {
-    fontSize: 14,
+  actionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    backgroundColor: '#f5f5f5',
+  },
+  actionBtnPrimary: {
+    backgroundColor: Theme.primary + '15',
+  },
+  actionBtnText: {
+    fontSize: 13,
+    color: Theme.primary,
+    fontWeight: '500',
+  },
+  actionBtnTextPrimary: {
     color: Theme.primary,
   },
 });

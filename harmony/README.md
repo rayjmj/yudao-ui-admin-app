@@ -66,7 +66,18 @@ ohpm install
 
 安装完成后会在当前目录生成 `oh_modules/`，其中包含 `@rnoh/react-native-openharmony`，C++ 构建会从这里读取 RNOH 源码。
 
-### 2. 配置签名（首次构建前）
+### 2. C_API 架构（使用 WebView 时必选）
+
+项目已集成 `@react-native-oh-tpl/react-native-webview`（原生 ArkWeb），支持 BI 报表、新闻/公告详情等页面。若使用 RNOH 0.72.59+，需启用 C_API 架构，否则运行会 SIGABRT。  
+项目已在 `entry/src/main/cpp/CMakeLists.txt` 中自动设置；若仍崩溃，可在 `~/.zshrc` 增加：
+
+```bash
+export RNOH_C_API_ARCH=1
+```
+
+然后**完全关闭并重新打开 DevEco Studio**，执行 **Build → Clean Project**，再重新构建。
+
+### 3. 配置签名（首次构建前）
 
 用 **DevEco Studio** 打开 **harmony** 目录（File → Open → 选择本仓库下的 `harmony` 文件夹）。  
 在 **File → Project Structure → Signing Configs** 中：
@@ -76,23 +87,31 @@ ohpm install
 
 保存后，`build-profile.json5` 中会写入 `signingConfigs` 与 `products[].signingConfig`。
 
-### 3. 图标资源（若报错缺少 appIcon/startIcon）
+### 4. 图标资源（若报错缺少 appIcon/startIcon）
 
 若构建或运行时报缺少 `$media:appIcon`、`$media:startIcon`，请在 DevEco 中：
 
 - 为 **AppScope** 与 **entry** 的 `resources/base/media/` 添加相应图标资源（或从主仓 `assets/images/` 复制 icon 后重命名），或在资源管理器中右键添加 Image 资源。
 
-### 4. 启动 Metro（JS 开发）
+### 5. 启动 Metro（JS 开发）
 
 在**仓库根目录**（使用鸿蒙依赖时）：
 
 ```bash
-npm start
+./scripts/install-harmony-deps.sh   # 切换依赖 + 建立端口转发 + 启动 Metro
+```
+
+或分步执行：先 `npm start -- --port 8082`，再在**另一终端**执行端口转发：
+
+```bash
+hdc rport tcp:8081 tcp:8082   # 设备 8081 → 主机 8082（Metro 默认用 8082 避冲突）
 ```
 
 鸿蒙设备/模拟器将通过 Metro 加载 **entry-harmony.js** 对应的 bundle。
 
-### 5. 构建 .hap
+**rport/fport 报「TCP Port listen failed at 8081」**：多为 8081 已被占用。脚本已改为 Metro 使用 8082、rport 映射 8081→8082。若仍失败，可先清除旧转发：`hdc fport rm tcp:8081 tcp:8081` 或重启模拟器后再试。
+
+### 6. 构建 .hap
 
 - 在 DevEco 中打开 **harmony** 工程后，选择 **Build → Build Hap(s)/APP(s) → Build Hap(s)**。
 - 或使用仓库根目录脚本生成 JS bundle 后，再在 DevEco 中构建：

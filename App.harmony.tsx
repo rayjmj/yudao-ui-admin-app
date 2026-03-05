@@ -1,9 +1,10 @@
 /**
  * 鸿蒙 RNOH 根组件：裸 RN + React Navigation，与 app/ 路由结构等价。
- * 当前为占位页；后续阶段可逐屏替换为复用 app/** 或鸿蒙专用实现。
+ * 预加载 FontAwesome、Ionicons 字体，使鸿蒙端图标与 iOS/Android 一致。
  */
 import React, { useEffect, useRef } from 'react';
 import { View } from 'react-native';
+import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { AuthProvider, useAuth } from './app-harmony/contexts/AuthContext.harmony';
@@ -63,10 +64,25 @@ function AppInner() {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    ...require('@expo/vector-icons/FontAwesome').default.font,
+    ...require('@expo/vector-icons/Ionicons').default.font,
+  });
+
+  if (fontError) {
+    console.warn('[Harmony] Icon font load error:', fontError);
+  }
+
+  if (!fontsLoaded) {
+    return null;
+  }
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AppInner />
+        <View style={{ flex: 1, backgroundColor: '#f5f5f5' }}>
+          <AppInner />
+        </View>
       </AuthProvider>
     </SafeAreaProvider>
   );

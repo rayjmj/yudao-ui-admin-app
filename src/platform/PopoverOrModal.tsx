@@ -6,6 +6,8 @@ import { Platform, Modal, Pressable, View, StyleSheet, LayoutChangeEvent } from 
 
 type AnimationConfig = { duration: number; easing: (t: number) => number };
 
+export type PopoverPlacement = 'top' | 'bottom' | 'left' | 'right' | 'auto';
+
 type PopoverOrModalProps = {
   visible: boolean;
   onRequestClose: () => void;
@@ -13,11 +15,19 @@ type PopoverOrModalProps = {
   children: React.ReactNode;
   popoverShift?: { x: number; y: number };
   animationConfig?: AnimationConfig;
+  /** 弹层与触发的间距，负值减小间隙（仅对 anchored 有效） */
+  offset?: number;
+  /** 箭头尺寸，{width:0,height:0} 可隐藏箭头以减小间隙 */
+  arrowSize?: { width: number; height: number };
+  /** 弹层方向：bottom 使菜单紧贴触发下方 */
+  placement?: PopoverPlacement;
 };
 
 function PopoverOrModalExpo(props: PopoverOrModalProps) {
   const Popover = require('react-native-popover-view').default;
-  const { visible, onRequestClose, trigger, children, popoverShift, animationConfig } = props;
+  const { PopoverPlacement } = require('react-native-popover-view');
+  const { visible, onRequestClose, trigger, children, popoverShift, animationConfig, offset, arrowSize, placement } = props;
+  const placementEnum = placement === 'bottom' ? PopoverPlacement.BOTTOM : placement === 'top' ? PopoverPlacement.TOP : undefined;
   return (
     <Popover
       isVisible={visible}
@@ -27,6 +37,9 @@ function PopoverOrModalExpo(props: PopoverOrModalProps) {
       popoverShift={popoverShift}
       animationConfig={animationConfig}
       from={trigger}
+      placement={placementEnum}
+      offset={offset}
+      arrowSize={arrowSize}
     >
       {children}
     </Popover>
@@ -34,7 +47,7 @@ function PopoverOrModalExpo(props: PopoverOrModalProps) {
 }
 
 function PopoverOrModalHarmony(props: PopoverOrModalProps) {
-  const { visible, onRequestClose, trigger, children } = props;
+  const { visible, onRequestClose, trigger, children, offset } = props;
   const triggerWrapRef = useRef<View>(null);
   const [triggerPos, setTriggerPos] = useState({ x: 0, y: 0, w: 0, h: 0, ok: false });
   const [modalWidth, setModalWidth] = useState(0);
@@ -72,7 +85,7 @@ function PopoverOrModalHarmony(props: PopoverOrModalProps) {
                 style={[
                   {
                     position: 'absolute',
-                    top: triggerPos.y + triggerPos.h + 4,
+                    top: triggerPos.y + triggerPos.h + 4 + (offset ?? 0),
                     left: 0,
                     right: 0,
                   },

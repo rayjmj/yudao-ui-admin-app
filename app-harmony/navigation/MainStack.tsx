@@ -7,6 +7,7 @@ import { createStackNavigator } from '@react-navigation/stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme } from '../../constants/theme';
 import { useAppRouter } from '../../src/platform/useAppRouter';
+import { ApprovalApplicantFilterProvider } from '../../src/contexts/ApprovalApplicantFilterContext';
 import { TabNavigator } from './TabNavigator';
 import { PlaceholderScreen } from '../screens/PlaceholderScreen';
 import LoginScreen from '../../app/login';
@@ -99,13 +100,14 @@ const hStyles = StyleSheet.create({
 
 export function MainStack() {
   return (
+    <ApprovalApplicantFilterProvider>
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" component={TabNavigator} />
       <Stack.Screen name="approval" component={ApprovalScreen} />
       <Stack.Screen name="approval-detail" component={ApprovalDetailScreen} />
       <Stack.Screen name="approval-create" component={ApprovalCreateScreen} />
-      <Stack.Screen name="approval-select-approvers" component={ApprovalSelectApprovers} />
-      <Stack.Screen name="approval-select-applicant" component={ApprovalSelectApplicant} />
+      <Stack.Screen name="approval-select-approvers" component={ApprovalSelectApprovers} options={{ headerShown: true, header: () => <CustomHeader title="选择审批人" /> }} />
+      <Stack.Screen name="approval-select-applicant" component={ApprovalSelectApplicant} options={{ headerShown: true, header: () => <CustomHeader title="选择申请人" /> }} />
       <Stack.Screen name="attendance" component={AttendanceTabs} />
       <Stack.Screen name="report" component={ReportModule} />
       <Stack.Screen name="contact-detail" component={ContactDetailScreen} options={{ headerShown: true, header: () => <CustomHeader title="人员详情" /> }} />
@@ -137,5 +139,6 @@ export function MainStack() {
       <Stack.Screen name="settings" component={SettingsScreen} />
       <Stack.Screen name="modal" component={ModalScreen} />
     </Stack.Navigator>
+    </ApprovalApplicantFilterProvider>
   );
 }

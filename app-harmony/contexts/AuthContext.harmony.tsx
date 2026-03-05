@@ -8,6 +8,8 @@ import {
   initAuthFromStorage as initSharedAuth,
   subscribeAuth as subscribeSharedAuth,
   isLoggedIn as isSharedLoggedIn,
+  saveAuth as saveSharedAuth,
+  clearAuth as clearSharedAuth,
 } from '@/src/store/auth';
 import { initUserProfileFromStorage, clearUserProfile } from '@/src/store/userProfile';
 
@@ -90,6 +92,8 @@ async function saveAuth(payload: {
       userId: uid ?? null,
     } as StoredAuth),
   );
+  // 同步到 src/store/auth，否则 API 请求 getToken() 取不到 token
+  await saveSharedAuth({ accessToken, refreshToken: rt ?? undefined, tenantId: tid, userId: uid });
   notifyAuthChange();
 }
 
@@ -101,6 +105,7 @@ async function clearAuth(): Promise<void> {
   } catch {
     // 存储清除失败不影响登出，内存已清空
   }
+  await clearSharedAuth();
 }
 
 type AuthContextValue = {
@@ -117,6 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   const loadFromStorage = useCallback(async () => {
+    const timeout = setTimeout(() => setAuthReady(true), 3000);
     try {
       await initAuthFromStorage();
       await initSharedAuth();
@@ -131,6 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setIsLoggedIn(false);
     } finally {
+      clearTimeout(timeout);
       setAuthReady(true);
     }
   }, []);

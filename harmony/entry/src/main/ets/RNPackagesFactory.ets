@@ -5,6 +5,7 @@ import { RNPackageContext, RNPackage } from '@rnoh/react-native-openharmony/ts';
 import { AsyncStoragePackage } from '@react-native-oh-tpl/async-storage/ts';
 import { NetInfoPackage } from '@react-native-oh-tpl/netinfo/ts';
 import { SafeAreaViewPackage } from '@react-native-oh-tpl/react-native-safe-area-context/ts';
+import { WebViewPackage } from '@react-native-oh-tpl/react-native-webview/ts';
 import { AudioPackage } from './audio/AudioPackage';
 
 export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
@@ -12,6 +13,7 @@ export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
     new AsyncStoragePackage(ctx),
     new NetInfoPackage(ctx),
     new SafeAreaViewPackage(ctx),
+    new WebViewPackage(ctx),
     new AudioPackage(ctx),
   ];
 }

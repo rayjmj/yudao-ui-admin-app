@@ -3,10 +3,12 @@
  * 集成 expo-location 获取真实 GPS 定位
  * WiFi 信息获取（需要原生模块支持）
  * iOS/Android 均支持运行时权限请求
+ * 逆地理：优先 expo，失败时使用腾讯 WebService API 获取中文地址
  */
 import * as Location from 'expo-location';
 import Constants from 'expo-constants';
 import { Platform, Alert, Linking } from 'react-native';
+import { config } from '@/src/config';
 
 const APP_NAME = Constants.expoConfig?.name ?? '芋道 App';
 
@@ -55,12 +57,14 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
 
     const { latitude, longitude } = location.coords;
 
-    // 反地理编码获取地址
+    // 反地理编码：优先 expo，失败时用腾讯 WebService 获取中文地址
     let address = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
     try {
       const [geocode] = await Location.reverseGeocodeAsync({ latitude, longitude });
       if (geocode) {
         const parts = [
+          (geocode as any).country,
+          (geocode as any).region,
           geocode.city,
           geocode.district,
           geocode.street,
@@ -72,7 +76,16 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
         }
       }
     } catch {
-      // 反地理编码失败，使用经纬度
+      // expo 逆地理失败
+    }
+    // expo 仍返回经纬度时，使用腾讯逆地理（需配置 Key，返回中文地址）
+    if (/^-?\d+\.\d+,?\s*-?\d+\.\d+$/.test(address.trim()) && config.TENCENT_MAP_KEY) {
+      try {
+        const tencentAddr = await reverseGeocodeTencent(latitude, longitude);
+        if (tencentAddr) address = tencentAddr;
+      } catch {
+        // 腾讯逆地理失败，保留经纬度
+      }
     }
 
     return {
@@ -85,6 +98,17 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
     console.warn('获取定位失败:', e);
     return null;
   }
+}
+
+/** 腾讯 WebService 逆地理：经纬度 → 中文地址（coord_type=5 表示 WGS84 输入） */
+async function reverseGeocodeTencent(lat: number, lng: number): Promise<string | null> {
+  const key = config.TENCENT_MAP_KEY;
+  if (!key) return null;
+  const url = `https://apis.map.qq.com/ws/geocoder/v1/?location=${lat},${lng}&key=${encodeURIComponent(key)}&coord_type=5`;
+  const res = await fetch(url);
+  const json = (await res.json()) as { status?: number; result?: { address?: string } };
+  if (json.status === 0 && json.result?.address) return json.result.address;
+  return null;
 }
 
 /** 计算两个经纬度之间的距离（米），Haversine 公式 */

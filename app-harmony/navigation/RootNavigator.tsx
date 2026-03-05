@@ -13,7 +13,7 @@ export function RootNavigator() {
   if (!authReady) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" />
+        <ActivityIndicator size="large" color="#409EFF" />
       </View>
     );
   }

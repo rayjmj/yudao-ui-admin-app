@@ -63,6 +63,10 @@ echo ""
 echo "Restore main deps with: ./scripts/restore-main-deps.sh"
 echo ""
 
-# ---------- 8. 启动 Metro ----------
-echo "Starting Metro bundler (--reset-cache)..."
-exec npm run start -- --reset-cache
+# ---------- 8. 端口转发（Metro 8082，设备 8888→主机 8082，避开 8081 占用） ----------
+echo "Setting up port forwarding (hdc rport tcp:8888 tcp:8082)..."
+hdc rport tcp:8888 tcp:8082 2>/dev/null && echo "  Port forwarding OK" || echo "  (无设备时忽略，连接设备后另开终端执行 hdc rport tcp:8888 tcp:8082)"
+
+# ---------- 9. 启动 Metro（8082 端口，避免与 hdc 冲突） ----------
+echo "Starting Metro bundler (port 8082, --reset-cache)..."
+exec npm run start -- --port 8082 --reset-cache

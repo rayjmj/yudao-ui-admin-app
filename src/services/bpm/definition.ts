@@ -17,20 +17,41 @@ export type ProcessDefinitionItem = {
   icon?: string;
   description?: string;
   suspensionState?: number;
+  /** 分类名称，后端 list 返回 */
+  categoryName?: string;
+  /** 流程定义详情，后端 list 返回，含 Flowable 的 processDefinitionId */
+  processDefinition?: { id: string; name?: string; key?: string };
 };
 
+/** 统一转为数组：兼容 data 为 [] 或 { list/records }（yudao 各端返回格式一致化） */
+function toArray<T>(x: T[] | { list?: T[]; records?: T[] } | null | undefined): T[] {
+  if (Array.isArray(x)) return x;
+  if (x && typeof x === 'object') {
+    if (Array.isArray((x as { list?: T[] }).list)) return (x as { list: T[] }).list;
+    if (Array.isArray((x as { records?: T[] }).records)) return (x as { records: T[] }).records;
+  }
+  return [];
+}
+
 /** 获取流程定义精简列表（用于筛选下拉） */
-export function getSimpleProcessDefinitionList(): Promise<ProcessDefinitionSimple[]> {
-  return get<ProcessDefinitionSimple[]>('/bpm/process-definition/simple-list');
+export async function getSimpleProcessDefinitionList(): Promise<ProcessDefinitionSimple[]> {
+  const res = await get<ProcessDefinitionSimple[] | { list?: ProcessDefinitionSimple[]; records?: ProcessDefinitionSimple[] }>(
+    '/bpm/process-definition/simple-list'
+  );
+  return toArray(res);
 }
 
 /** 获取流程定义列表（带 category、icon 等，用于发起申请宫格） */
-export function getProcessDefinitionList(params?: {
+export async function getProcessDefinitionList(params?: {
   suspensionState?: number;
 }): Promise<ProcessDefinitionItem[]> {
   const q: Record<string, string | number | undefined> = {};
   if (params?.suspensionState !== undefined) q.suspensionState = params.suspensionState;
-  return get<ProcessDefinitionItem[]>('/bpm/process-definition/list', q);
+  const res = await get<ProcessDefinitionItem[] | { list?: ProcessDefinitionItem[]; records?: ProcessDefinitionItem[] }>(
+    '/bpm/process-definition/list',
+    q
+  );
+  return toArray(res);
 }
 
 /** 流程定义详情（含表单配置，用于动态渲染发起表单） */

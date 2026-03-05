@@ -1,5 +1,6 @@
 /**
  * RNOH 鸿蒙首页：承载 RNApp，appKey 需与 entry-harmony.js 中 AppRegistry.registerComponent 一致。
+ * 图标字体通过 rnInstanceConfig.fontResourceByFontFamily 注册。
  */
 import {
   AnyJSBundleProvider,
@@ -14,9 +15,23 @@ import {
   RNOHCoreContext
 } from '@rnoh/react-native-openharmony';
 import { createRNPackages } from '../RNPackagesFactory';
+import { WebView, WEB_VIEW } from '@react-native-oh-tpl/react-native-webview';
+import { RNDateTimePicker, DATETIME_PICKER_VIEW_TYPE } from '@react-native-oh-tpl/datetimepicker';
 
 @Builder
-export function buildCustomRNComponent(ctx: ComponentBuilderContext) {}
+export function buildCustomRNComponent(ctx: ComponentBuilderContext) {
+  if (ctx.descriptor.type === WEB_VIEW) {
+    WebView({
+      ctx: ctx.rnComponentContext,
+      tag: ctx.descriptor.tag
+    });
+  } else if (ctx.descriptor.type === DATETIME_PICKER_VIEW_TYPE) {
+    RNDateTimePicker({
+      ctx: ctx.rnComponentContext,
+      tag: ctx.descriptor.tag
+    });
+  }
+}
 
 const wrappedCustomRNComponentBuilder = wrapBuilder(buildCustomRNComponent)
 
@@ -51,6 +66,11 @@ struct Index {
             enableNDKTextMeasuring: true,
             enableBackgroundExecutor: false,
             enableCAPIArchitecture: true,
+            fontResourceByFontFamily: {
+              'FontAwesome': $rawfile('font/FontAwesome.ttf'),
+              'Ionicons': $rawfile('font/Ionicons.ttf'),
+              'ionicons': $rawfile('font/Ionicons.ttf'),
+            },
             arkTsComponentNames: []
           },
           initialProps: {} as Record<string, string>,
@@ -61,10 +81,12 @@ struct Index {
           },
           jsBundleProvider: new TraceJSBundleProviderDecorator(
             new AnyJSBundleProvider([
-              new MetroJSBundleProvider(),
+              // 设备端用 8888，rport 映射 8888→主机8082，避开 8081 占用
+              new MetroJSBundleProvider('http://localhost:8888/index.bundle?platform=harmony&dev=true&minify=false'),
               new FileJSBundleProvider('/data/storage/el2/base/files/bundle.harmony.js'),
               new ResourceJSBundleProvider(this.rnohCoreContext.uiAbilityContext.resourceManager, 'hermes_bundle.hbc'),
-              new ResourceJSBundleProvider(this.rnohCoreContext.uiAbilityContext.resourceManager, 'bundle.harmony.js')
+              new ResourceJSBundleProvider(this.rnohCoreContext.uiAbilityContext.resourceManager, 'bundle.harmony.js'),
+              new ResourceJSBundleProvider(this.rnohCoreContext.uiAbilityContext.resourceManager, 'index.bundle')
             ]),
             this.rnohCoreContext.logger
           ),

@@ -1102,7 +1102,7 @@ export default function MessageScreen() {
             </Pressable>
           )}
           popoverShift={{ x: 0, y: -rpx(8) }}
-          animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
+          animationConfig={{ duration: 0 }}
         >
           <View style={[styles.dropdown, { width: dropdownWidth }]}>
             {FILTER_OPTIONS.map((opt, index) => {

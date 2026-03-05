@@ -194,16 +194,11 @@ function StartApplyTab() {
         getProcessDefinitionList({ suspensionState: 1 }),
       ]);
       setCategories(cats ?? []);
-      // 优先使用带分类/可见性过滤的 list；若为空则用 simple-list 兜底（与 Web 端一致，展示已发布流程）
+      // 优先用 list；若为空则 simple-list 兜底（与 Web 端一致）
       let list: ProcessDefinitionItem[] = defs ?? [];
       if (list.length === 0) {
         const simple = await getSimpleProcessDefinitionList();
-        list = (simple ?? []).map((s) => ({
-          id: s.id,
-          name: s.name,
-          key: s.key,
-          category: '',
-        }));
+        list = (simple ?? []).map((s) => ({ id: s.id, name: s.name, key: s.key, category: '' }));
       }
       setDefinitions(list);
     } catch (e) {
@@ -217,7 +212,7 @@ function StartApplyTab() {
     load();
   }, [load]);
 
-  // 按 category code 分组
+  // 按 category code 分组（兼容：definitions 中有 category 但 categories 接口未返回时，用 categoryName 展示）
   const grouped = useMemo(() => {
     const map: Record<string, ProcessDefinitionItem[]> = {};
     for (const def of definitions) {
@@ -225,14 +220,26 @@ function StartApplyTab() {
       if (!map[cat]) map[cat] = [];
       map[cat].push(def);
     }
-    // 按 categories 排序
     const result: { category: CategorySimple; items: ProcessDefinitionItem[] }[] = [];
+    // 1) 先按 categories 顺序展示
     for (const cat of categories) {
       if (map[cat.code]) {
         result.push({ category: cat, items: map[cat.code] });
       }
     }
-    // 未分类
+    // 2) definitions 中有但 categories 未返回的（如后端 list 直接返回 data 数组、category 与 simple-list 不一致）
+    const shownCodes = new Set(result.map((r) => r.category.code));
+    for (const code of Object.keys(map)) {
+      if (code === '__uncategorized__') continue;
+      if (shownCodes.has(code)) continue;
+      const items = map[code];
+      const firstName = (items[0] as ProcessDefinitionItem & { categoryName?: string })?.categoryName || code;
+      result.push({
+        category: { id: 0, name: firstName, code, sort: 9999 },
+        items,
+      });
+    }
+    // 3) 未分类
     if (map['__uncategorized__']) {
       result.push({
         category: { id: 0, name: '其他', code: '__uncategorized__', sort: 9999 },
@@ -244,7 +251,9 @@ function StartApplyTab() {
 
   const onSelect = (def: ProcessDefinitionItem) => {
     const name = encodeURIComponent(def.name?.trim() || '');
-    router.push(`/approval/create/${def.id}${name ? `?name=${name}` : ''}` as any);
+    // 后端 list 返回 processDefinition.id（Flowable 流程定义 id），创建实例需用此 id
+    const defId = def.processDefinition?.id ?? def.id;
+    router.push(`/approval/create/${defId}${name ? `?name=${name}` : ''}` as any);
   };
 
   if (loading) {
@@ -296,9 +305,6 @@ function StartApplyTab() {
         <View style={styles.emptyWrapper}>
           <Text style={styles.emptyIcon}>📋</Text>
           <Text style={styles.emptyText}>暂无可用流程</Text>
-          <Text style={styles.emptyHint}>
-            请确认：1) 已在 Web 端「流程管理」完成流程发布（如执行「一键初始化考勤流程」）；2) 当前登录账号与 Web 端一致。
-          </Text>
         </View>
       )}
     </ScrollView>
@@ -374,22 +380,21 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
   });
   const queryVersionRef = useRef(0);
 
+  // 用 applicantIdsKey 替代 applicants，避免 context 返回新引用导致 handleQuery 反复重建、无限请求
+  const applicantIdsKey = useMemo(() => applicants.map((a) => a.id).join(','), [applicants]);
+
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const [cats, defs] = await Promise.all([
-          getCategorySimpleList(),
-          getProcessDefinitionList({ suspensionState: 1 }),
-        ]);
+    Promise.all([getCategorySimpleList(), getProcessDefinitionList({ suspensionState: 1 })])
+      .then(([cats, defs]) => {
         if (!cancelled) {
           setCategories(cats ?? []);
           setDefinitions(defs ?? []);
         }
-      } catch {
+      })
+      .catch(() => {
         if (!cancelled) setDefinitions([]);
-      }
-    })();
+      });
     return () => { cancelled = true; };
   }, []);
 
@@ -538,7 +543,7 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
     queryRef.current.ccStatus = subTab === 'cc' ? filterCcStatus : undefined;
     queryRef.current.startUserIds = applicants.map((a) => a.id);
     getList();
-  }, [subTab, search, filterCategory, filterProcessKey, filterCreateTime, filterDoneStatus, filterCcStatus, applicants, getList]);
+  }, [subTab, search, filterCategory, filterProcessKey, filterCreateTime, filterDoneStatus, filterCcStatus, applicantIdsKey, getList]);
 
   useEffect(() => {
     handleQuery();
@@ -1082,20 +1087,16 @@ function SubmittedTab() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const [cats, defs] = await Promise.all([
-          getCategorySimpleList(),
-          getProcessDefinitionList({ suspensionState: 1 }),
-        ]);
+    Promise.all([getCategorySimpleList(), getProcessDefinitionList({ suspensionState: 1 })])
+      .then(([cats, defs]) => {
         if (!cancelled) {
           setCategories(cats ?? []);
           setDefinitions(defs ?? []);
         }
-      } catch {
+      })
+      .catch(() => {
         if (!cancelled) setDefinitions([]);
-      }
-    })();
+      });
     return () => { cancelled = true; };
   }, []);
 
@@ -1431,7 +1432,7 @@ export default function ApprovalScreen() {
         </View>
       </View>
 
-      {/* 内容区域 */}
+      {/* 内容区域：仅挂载当前 Tab，避免三 Tab 同时请求导致无限循环 */}
       <View style={styles.content}>{renderTabContent()}</View>
 
       {/* 底部 Tab 栏 */}
@@ -1739,7 +1740,6 @@ const styles = StyleSheet.create({
   emptyWrapper: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 48 },
   emptyIcon: { fontSize: 56, marginBottom: 12 },
   emptyText: { fontSize: 14, color: Theme.textSecondary },
-  emptyHint: { fontSize: 12, color: Theme.textSecondary, marginTop: 12, textAlign: 'center', paddingHorizontal: 24 },
   errorText: { fontSize: 14, color: '#c00', marginBottom: 16 },
   retryBtn: {
     paddingHorizontal: 20,

@@ -4,7 +4,7 @@
  * 位置：基于安全区域 + 头部高度，兼容不同尺寸屏幕
  */
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Easing } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconIon } from '@/src/platform/IconIon';
 import { PopoverOrModal } from '@/src/platform/PopoverOrModal';
@@ -51,11 +51,13 @@ export default function MessagePlusMenu() {
       visible={visible}
       onRequestClose={() => setVisible(false)}
       trigger={trigger}
-      popoverShift={{ x: rpx(4), y: -rpx(14) }}
-      animationConfig={{ duration: 100, easing: Easing.out(Easing.cubic) }}
+      placement="bottom"
+      arrowSize={{ width: 0, height: 0 }}
+      offset={Platform.OS === 'harmony' ? -4 : -2}
+      animationConfig={{ duration: 0 }}
     >
       <View style={styles.menuWrap}>
-        <View style={styles.menuArrow} />
+        <View style={[styles.menuArrow, Platform.OS === 'harmony' && styles.menuArrowHarmony]} />
         <View style={styles.menu}>
           <Pressable style={styles.menuItem} onPress={onScan}>
             <IconIon name="qr-code-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />
@@ -111,34 +113,31 @@ const styles = StyleSheet.create({
   menuArrow: {
     width: 0,
     height: 0,
-    borderLeftWidth: 8,
-    borderRightWidth: 8,
-    borderBottomWidth: 10,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
     borderBottomColor: Theme.bgWhite,
     backgroundColor: 'transparent',
     marginBottom: -1,
-    // 略微向右偏移一点，使箭头对齐加号中线
     marginRight: rpx(24),
     zIndex: 1,
+  },
+  menuArrowHarmony: {
+    marginRight: rpx(30),
   },
   menu: {
     backgroundColor: Theme.bgWhite,
     borderRadius: rpx(12),
-    paddingVertical: rpx(8),
+    paddingVertical: rpx(4),
     minWidth: rpx(240),
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 8,
     zIndex: 0,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: rpx(20),
+    paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
   },
   menuDivider: {

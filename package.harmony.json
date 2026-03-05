@@ -13,7 +13,7 @@
     "react-native": "0.72.5",
     "@babel/runtime": "7.22.15",
     "deprecated-react-native-prop-types": "^2.3.0",
-    "@react-native-oh/react-native-harmony": "0.72.53",
+    "@react-native-oh/react-native-harmony": "0.72.59",
     "@react-navigation/native": "^6.1.9",
     "@react-navigation/stack": "^6.3.19",
     "@react-navigation/bottom-tabs": "^6.5.11",
@@ -34,7 +34,14 @@
     "@react-native-oh-tpl/react-native-document-picker": "9.2.0-0.0.2",
     "@react-native-oh-tpl/react-native-splash-screen": "3.3.0-0.0.2",
     "@react-native-oh-tpl/react-native-popover-view": "5.1.7-0.0.2",
-    "@react-native-oh-tpl/react-native-svg": "15.0.1-rc.11"
+    "@react-native-oh-tpl/react-native-svg": "15.0.1-rc.11",
+    "@expo/vector-icons": "^14.0.4",
+    "expo-font": "~12.0.9",
+    "@fortawesome/react-native-fontawesome": "^0.3.2",
+    "@fortawesome/fontawesome-svg-core": "^6.7.2",
+    "@fortawesome/free-solid-svg-icons": "^7.2.0",
+    "@fortawesome/free-regular-svg-icons": "^7.2.0",
+    "ionicons": "^8.0.13"
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",

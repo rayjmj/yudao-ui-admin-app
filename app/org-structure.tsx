@@ -82,9 +82,8 @@ export default function OrgStructureScreen() {
         byDept[id].push(u);
       });
       setUsersByDept(byDept);
-      // 默认展开根部门
-      const rootIds = roots.map((r) => r.id);
-      setExpanded(new Set(rootIds));
+      // 默认全部收缩
+      setExpanded(new Set());
     } catch (e) {
       if (isUnauthorizedError(e)) return;
       Alert.alert('提示', e instanceof Error ? e.message : '加载失败');
@@ -106,12 +105,20 @@ export default function OrgStructureScreen() {
     });
   };
 
+  /** 递归计算部门及所有子部门的总人数 */
+  const getDeptTotalCount = (node: DeptTreeNode): number => {
+    const direct = (usersByDept[node.id] ?? []).length;
+    const childTotal = node.children.reduce((sum, child) => sum + getDeptTotalCount(child), 0);
+    return direct + childTotal;
+  };
+
   const renderDept = (node: DeptTreeNode, depth: number) => {
     const isExpanded = expanded.has(node.id);
     const hasChildren = node.children.length > 0;
     const users = usersByDept[node.id] ?? [];
     const hasUsers = users.length > 0;
     const showExpand = hasChildren || hasUsers;
+    const totalCount = getDeptTotalCount(node);
 
     return (
       <View key={node.id} style={styles.deptBlock}>
@@ -133,18 +140,18 @@ export default function OrgStructureScreen() {
             <IconFA name="sitemap" size={rpx(40)} color="#7B68EE" />
           </View>
           <Text style={styles.deptName} numberOfLines={1}>{node.name}</Text>
-          {(users.length > 0) && (
-            <Text style={styles.deptCount}>{users.length}人</Text>
+          {totalCount > 0 && (
+            <Text style={styles.deptCount}>{totalCount}人</Text>
           )}
         </Pressable>
         {isExpanded && hasUsers && (
-          <View style={styles.userList}>
+          <View style={[styles.userList, { marginLeft: rpx(24) + depth * rpx(32) + rpx(32) }]}>
             {users
               .sort((a, b) => (a.nickname || a.username || '').localeCompare(b.nickname || b.username || '', 'zh-Hans'))
               .map((u) => (
                 <Pressable
                   key={u.id}
-                  style={[styles.userRow, { paddingLeft: rpx(24) + (depth + 1) * rpx(32) }]}
+                  style={[styles.userRow, { paddingLeft: rpx(36) }]}
                   onPress={() => router.push(`/contact-detail/${u.id}`)}
                 >
                   {u.avatar ? (
@@ -160,7 +167,7 @@ export default function OrgStructureScreen() {
                     <Text style={styles.userName}>{u.nickname || u.username}</Text>
                     <Text style={styles.userMeta}>{getPostName(postMap, u.postIds)}</Text>
                   </View>
-                  <IconIon name="chevron-forward" size={rpx(24)} color={Theme.textPlaceholder} />
+                  <IconIon name="chevron-forward" size={rpx(20)} color={Theme.textPlaceholder} />
                 </Pressable>
               ))}
           </View>
@@ -283,21 +290,25 @@ const styles = StyleSheet.create({
   },
   deptName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500' },
   deptCount: { fontSize: rpx(24), color: Theme.textSecondary, marginLeft: rpx(8) },
-  userList: {},
+  userList: {
+    borderTopWidth: 1,
+    borderTopColor: '#e8ecf0',
+    backgroundColor: '#fafbfc',
+  },
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Theme.bgWhite,
-    paddingVertical: rpx(20),
+    backgroundColor: '#fafbfc',
+    paddingVertical: rpx(14),
     paddingRight: rpx(24),
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e8ecf0',
   },
   userAvatar: {
-    width: rpx(80),
-    height: rpx(80),
-    borderRadius: rpx(40),
-    marginRight: rpx(20),
+    width: rpx(56),
+    height: rpx(56),
+    borderRadius: rpx(28),
+    marginRight: rpx(14),
   },
   userAvatarPlaceholder: {
     backgroundColor: Theme.primary,
@@ -305,7 +316,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   userAvatarText: {
-    fontSize: rpx(32),
+    fontSize: rpx(24),
     color: '#fff',
     fontWeight: '600',
   },
@@ -329,6 +340,6 @@ const styles = StyleSheet.create({
     marginRight: rpx(20),
   },
   userInfo: { flex: 1 },
-  userName: { fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500', marginBottom: rpx(4) },
-  userMeta: { fontSize: rpx(24), color: Theme.textSecondary },
+  userName: { fontSize: rpx(24), color: Theme.textPrimary, fontWeight: '500', marginBottom: rpx(2) },
+  userMeta: { fontSize: rpx(20), color: Theme.textSecondary },
 });

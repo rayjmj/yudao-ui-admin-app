@@ -89,6 +89,56 @@ export async function updateAllNotifyMessageRead(): Promise<void> {
   await put('/system/notify-message/update-all-read');
 }
 
+/** 从消息中提取模板参数字典（用于变量替换） */
+function getTemplateParamsMap(msg: NotifyMessageVO): Record<string, string> {
+  const map: Record<string, string> = {};
+  const add = (obj: unknown) => {
+    if (!obj || typeof obj !== 'object') return;
+    for (const [k, v] of Object.entries(obj)) {
+      if (v != null && typeof v === 'string' && v.length > 0 && v.length < 200) {
+        map[k] = v;
+      }
+    }
+  };
+  try {
+    if (msg.templateParams) {
+      const p = typeof msg.templateParams === 'string' ? JSON.parse(msg.templateParams) : msg.templateParams;
+      add(p);
+    }
+    if (msg.businessId) {
+      const b = typeof msg.businessId === 'string' ? JSON.parse(msg.businessId) : msg.businessId;
+      add(b);
+    }
+  } catch {
+    // ignore
+  }
+  return map;
+}
+
+/** 内部参数 key，不参与展示替换 */
+const INTERNAL_PARAM_KEYS = new Set(['processInstanceId', 'taskId', 'reportId', 'id']);
+
+/** 将模板内容中的 $变量名 替换为实际值；无参时去掉 $ 仅保留变量名 */
+export function formatNotifyContent(msg: NotifyMessageVO): string {
+  const content = msg.templateContent ?? '';
+  const params = getTemplateParamsMap(msg);
+  let result = content;
+  const keys = Object.keys(params).filter((k) => !INTERNAL_PARAM_KEYS.has(k));
+  for (const key of keys.sort((a, b) => b.length - a.length)) {
+    result = result.split('$' + key).join(params[key]);
+  }
+  return result.replace(/\$([a-zA-Z0-9_\u4e00-\u9fa5]+)/g, (_, k) => params[k] ?? k);
+}
+
+/** 审批已结束的关键词（审批未通过、已审批通过等，无需再「去审批」） */
+const APPROVAL_COMPLETED_KEYWORDS = ['审批未通过', '已审批通过', '审批通过'];
+
+/** 判断审批消息是否已处理完成（无需再显示「去审批」） */
+export function isApprovalCompleted(msg: NotifyMessageVO): boolean {
+  const content = msg.templateContent ?? '';
+  return APPROVAL_COMPLETED_KEYWORDS.some((k) => content.includes(k));
+}
+
 /** 解析审批跳转参数（与 Web parseNotifyBpmParams 一致，支持 businessId 或 templateParams） */
 export function parseNotifyBpmParams(msg: NotifyMessageVO): { processInstanceId: string; taskId?: string } | null {
   try {

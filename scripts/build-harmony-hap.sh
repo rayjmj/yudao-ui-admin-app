@@ -18,8 +18,14 @@ fi
 
 echo "[2/2] 打 Metro bundle（离线包）..."
 # RNOH 通常由 DevEco 侧指定 bundle 路径或通过 Metro 服务加载；此处仅生成离线 bundle 示例
-BUNDLE_OUT="${BUNDLE_OUT:-$ROOT/harmony/entry/src/main/resources/rawfile/index.bundle}"
-mkdir -p "$(dirname "$BUNDLE_OUT")"
+BUNDLE_OUT="${BUNDLE_OUT:-$ROOT/harmony/entry/src/main/resources/rawfile/bundle.harmony.js}"
+FONT_DIR="$(dirname "$BUNDLE_OUT")/font"
+mkdir -p "$(dirname "$BUNDLE_OUT")" "$FONT_DIR"
+# 确保图标字体在 rawfile/font/，供 Index.ets 中 @ohos.font 注册
+for f in FontAwesome.ttf Ionicons.ttf; do
+  SRC="$ROOT/node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/$f"
+  [ -f "$SRC" ] && cp "$SRC" "$FONT_DIR/" || true
+done
 npx react-native bundle \
   --platform harmony \
   --dev false \
@@ -27,6 +33,10 @@ npx react-native bundle \
   --bundle-output "$BUNDLE_OUT" \
   --assets-dest "$(dirname "$BUNDLE_OUT")" \
   || true
+# index.bundle 为旧输出名，保留兼容
+if [ -f "$ROOT/harmony/entry/src/main/resources/rawfile/index.bundle" ] && [ ! -f "$BUNDLE_OUT" ]; then
+  cp "$ROOT/harmony/entry/src/main/resources/rawfile/index.bundle" "$BUNDLE_OUT"
+fi
 
 echo "Bundle 输出（若支持）: $BUNDLE_OUT"
 echo "请使用 DevEco Studio 打开 harmony/ 工程，配置签名后执行 Hvigor 构建 .hap。"

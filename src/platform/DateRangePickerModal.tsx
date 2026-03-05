@@ -1,8 +1,9 @@
 /**
- * 日期范围选择弹层抽象：iOS/Android 用 react-native-paper-dates，鸿蒙用简单 Modal+输入占位。
+ * 日期范围选择弹层抽象：iOS/Android 用 react-native-paper-dates，鸿蒙用 DateRangeCalendar（同 iOS 风格）。
  */
-import React, { useState, useEffect } from 'react';
-import { Platform, Modal, View, Text, Pressable, TextInput, StyleSheet } from 'react-native';
+import React from 'react';
+import { Platform, Modal, View, Pressable, StyleSheet } from 'react-native';
+import DateRangeCalendar from '@/src/components/DateRangeCalendar';
 
 export interface DateRangePickerModalProps {
   visible: boolean;
@@ -11,6 +12,17 @@ export interface DateRangePickerModalProps {
   onConfirm: (range: [string, string]) => void;
   onClear?: () => void;
   onClose: () => void;
+}
+
+function keyToDate(key: string): Date {
+  return new Date(key + 'T00:00:00');
+}
+
+function dateToKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function DateRangePickerModalExpo(props: DateRangePickerModalProps) {
@@ -25,56 +37,29 @@ function DateRangePickerModalHarmony({
   onConfirm,
   onClose,
 }: DateRangePickerModalProps) {
-  const [start, setStart] = useState(value?.[0] ?? '');
-  const [end, setEnd] = useState(value?.[1] ?? '');
-
-  useEffect(() => {
-    if (visible) {
-      setStart(value?.[0] ?? '');
-      setEnd(value?.[1] ?? '');
-    }
-  }, [visible, value]);
-
-  const handleConfirm = () => {
-    const a = start.trim() || end.trim();
-    const b = end.trim() || start.trim();
-    if (a && b) {
-      const sorted = [a, b].sort();
-      onConfirm([sorted[0], sorted[1]]);
-    }
-    onClose();
-  };
-
   if (!visible) return null;
+
+  const startDate = value?.[0] ? keyToDate(value[0]) : undefined;
+  const endDate = value?.[1] ? keyToDate(value[1]) : undefined;
 
   return (
     <Modal visible={visible} transparent animationType="fade">
       <Pressable style={styles.overlay} onPress={onClose}>
-        <View style={styles.box} onStartShouldSetResponder={() => true}>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.hint}>鸿蒙暂用文本输入 YYYY-MM-DD</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="开始日期 YYYY-MM-DD"
-            placeholderTextColor="#999"
-            value={start}
-            onChangeText={setStart}
+        <View style={styles.wrapper} onStartShouldSetResponder={() => true}>
+          <DateRangeCalendar
+            label={title}
+            startDate={startDate}
+            endDate={endDate}
+            startLabel="开始"
+            endLabel="结束"
+            saveLabel="确定"
+            onSelect={(s, e) => {
+              const a = dateToKey(s);
+              const b = dateToKey(e);
+              onConfirm([a <= b ? a : b, a <= b ? b : a]);
+            }}
+            onDismiss={onClose}
           />
-          <TextInput
-            style={styles.input}
-            placeholder="结束日期 YYYY-MM-DD"
-            placeholderTextColor="#999"
-            value={end}
-            onChangeText={setEnd}
-          />
-          <View style={styles.actions}>
-            <Pressable style={styles.btn} onPress={onClose}>
-              <Text style={styles.btnTextCancel}>取消</Text>
-            </Pressable>
-            <Pressable style={[styles.btn, styles.btnPrimary]} onPress={handleConfirm}>
-              <Text style={styles.btnText}>确定</Text>
-            </Pressable>
-          </View>
         </View>
       </Pressable>
     </Modal>
@@ -84,33 +69,15 @@ function DateRangePickerModalHarmony({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
-  },
-  box: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
     padding: 20,
-    minWidth: 280,
   },
-  title: { fontSize: 17, fontWeight: '600', marginBottom: 8 },
-  hint: { fontSize: 12, color: '#999', marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    marginBottom: 12,
+  wrapper: {
+    width: '100%',
+    maxWidth: 340,
   },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
-  btn: { paddingVertical: 10, paddingHorizontal: 16 },
-  btnPrimary: { backgroundColor: '#1E6FFF', borderRadius: 8 },
-  btnText: { color: '#fff', fontSize: 15 },
-  btnTextCancel: { color: '#666', fontSize: 15 },
 });
 
 export default function DateRangePickerModal(props: DateRangePickerModalProps) {

@@ -1,7 +1,7 @@
 /**
  * 公告详情 — 整页 WebView 渲染（标题 + 日期 + 富文本），避免 iOS 内容不显示
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Theme } from '@/constants/theme';
+import { config } from '@/src/config';
 import { getAnnouncement, type AnnouncementVO } from '@/src/services/hr/announcement';
 
 /** 后端 createTime 常为 UTC 或带时区的 ISO，需转为本地时间显示 */
@@ -54,7 +55,7 @@ const PAGE_HTML_HEAD = `<!DOCTYPE html>
     .meta { font-size: 14px; color: #888; margin-bottom: 16px; padding: 0 12px; }
     .body { background: #fff; padding: 0 12px; }
     .body img { max-width: 100% !important; height: auto !important; display: block; }
-    .body video { max-width: 100% !important; height: auto !important; display: block; }
+    .body video { max-width: 100% !important; height: auto !important; display: block; min-height: 120px; }
     .body p { margin: 0.5em 0; }
     .body h1, .body h2, .body h3 { margin: 0.8em 0 0.4em; font-weight: 600; }
     .body h1 { font-size: 1.25em; }
@@ -81,6 +82,57 @@ const PAGE_HTML_TAIL = `
 </html>
 `;
 
+/** 鸿蒙端：移除视频 muted 以恢复声音（富文本编辑器常为 autoplay 添加 muted） */
+const INJECT_VIDEO_UNMUTE = `
+(function(){
+  function fix(){
+    var vids = document.querySelectorAll('video');
+    vids.forEach(function(v){ v.removeAttribute('muted'); });
+  }
+  function run(){ fix(); setTimeout(fix,200); setTimeout(fix,600); }
+  if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',run); }else{run();}
+})();
+true;
+`;
+
+/** iOS WebView 视频需 playsinline + controls；阻止链接跳转，在页内尝试播放 */
+const INJECT_VIDEO_FIX = `
+(function(){
+  function fix(){
+    var vids = document.querySelectorAll('video');
+    vids.forEach(function(v){
+      v.removeAttribute('muted');
+      v.setAttribute('playsinline','');
+      v.setAttribute('webkit-playsinline','');
+      v.setAttribute('x5-playsinline','');
+      v.setAttribute('controls','');
+      v.setAttribute('preload','auto');
+      v.style.pointerEvents='auto';
+      v.style.cursor='pointer';
+    });
+  }
+  function run(){
+    fix();
+    setTimeout(fix,200);
+    setTimeout(fix,600);
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',run);
+  }else{run();}
+  document.body.addEventListener('click',function(e){
+    var t=e.target;
+    var v=t.closest('video');
+    if(!v){var w=t.closest('[class*="video"]');v=w?w.querySelector('video'):null;}
+    if(v){
+      e.preventDefault();
+      e.stopPropagation();
+      if(v.play){try{v.play();}catch(x){}}
+    }
+  },true);
+})();
+true;
+`;
+
 /** 整页 HTML：标题 + 日期 + 正文（正文用字符串拼接，避免模板转义破坏 HTML） */
 function buildFullPageHtml(title: string, dateStr: string, content: string): string {
   const bodyContent = (content && content.trim()) ? content : '<p class="empty-hint">暂无正文</p>';
@@ -102,29 +154,41 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function normalizeId(raw: string | string[] | undefined): string | undefined {
+  if (raw == null) return undefined;
+  return typeof raw === 'string' ? raw : Array.isArray(raw) ? raw[0] : undefined;
+}
+
 export default function AnnouncementDetailScreen() {
-  const { id } = useAppLocalSearchParams<{ id: string }>();
+  const rawId = useAppLocalSearchParams<{ id?: string | string[] }>().id;
+  const id = normalizeId(rawId);
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState<AnnouncementVO | null>(null);
   const [loading, setLoading] = useState(true);
   /** 有正文时：仅当 WebView 内容注入/加载完成后再隐藏 loading，避免空白闪一下 */
   const [contentRendered, setContentRendered] = useState(false);
-  const webViewRef = useRef<WebView>(null);
 
   useEffect(() => {
-    if (!id) return;
+    const numId = id != null ? Number(id) : NaN;
+    if (!id || Number.isNaN(numId) || numId <= 0) {
+      setDetail(null);
+      setLoading(false);
+      return;
+    }
     setContentRendered(false);
+    let cancelled = false;
     (async () => {
       try {
-        const data = await getAnnouncement(Number(id));
-        setDetail(data);
+        const data = await getAnnouncement(numId);
+        if (!cancelled) setDetail(data);
       } catch {
-        setDetail(null);
+        if (!cancelled) setDetail(null);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => { cancelled = true; };
   }, [id]);
 
   if (loading) {
@@ -151,7 +215,7 @@ export default function AnnouncementDetailScreen() {
       <View style={styles.page}>
         <View style={[styles.safeTop, { height: insets.top }]} />
         <View style={styles.header}>
-          <Pressable style={styles.headerBack} onPress={() => router.back()} hitSlop={12}>
+          <Pressable style={styles.headerBack} onPress={() => router?.back?.()} hitSlop={12}>
             <Text style={styles.headerBackIcon}>{'‹'}</Text>
           </Pressable>
           <Text style={styles.headerTitle}>公告详情</Text>
@@ -173,26 +237,11 @@ export default function AnnouncementDetailScreen() {
     contentStr
   );
 
-  // iOS：空白页 onLoadEnd 后再注入 document.write，确保在文档就绪后写入，避免白屏
-  const BLANK_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>';
-  const webViewSource =
-    Platform.OS === 'ios'
-      ? { uri: 'data:text/html;charset=utf-8,' + encodeURIComponent(BLANK_HTML) }
-      : { html };
+  // 统一使用 html 源，避免 iOS 上 data URI + injectJavaScript 大内容导致崩溃；鸿蒙/安卓沿用原逻辑
+  const apiBase = config.API_BASE_URL.replace(/\/admin-api\/?$/, '') + '/';
+  const webViewSource = { html, baseUrl: apiBase };
 
   const handleLoadEnd = () => {
-    if (contentLen === 0) {
-      setContentRendered(true);
-      return;
-    }
-    if (Platform.OS === 'ios') {
-      const script = `(function(){document.open();document.write(${JSON.stringify(html)});document.close();})();`;
-      setTimeout(() => {
-        webViewRef.current?.injectJavaScript(script);
-        setTimeout(() => setContentRendered(true), 80);
-      }, 50);
-      return;
-    }
     setContentRendered(true);
   };
 
@@ -201,6 +250,9 @@ export default function AnnouncementDetailScreen() {
     const { url, navigationType } = nav;
     if (!url || url.startsWith('data:') || url.startsWith('about:')) return true;
     const isClick = Platform.OS === 'ios' ? navigationType === 'click' : true;
+    // 视频链接在 WebView 内加载，不跳转外部浏览器（iOS 点击视频常被当作链接）
+    const isVideoUrl = /\.(mp4|webm|m3u8|mov|m4v)(\?|#|$)/i.test(url);
+    if (isVideoUrl && isClick) return true;
     if ((url.startsWith('http://') || url.startsWith('https://')) && isClick) {
       Linking.canOpenURL(url).then((supported) => {
         if (supported) Linking.openURL(url);
@@ -214,7 +266,7 @@ export default function AnnouncementDetailScreen() {
     <View style={styles.page}>
       <View style={[styles.safeTop, { height: insets.top }]} />
       <View style={styles.header}>
-        <Pressable style={styles.headerBack} onPress={() => router.back()} hitSlop={12}>
+        <Pressable style={styles.headerBack} onPress={() => router?.back?.()} hitSlop={12}>
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
         <Text style={styles.headerTitle}>公告详情</Text>
@@ -229,7 +281,6 @@ export default function AnnouncementDetailScreen() {
       ) : (
         <>
           <WebView
-            ref={webViewRef}
             key={`announcement-${id}-${detail.id}`}
             source={webViewSource}
             originWhitelist={['*', 'data:']}
@@ -237,8 +288,14 @@ export default function AnnouncementDetailScreen() {
             scrollEnabled={true}
             mixedContentMode="compatibility"
             allowsInlineMediaPlayback
+            allowsFullscreenVideo={true}
             mediaPlaybackRequiresUserAction={false}
             bounces={true}
+            {...(Platform.OS === 'ios' && {
+              userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+              injectedJavaScript: INJECT_VIDEO_FIX,
+            })}
+            {...((Platform.OS === 'harmony' || Platform.OS === 'android') && { injectedJavaScript: INJECT_VIDEO_UNMUTE })}
             onLoadEnd={handleLoadEnd}
             onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
           />

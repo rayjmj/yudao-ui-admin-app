@@ -89,7 +89,7 @@ const TENCENT_MAP_HTML_TEMPLATE = `
       if (!key) return;
       var script = document.createElement('script');
       script.charset = 'utf-8';
-      script.src = '/api/gljs?v=1.exp&key=' + encodeURIComponent(key);
+      script.src = 'https://map.qq.com/api/gljs?v=1.exp&key=' + encodeURIComponent(key);
       script.onerror = function() {
         try {
           if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {

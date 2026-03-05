@@ -6,6 +6,8 @@
 #include "AsyncStoragePackage.h"
 #include "RNCNetInfoPackage.h"
 #include "SafeAreaViewPackage.h"
+#include "WebViewPackage.h"
+#include "DateTimePickerPackage.h"
 
 using namespace rnoh;
 
@@ -14,5 +16,7 @@ std::vector<std::shared_ptr<Package>> PackageProvider::getPackages(Package::Cont
     std::make_shared<AsyncStoragePackage>(ctx),
     std::make_shared<RNCNetInfoPackage>(ctx),
     std::make_shared<SafeAreaViewPackage>(ctx),
+    std::make_shared<WebViewPackage>(ctx),
+    std::make_shared<DateTimePickerPackage>(ctx),
   };
 }
