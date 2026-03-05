@@ -296,6 +296,7 @@ export default function AnnouncementDetailScreen() {
               injectedJavaScript: INJECT_VIDEO_FIX,
             })}
             {...((Platform.OS === 'harmony' || Platform.OS === 'android') && { injectedJavaScript: INJECT_VIDEO_UNMUTE })}
+            {...(Platform.OS === 'harmony' && { ignoreSilentHardwareSwitch: true })}
             onLoadEnd={handleLoadEnd}
             onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
           />
