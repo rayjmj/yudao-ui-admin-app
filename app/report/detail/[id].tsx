@@ -14,6 +14,7 @@ import {
   Platform,
 } from 'react-native';
 import SafeTextInput from '@/src/platform/SafeTextInput';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
@@ -22,6 +23,7 @@ import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/rep
 import { getCommentList, createComment, ReportCommentVO } from '@/src/services/report/comment';
 
 export default function ReportDetailScreen() {
+  const insets = useSafeAreaInsets();
   const { id } = useAppLocalSearchParams<{ id: string }>();
   const router = useAppRouter();
   const [report, setReport] = useState<ReportVO | null>(null);
@@ -208,7 +210,7 @@ export default function ReportDetailScreen() {
       </ScrollView>
 
       {/* 评论输入框 */}
-      <View style={styles.commentInputBar}>
+      <View style={[styles.commentInputBar, { paddingBottom: Math.max(insets.bottom, rpx(16)) }]}>
         <SafeTextInput
           style={styles.commentInput}
           placeholder="写评论..."
@@ -358,7 +360,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: ReportTheme.border,
+    borderTopColor: Theme.border,
     paddingHorizontal: rpx(20),
     paddingVertical: rpx(16),
     paddingBottom: rpx(40),
@@ -367,7 +369,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: ReportTheme.bgPage,
     borderWidth: 1,
-    borderColor: ReportTheme.border,
+    borderColor: Theme.border,
     borderRadius: rpx(32),
     paddingHorizontal: rpx(24),
     paddingVertical: rpx(14),

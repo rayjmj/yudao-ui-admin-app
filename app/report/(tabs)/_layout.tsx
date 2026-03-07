@@ -53,7 +53,7 @@ export default function ReportTabsLayout() {
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
-          borderTopColor: ReportTheme.border,
+          borderTopColor: Theme.border,
           height: Platform.OS === 'ios' ? 84 : 60,
           paddingBottom: Platform.OS === 'ios' ? 28 : 8,
           paddingTop: 6,

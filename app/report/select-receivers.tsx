@@ -13,6 +13,7 @@ import {
   Alert,
 } from 'react-native';
 import SafeTextInput from '@/src/platform/SafeTextInput';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
@@ -46,6 +47,7 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function SelectReceiversScreen() {
+  const insets = useSafeAreaInsets();
   const router = useAppRouter();
   const { receiverList, setReceiverList } = useReportReceivers();
   const [depts, setDepts] = useState<DeptVO[]>([]);
@@ -229,7 +231,7 @@ export default function SelectReceiversScreen() {
         )}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, rpx(24)) }]}>
         <Pressable style={styles.confirmBtn} onPress={onConfirm}>
           <Text style={styles.confirmBtnText}>确定（已选 {selectedIds.size} 人）</Text>
         </Pressable>
@@ -254,7 +256,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: rpx(8),
     borderWidth: 1,
-    borderColor: ReportTheme.border,
+    borderColor: Theme.border,
   },
   searchIcon: { marginRight: rpx(12) },
   searchInput: {
@@ -282,7 +284,7 @@ const styles = StyleSheet.create({
     paddingVertical: rpx(20),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: ReportTheme.border,
+    borderBottomColor: Theme.border,
   },
   userAvatar: {
     width: rpx(80),
@@ -309,7 +311,7 @@ const styles = StyleSheet.create({
     height: rpx(40),
     borderRadius: rpx(8),
     borderWidth: 1,
-    borderColor: ReportTheme.border,
+    borderColor: Theme.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -328,7 +330,7 @@ const styles = StyleSheet.create({
     paddingBottom: rpx(48),
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: ReportTheme.border,
+    borderTopColor: Theme.border,
   },
   confirmBtn: {
     backgroundColor: ReportTheme.primary,

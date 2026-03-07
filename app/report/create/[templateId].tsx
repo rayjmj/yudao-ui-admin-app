@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -26,6 +27,7 @@ import { useReportReceivers } from '@/src/contexts/ReportReceiverContext';
 import { getSimpleUserList } from '@/src/services/systemUser';
 
 export default function ReportCreateScreen() {
+  const insets = useSafeAreaInsets();
   const { templateId } = useAppLocalSearchParams<{ templateId: string }>();
   const router = useAppRouter();
   const { receiverList, setReceiverList } = useReportReceivers();
@@ -338,7 +340,7 @@ export default function ReportCreateScreen() {
         {template.fields.map((field) => renderField(field))}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, rpx(24)) }]}>
         <Pressable
           style={[styles.btn, styles.draftBtn]}
           onPress={() => handleSubmit(true)}
@@ -367,7 +369,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
   body: { flex: 1 },
-  bodyContent: { padding: rpx(24) },
+  bodyContent: { padding: rpx(24), paddingBottom: rpx(180) },
   dateRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -385,7 +387,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: ReportTheme.border,
+    borderColor: Theme.border,
     borderRadius: rpx(8),
     paddingHorizontal: rpx(20),
     paddingVertical: rpx(16),
@@ -413,7 +415,7 @@ const styles = StyleSheet.create({
   required: { color: '#f56c6c' },
   input: {
     borderWidth: 1,
-    borderColor: ReportTheme.border,
+    borderColor: Theme.border,
     borderRadius: rpx(8),
     paddingHorizontal: rpx(20),
     paddingVertical: rpx(16),
@@ -454,7 +456,7 @@ const styles = StyleSheet.create({
     width: rpx(160),
     height: rpx(160),
     borderWidth: 1,
-    borderColor: ReportTheme.border,
+    borderColor: Theme.border,
     borderRadius: rpx(8),
     borderStyle: 'dashed',
     padding: rpx(16),
@@ -474,7 +476,7 @@ const styles = StyleSheet.create({
     paddingBottom: rpx(48),
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: ReportTheme.border,
+    borderTopColor: Theme.border,
   },
   btn: {
     flex: 1,
@@ -487,7 +489,7 @@ const styles = StyleSheet.create({
     backgroundColor: ReportTheme.primaryLight,
     marginRight: rpx(16),
     borderWidth: 1,
-    borderColor: ReportTheme.border,
+    borderColor: Theme.border,
   },
   draftBtnText: { fontSize: rpx(30), color: ReportTheme.primary, fontWeight: '600' },
   submitBtn: {

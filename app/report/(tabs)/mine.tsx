@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   menuText: { flex: 1, fontSize: rpx(30), color: Theme.textPrimary },
   menuDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: ReportTheme.border,
+    backgroundColor: Theme.border,
     marginLeft: rpx(116),
   },
 });
