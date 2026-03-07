@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
 
@@ -17,8 +17,8 @@ export default function MineReportTab() {
           style={styles.menuItem}
           onPress={() => router.push('/report/my' as any)}
         >
-          <View style={[styles.iconWrap, { backgroundColor: '#e6f7ff' }]}>
-            <IconFA name="arrow-circle-up" size={20} color="#1677ff" />
+          <View style={[styles.iconWrap, { backgroundColor: ReportTheme.primaryLight }]}>
+            <IconFA name="arrow-circle-up" size={20} color={ReportTheme.primary} />
           </View>
           <Text style={styles.menuText}>我提交的</Text>
           <IconFA name="angle-right" size={18} color={Theme.textSecondary} />
@@ -28,8 +28,8 @@ export default function MineReportTab() {
           style={styles.menuItem}
           onPress={() => router.push('/report/received' as any)}
         >
-          <View style={[styles.iconWrap, { backgroundColor: '#fff7e6' }]}>
-            <IconFA name="arrow-circle-down" size={20} color="#fa8c16" />
+          <View style={[styles.iconWrap, { backgroundColor: '#BAE0FFCC' }]}>
+            <IconFA name="arrow-circle-down" size={20} color={ReportTheme.primary} />
           </View>
           <Text style={styles.menuText}>我收到的</Text>
           <IconFA name="angle-right" size={18} color={Theme.textSecondary} />
@@ -40,12 +40,17 @@ export default function MineReportTab() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage, paddingTop: rpx(20) },
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage, paddingTop: rpx(20) },
   card: {
     backgroundColor: Theme.bgWhite,
     marginHorizontal: rpx(20),
     borderRadius: rpx(16),
     overflow: 'hidden',
+    shadowColor: ReportTheme.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
   },
   menuItem: {
     flexDirection: 'row',
@@ -64,7 +69,7 @@ const styles = StyleSheet.create({
   menuText: { flex: 1, fontSize: rpx(30), color: Theme.textPrimary },
   menuDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: Theme.border,
+    backgroundColor: ReportTheme.border,
     marginLeft: rpx(116),
   },
 });

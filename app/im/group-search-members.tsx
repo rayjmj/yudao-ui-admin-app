@@ -6,16 +6,17 @@ import {
   View,
   Text,
   StyleSheet,
-  TextInput,
   FlatList,
   Pressable,
   Image,
   ActivityIndicator,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconIon } from '@/src/platform/IconIon';
+import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import { Theme, rpx } from '@/constants/theme';
 import { getGroupMembers } from '@/src/services/im/rocketChat';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
@@ -141,13 +142,13 @@ export default function GroupSearchMembersScreen() {
 
       <View style={styles.searchWrap}>
         <IconIon name="search" size={18} color="#999" style={styles.searchIcon} />
-        <TextInput
+        <SafeTextInput
           style={styles.searchInput}
           placeholder="输入昵称或账号搜索"
           placeholderTextColor="#999"
           value={keyword}
           onChangeText={setKeyword}
-          autoFocus
+          autoFocus={resolveAutoFocus(true)}
         />
       </View>
 

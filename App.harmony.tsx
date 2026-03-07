@@ -6,7 +6,7 @@ import React, { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, type LinkingOptions } from '@react-navigation/native';
 import { AuthProvider, useAuth } from './app-harmony/contexts/AuthContext.harmony';
 import { RootNavigator } from './app-harmony/navigation/RootNavigator';
 import { SwipeMenuProvider } from './src/contexts/SwipeMenuContext';
@@ -15,7 +15,7 @@ import { CloudUploadProvider } from './src/contexts/CloudUploadContext';
 import Sidebar from './components/Sidebar';
 import { requestInitPermissions } from './src/utils/initPermissions';
 
-const linking = {
+const linking: LinkingOptions<any> = {
   prefixes: ['yudaouiadminapp://'],
   config: {
     screens: {

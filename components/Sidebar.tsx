@@ -60,6 +60,13 @@ export default function Sidebar() {
     router.push('/settings');
   };
 
+  const handleProfile = () => {
+    if (profile?.id != null) {
+      closeSidebar();
+      router.push(`/contact-detail/${profile.id}` as any);
+    }
+  };
+
   if (!hasBeenVisible.current && !visible) return null;
 
   return (
@@ -77,7 +84,7 @@ export default function Sidebar() {
           { width: SIDEBAR_WIDTH, paddingTop: insets.top + 16, transform: [{ translateX: slideAnim }] },
         ]}
       >
-        <View style={styles.header}>
+        <Pressable style={({ pressed }) => [styles.header, pressed && styles.headerPressed]} onPress={handleProfile}>
           <View style={styles.headerRow}>
             <View style={styles.avatarWrap}>
               {profile?.avatar ? (
@@ -104,16 +111,16 @@ export default function Sidebar() {
               ) : null}
             </View>
           </View>
-        </View>
+        </Pressable>
         <View style={styles.headerDivider} />
-        {profile?.dept?.name != null && (
+        {profile?.username ? (
           <View style={styles.companyRow}>
             <Text style={styles.companyName} numberOfLines={1}>
-              {profile.dept.name}
+              账号：{profile.username}
             </Text>
             <IconFA name="check-circle" size={rpx(32)} color={SIDEBAR_TEXT} style={styles.verifiedIcon} />
           </View>
-        )}
+        ) : null}
         <View style={styles.menuSpacer} />
         <View style={styles.menuDivider} />
         <View style={[styles.menu, { paddingBottom: insets.bottom + rpx(16) }]}>
@@ -147,6 +154,9 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: rpx(28),
     paddingBottom: rpx(20),
+  },
+  headerPressed: {
+    opacity: 0.85,
   },
   headerDivider: {
     height: 1,

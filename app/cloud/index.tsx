@@ -6,7 +6,6 @@ import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
-  TextInput,
   ScrollView,
   Pressable,
   StyleSheet,
@@ -15,13 +14,15 @@ import {
   RefreshControl,
   Modal,
   Platform,
-  Linking,
+  Keyboard,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
+import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import { IconFA } from '@/src/platform/IconFA';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -33,6 +34,7 @@ import { directUploadCloudFileWithProgress, deleteCloudFile, renameCloudFile, ge
 import { useCloudUpload } from '@/src/contexts/CloudUploadContext';
 import { setStringAsync } from '@/src/platform/clipboard';
 import { buildShareUrl } from '@/src/services/cloud/share';
+import { downloadFileInApp, getDownloadMethodLabel } from '@/src/platform/cloudDownload';
 import type { CloudFolderVO, CloudFileVO, CloudFolderCreateReqVO } from '@/src/services/cloud/types';
 import type { CloudShareVO } from '@/src/services/cloud/share';
 import type { CloudRecycleItemVO } from '@/src/services/cloud/recycle';
@@ -47,10 +49,11 @@ function fmtDate(s: string | number): string {
 }
 
 /* ============== 顶部 Tab 定义 ============== */
-type TopTab = 'files' | 'shares' | 'recycle';
+type TopTab = 'files' | 'shares' | 'transfer' | 'recycle';
 
 const TOP_TABS: { key: TopTab; label: string }[] = [
   { key: 'files', label: '文件' },
+  { key: 'transfer', label: '传输列表' },
   { key: 'shares', label: '我的分享' },
   { key: 'recycle', label: '回收站' },
 ];
@@ -65,6 +68,111 @@ const SHARE_STATUS_LABELS: Record<number, string> = { 1: '正常', 2: '已过期
 const SHARE_STATUS_COLORS: Record<number, string> = { 1: '#52c41a', 2: '#faad14', 3: '#ff4d4f' };
 const RESOURCE_TYPE_LABELS: Record<number, string> = { 1: '文件', 2: '文件夹' };
 
+/* ============== 文件图标映射 ============== */
+const EXT_ICON_MAP: Record<string, { icon: string; color: string }> = {
+  jpg: { icon: 'file-image-o', color: '#36cfc9' },
+  jpeg: { icon: 'file-image-o', color: '#36cfc9' },
+  png: { icon: 'file-image-o', color: '#36cfc9' },
+  gif: { icon: 'file-image-o', color: '#36cfc9' },
+  bmp: { icon: 'file-image-o', color: '#36cfc9' },
+  svg: { icon: 'file-image-o', color: '#36cfc9' },
+  webp: { icon: 'file-image-o', color: '#36cfc9' },
+  heic: { icon: 'file-image-o', color: '#36cfc9' },
+  heif: { icon: 'file-image-o', color: '#36cfc9' },
+  pdf: { icon: 'file-pdf-o', color: '#ff4d4f' },
+  doc: { icon: 'file-word-o', color: '#1890ff' },
+  docx: { icon: 'file-word-o', color: '#1890ff' },
+  xls: { icon: 'file-excel-o', color: '#52c41a' },
+  xlsx: { icon: 'file-excel-o', color: '#52c41a' },
+  csv: { icon: 'file-excel-o', color: '#52c41a' },
+  ppt: { icon: 'file-powerpoint-o', color: '#fa8c16' },
+  pptx: { icon: 'file-powerpoint-o', color: '#fa8c16' },
+  zip: { icon: 'file-archive-o', color: '#faad14' },
+  rar: { icon: 'file-archive-o', color: '#faad14' },
+  '7z': { icon: 'file-archive-o', color: '#faad14' },
+  tar: { icon: 'file-archive-o', color: '#faad14' },
+  gz: { icon: 'file-archive-o', color: '#faad14' },
+  mp3: { icon: 'file-audio-o', color: '#eb2f96' },
+  wav: { icon: 'file-audio-o', color: '#eb2f96' },
+  flac: { icon: 'file-audio-o', color: '#eb2f96' },
+  aac: { icon: 'file-audio-o', color: '#eb2f96' },
+  ogg: { icon: 'file-audio-o', color: '#eb2f96' },
+  wma: { icon: 'file-audio-o', color: '#eb2f96' },
+  mp4: { icon: 'file-video-o', color: '#722ed1' },
+  avi: { icon: 'file-video-o', color: '#722ed1' },
+  mov: { icon: 'file-video-o', color: '#722ed1' },
+  mkv: { icon: 'file-video-o', color: '#722ed1' },
+  wmv: { icon: 'file-video-o', color: '#722ed1' },
+  flv: { icon: 'file-video-o', color: '#722ed1' },
+  webm: { icon: 'file-video-o', color: '#722ed1' },
+  js: { icon: 'file-code-o', color: '#597ef7' },
+  ts: { icon: 'file-code-o', color: '#597ef7' },
+  py: { icon: 'file-code-o', color: '#597ef7' },
+  java: { icon: 'file-code-o', color: '#597ef7' },
+  html: { icon: 'file-code-o', color: '#597ef7' },
+  css: { icon: 'file-code-o', color: '#597ef7' },
+  json: { icon: 'file-code-o', color: '#597ef7' },
+  xml: { icon: 'file-code-o', color: '#597ef7' },
+  txt: { icon: 'file-text-o', color: '#8c8c8c' },
+  md: { icon: 'file-text-o', color: '#8c8c8c' },
+  log: { icon: 'file-text-o', color: '#8c8c8c' },
+};
+const DEFAULT_FILE_ICON = { icon: 'file-o' as const, color: '#8c8c8c' };
+
+function getFileIcon(fileName: string): { icon: string; color: string } {
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) return DEFAULT_FILE_ICON;
+  const ext = fileName.slice(dot + 1).toLowerCase();
+  return EXT_ICON_MAP[ext] || DEFAULT_FILE_ICON;
+}
+
+/** 下载任务 */
+type TransferTask = {
+  id: string;
+  type: 'download';
+  fileId: number;
+  fileName: string;
+  fileSize?: number;
+  status: 'pending' | 'downloading' | 'done' | 'failed';
+  progress?: number;
+  error?: string;
+  localPath?: string;
+  addTime: number;
+  creator?: string;
+};
+
+/** 上传任务 */
+type UploadTask = {
+  id: string;
+  fileName: string;
+  status: 'uploading' | 'done' | 'failed';
+  progress?: number;
+  error?: string;
+  addTime: number;
+  fileId?: number;
+  fileSize?: number;
+  createTime?: number;
+  creator?: string;
+};
+
+const TRANSFER_SUB_TABS: { key: 'download' | 'upload'; label: string }[] = [
+  { key: 'download', label: '保存至手机' },
+  { key: 'upload', label: '上传记录' },
+];
+
+const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'heic', 'heif', 'svg']);
+const VIDEO_EXTS = new Set(['mp4', 'avi', 'mov', 'mkv', 'wmv', 'flv', 'webm']);
+function isMediaFile(fileName: string): boolean {
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) return false;
+  const ext = fileName.slice(dot + 1).toLowerCase();
+  return IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext);
+}
+function getExtFromName(fileName: string): string {
+  const dot = fileName.lastIndexOf('.');
+  return dot < 0 ? '' : fileName.slice(dot + 1).toUpperCase();
+}
+
 export default function CloudScreen() {
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
@@ -74,7 +182,7 @@ export default function CloudScreen() {
   const [topTab, setTopTab] = useState<TopTab>('files');
 
   /* ---- 文件浏览状态 ---- */
-  const [spaceType, setSpaceType] = useState(SPACE_TYPE.PERSONAL);
+  const [spaceType, setSpaceType] = useState<number>(SPACE_TYPE.PERSONAL);
   const [folderId, setFolderId] = useState<number | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<CloudFolderVO[]>([]);
   const [folders, setFolders] = useState<CloudFolderVO[]>([]);
@@ -92,6 +200,40 @@ export default function CloudScreen() {
   const [recycleLoading, setRecycleLoading] = useState(false);
   const [recycleRefreshing, setRecycleRefreshing] = useState(false);
 
+  /* ---- 传输列表：下载任务、上传任务、子 Tab、搜索 ---- */
+  const [transferSubTab, setTransferSubTab] = useState<'download' | 'upload'>('download');
+  const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
+  const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
+  const [transferSearchKeyword, setTransferSearchKeyword] = useState('');
+  const [transferSearchVisible, setTransferSearchVisible] = useState(false);
+  const transferSkipCloseOnBlurRef = useRef(false);
+  const transferTaskIdRef = useRef(0);
+  const uploadTaskIdRef = useRef(0);
+
+  const openTransferSearch = useCallback(() => setTransferSearchVisible(true), []);
+  const closeTransferSearch = useCallback(() => {
+    Keyboard.dismiss();
+    setTransferSearchKeyword('');
+    setTransferSearchVisible(false);
+  }, []);
+  const handleTransferSearchBlur = useCallback(() => {
+    const skip = transferSkipCloseOnBlurRef.current;
+    transferSkipCloseOnBlurRef.current = false;
+    if (!skip) closeTransferSearch();
+  }, [closeTransferSearch]);
+
+  const filteredTransferTasks = React.useMemo(() => {
+    const kw = transferSearchKeyword.trim().toLowerCase();
+    if (!kw) return transferTasks;
+    return transferTasks.filter((t) => t.fileName.toLowerCase().includes(kw));
+  }, [transferTasks, transferSearchKeyword]);
+
+  const filteredUploadTasks = React.useMemo(() => {
+    const kw = transferSearchKeyword.trim().toLowerCase();
+    if (!kw) return uploadTasks;
+    return uploadTasks.filter((t) => t.fileName.toLowerCase().includes(kw));
+  }, [uploadTasks, transferSearchKeyword]);
+
   /* ---- 上传进度（使用全局 Context，离页后不中断；无 Provider 时降级为本地 state）---- */
   const [localProgress, setLocalProgress] = useState<{ done: number; total: number; pct: number } | null>(null);
   const uploadProgress = cloudUpload?.progress ?? localProgress;
@@ -108,7 +250,7 @@ export default function CloudScreen() {
   const [plusMenuVisible, setPlusMenuVisible] = useState(false);
   const [newFolderVisible, setNewFolderVisible] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
-  const [visibleScope, setVisibleScope] = useState(VISIBLE_SCOPE.ALL_DEPT);
+  const [visibleScope, setVisibleScope] = useState<number>(VISIBLE_SCOPE.ALL_DEPT);
   const [visibleUserIds, setVisibleUserIds] = useState<number[]>([]);
 
   /* ---- 重命名弹窗 ---- */
@@ -119,6 +261,7 @@ export default function CloudScreen() {
   /* ---- 文件搜索（当前目录内按名称过滤）---- */
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
+  const skipCloseOnBlurRef = useRef(false); // 点击「清除」时设为 true，避免 onBlur 误关闭
 
   /* ---- 分享配置与结果弹窗 ---- */
   const [shareConfigVisible, setShareConfigVisible] = useState(false);
@@ -130,6 +273,17 @@ export default function CloudScreen() {
   const [shareResult, setShareResult] = useState<CloudShareVO | null>(null);
   const [shareCreating, setShareCreating] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<'link' | 'pwd' | 'all' | 'link_fail' | 'pwd_fail' | 'all_fail' | null>(null);
+
+  /* ---- 操作弹窗（替代 Alert，支持点击空白关闭）---- */
+  const [actionSheet, setActionSheet] = useState<{
+    title: string;
+    titleIcon?: string;
+    titleIconColor?: string;
+    buttons: Array<{ text: string; icon?: string; style?: 'default' | 'cancel' | 'destructive'; onPress: () => void }>;
+  } | null>(null);
+
+  /* ---- 下载记录详情弹窗 ---- */
+  const [transferDetailTask, setTransferDetailTask] = useState<TransferTask | null>(null);
 
   /* ---- 分享列表：复制反馈、编辑弹窗 ---- */
   const [shareListCopyId, setShareListCopyId] = useState<number | null>(null);
@@ -200,6 +354,7 @@ export default function CloudScreen() {
   React.useEffect(() => {
     if (topTab === 'files') loadContent();
     else if (topTab === 'shares') loadShares();
+    else if (topTab === 'transfer') { /* 传输列表使用本地 state，无需加载 */ }
     else if (topTab === 'recycle') loadRecycle();
   }, [topTab, loadContent, loadShares, loadRecycle]);
 
@@ -211,6 +366,7 @@ export default function CloudScreen() {
       if (!hasBlurred.current) return;
       if (topTab === 'files') loadContent();
       else if (topTab === 'shares') loadShares();
+      else if (topTab === 'transfer') { /* 传输列表无需刷新 */ }
       else if (topTab === 'recycle') loadRecycle();
     }, [topTab, loadContent, loadShares, loadRecycle])
   );
@@ -221,6 +377,18 @@ export default function CloudScreen() {
     setPlusMenuVisible(true);
   }, []);
   const closePlusMenu = useCallback(() => setPlusMenuVisible(false), []);
+
+  const openSearch = useCallback(() => setSearchVisible(true), []);
+  const closeSearch = useCallback(() => {
+    Keyboard.dismiss();
+    setSearchKeyword('');
+    setSearchVisible(false);
+  }, []);
+  const handleSearchBlur = useCallback(() => {
+    const skip = skipCloseOnBlurRef.current;
+    skipCloseOnBlurRef.current = false;
+    if (!skip) closeSearch();
+  }, [closeSearch]);
 
   const onUploadFile = useCallback(async () => {
     if (documentPickerInProgress.current || uploadProgress) return;
@@ -238,17 +406,42 @@ export default function CloudScreen() {
       closePlusMenu(); // 选择完成后关闭弹窗
       if (!result || result.canceled || !result.assets?.[0]) return;
       const a = result.assets[0];
+      const fileName = a.name || 'file';
+      const taskId = `ul-${++uploadTaskIdRef.current}`;
+      const newTask: UploadTask = { id: taskId, fileName, status: 'uploading', progress: 0, addTime: Date.now() };
+      setUploadTasks((prev) => [newTask, ...prev].slice(0, 50));
+      setTopTab('transfer');
+      setTransferSubTab('upload');
       setUploadProgress({ done: 0, total: 1, pct: 0 });
-      await directUploadCloudFileWithProgress({
-        uri: a.uri,
-        fileName: a.name || 'file',
-        folderId,
-        spaceType,
-        onProgress: (loaded, total) => {
-          setUploadProgress({ done: 0, total: 1, pct: total > 0 ? Math.round((loaded / total) * 100) : 0 });
-        },
-      }).then((r) => r.data);
-      if (isMounted.current) loadContent();
+      try {
+        const file = await directUploadCloudFileWithProgress({
+          uri: a.uri,
+          fileName,
+          folderId,
+          spaceType,
+          onProgress: (loaded, total) => {
+            const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+            setUploadProgress({ done: 0, total: 1, pct });
+            setUploadTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, progress: pct } : t)));
+          },
+        }).then((r) => r.data);
+        if (isMounted.current) {
+          loadContent();
+          setUploadTasks((prev) => prev.map((t) => (t.id === taskId ? {
+            ...t,
+            status: 'done' as const,
+            progress: 100,
+            fileId: file?.id,
+            fileSize: file?.size,
+            createTime: file?.createTime ? new Date(file.createTime).getTime() : undefined,
+            creator: file?.userName,
+          } : t)));
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '上传失败';
+        setUploadTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: 'failed' as const, error: msg } : t)));
+        throw err;
+      }
     } catch (e) {
       if (isUnauthorizedError(e)) return;
       const msg = e instanceof Error ? e.message : '上传失败';
@@ -274,28 +467,49 @@ export default function CloudScreen() {
         selectionLimit: 9,
         quality: 0.8,
         ...(Platform.OS === 'ios' && {
-          presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN,
+          presentationStyle: (ImagePicker as { UIImagePickerPresentationStyle?: { FULL_SCREEN?: number } }).UIImagePickerPresentationStyle?.FULL_SCREEN ?? 0,
         }),
-      });
-      if (result.canceled || !result.assets?.length) return;
+      } as Parameters<typeof ImagePicker.launchImageLibraryAsync>[0]);
+      const canceled = 'canceled' in result ? result.canceled : (result as { cancelled?: boolean }).cancelled;
+      if (canceled || !result.assets?.length) return;
       const assets = result.assets;
       const total = assets.length;
       setUploadProgress({ done: 0, total, pct: 0 });
       for (let i = 0; i < assets.length; i++) {
-        const a = assets[i];
+        const a = assets[i] as { uri: string; fileName?: string };
         const fileName = a.fileName || `photo_${Date.now()}_${i}.jpg`;
-        await directUploadCloudFileWithProgress({
-          uri: a.uri,
-          fileName,
-          folderId,
-          spaceType,
-          onProgress: (loaded, totalBytes) => {
-            const filePct = totalBytes > 0 ? loaded / totalBytes : 1;
-            const overallPct = Math.round(((i + filePct) / total) * 100);
-            setUploadProgress({ done: i, total, pct: overallPct });
-          },
-        });
-        setUploadProgress({ done: i + 1, total, pct: Math.round(((i + 1) / total) * 100) });
+        const taskId = `ul-${++uploadTaskIdRef.current}`;
+        const newTask: UploadTask = { id: taskId, fileName, status: 'uploading', progress: 0, addTime: Date.now() };
+        setUploadTasks((prev) => [newTask, ...prev].slice(0, 50));
+        if (i === 0) { setTopTab('transfer'); setTransferSubTab('upload'); }
+        try {
+          const file = await directUploadCloudFileWithProgress({
+            uri: a.uri,
+            fileName,
+            folderId,
+            spaceType,
+            onProgress: (loaded, totalBytes) => {
+              const filePct = totalBytes > 0 ? Math.round((loaded / totalBytes) * 100) : 100;
+              const overallPct = Math.round(((i + loaded / (totalBytes || 1)) / total) * 100);
+              setUploadProgress({ done: i, total, pct: overallPct });
+              setUploadTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, progress: filePct } : t)));
+            },
+          }).then((r) => r.data);
+          setUploadProgress({ done: i + 1, total, pct: Math.round(((i + 1) / total) * 100) });
+          setUploadTasks((prev) => prev.map((t) => (t.id === taskId ? {
+            ...t,
+            status: 'done' as const,
+            progress: 100,
+            fileId: file?.id,
+            fileSize: file?.size,
+            createTime: file?.createTime ? new Date(file.createTime).getTime() : undefined,
+            creator: file?.userName,
+          } : t)));
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '上传失败';
+          setUploadTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: 'failed' as const, error: msg } : t)));
+          throw err;
+        }
       }
       if (isMounted.current) loadContent();
     } catch (e) {
@@ -393,6 +607,7 @@ export default function CloudScreen() {
       });
       closeShareConfig();
       setShareResult({ ...created, password: created.password ?? pwd ?? null });
+      setCopyFeedback(null);
       setShareResultVisible(true);
       loadShares();
     } catch (e) {
@@ -405,65 +620,61 @@ export default function CloudScreen() {
 
   const copyFailTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleCopyShareLink = useCallback(async () => {
-    if (!shareResult?.shareCode || copyFeedback === 'link') return;
+  /* 复制分享链接：与「我的分享」列表的 handleCopyShareLinkFromList 使用完全相同的逻辑 */
+  const copyShareLink = useCallback(async (share: CloudShareVO | null): Promise<boolean> => {
+    if (!share?.shareCode) return false;
     try {
-      await setStringAsync(buildShareUrl(shareResult.shareCode));
-      setCopyFeedback('link');
+      await setStringAsync(buildShareUrl(share.shareCode));
+      return true;
     } catch {
-      setCopyFeedback('link_fail');
-      if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
-      copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setCopyFeedback(null); }, 2000);
+      return false;
     }
-  }, [shareResult, copyFeedback]);
+  }, []);
 
-  const handleCopyExtractCode = useCallback(async () => {
-    const pwd = shareResult?.password ?? '';
+  const handleCopyShareLink = useCallback(async (share: CloudShareVO | null) => {
+    if (copyFeedback === 'link') return;
+    const ok = await copyShareLink(share);
+    if (ok) {
+      setCopyFeedback('link');
+    } else {
+      setCopyFeedback('link_fail');
+    }
+    if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
+    copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setCopyFeedback(null); }, 2000);
+  }, [copyFeedback, copyShareLink]);
+
+  const handleCopyExtractCode = useCallback(async (share: CloudShareVO | null) => {
+    const pwd = share?.password ?? '';
     if (!pwd || copyFeedback === 'pwd') return;
     try {
       await setStringAsync(pwd);
       setCopyFeedback('pwd');
+      if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
+      copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setCopyFeedback(null); }, 2000);
     } catch {
       setCopyFeedback('pwd_fail');
       if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
       copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setCopyFeedback(null); }, 2000);
     }
-  }, [shareResult, copyFeedback]);
+  }, [copyFeedback]);
 
-  const handleCopyAll = useCallback(async () => {
-    if (!shareResult?.shareCode || copyFeedback === 'all') return;
+  const handleCopyAll = useCallback(async (share: CloudShareVO | null) => {
+    if (!share?.shareCode || copyFeedback === 'all') return;
     try {
-      const link = buildShareUrl(shareResult.shareCode);
-      const text = shareResult.password
-        ? `分享链接：${link}\n提取码：${shareResult.password}`
+      const link = buildShareUrl(share.shareCode);
+      const text = share.password
+        ? `分享链接：${link}\n提取码：${share.password}`
         : `分享链接：${link}`;
       await setStringAsync(text);
       setCopyFeedback('all');
+      if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
+      copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setCopyFeedback(null); }, 2000);
     } catch {
       setCopyFeedback('all_fail');
       if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
       copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setCopyFeedback(null); }, 2000);
     }
-  }, [shareResult, copyFeedback]);
-
-  const showFileActions = useCallback((f: CloudFileVO) => {
-    Alert.alert('操作', f.name, [
-      { text: '下载', onPress: () => handleDownloadFile(f) },
-      { text: '分享', onPress: () => openShareConfig(1, f.id, f.name) },
-      { text: '重命名', onPress: () => openRenameModal('file', f.id, f.name) },
-      { text: '删除', style: 'destructive', onPress: () => handleDeleteFile(f) },
-      { text: '取消', style: 'cancel' },
-    ]);
-  }, [openShareConfig]);
-
-  const showFolderActions = useCallback((f: CloudFolderVO) => {
-    Alert.alert('操作', f.name, [
-      { text: '分享', onPress: () => openShareConfig(2, f.id, f.name) },
-      { text: '重命名', onPress: () => openRenameModal('folder', f.id, f.name) },
-      { text: '删除', style: 'destructive', onPress: () => handleDeleteFolder(f) },
-      { text: '取消', style: 'cancel' },
-    ]);
-  }, [openShareConfig]);
+  }, [copyFeedback]);
 
   const openRenameModal = useCallback((type: 'file' | 'folder', id: number, name: string) => {
     setRenameTarget({ type, id, name });
@@ -530,35 +741,163 @@ export default function CloudScreen() {
   }, [loadContent]);
 
   const handleDownloadFile = useCallback(async (f: CloudFileVO) => {
+    const taskId = `dl-${f.id}-${++transferTaskIdRef.current}`;
+    const newTask: TransferTask = {
+      id: taskId,
+      type: 'download',
+      fileId: f.id,
+      fileName: f.name,
+      fileSize: f.size,
+      status: 'downloading',
+      progress: 0,
+      addTime: Date.now(),
+      creator: f.userName,
+    };
+    setTransferTasks((prev) => [newTask, ...prev].slice(0, 50));
+    setTopTab('transfer');
+    setTransferSubTab('download');
+
     try {
       const url = getCloudFileDownloadUrl(f.id);
-      const { getToken } = await import('@/src/store/auth');
+      const { getToken, getTenantId } = await import('@/src/store/auth');
       const token = getToken();
-      const finalUrl = token ? `${url}${url.includes('?') ? '&' : '?'}Authorization=Bearer%20${encodeURIComponent(token)}` : url;
-      const can = await Linking.canOpenURL(finalUrl);
-      if (can) await Linking.openURL(finalUrl);
-      else await Linking.openURL(url);
-    } catch {
-      Alert.alert('提示', '无法打开下载链接，请检查网络或联系管理员');
+      const tenantId = getTenantId();
+
+      const result = await downloadFileInApp(url, f.name, token, (p) => {
+        const pct = p.totalBytesExpectedToWrite > 0
+          ? Math.round((p.totalBytesWritten / p.totalBytesExpectedToWrite) * 100)
+          : 0;
+        setTransferTasks((prev) =>
+          prev.map((t) => (t.id === taskId ? { ...t, progress: pct } : t))
+        );
+      }, tenantId);
+
+      setTransferTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                status: result.ok ? 'done' : 'failed',
+                progress: result.ok ? 100 : t.progress,
+                localPath: result.ok ? result.localUri : undefined,
+                error: result.ok ? undefined : result.error,
+              }
+            : t
+        )
+      );
+      if (!result.ok) {
+        Alert.alert('下载失败', result.error);
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '下载失败';
+      setTransferTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status: 'failed' as const, error: msg } : t))
+      );
+      Alert.alert('提示', '下载失败，请检查网络或联系管理员');
     }
   }, []);
+
+  const showTransferTaskDetail = useCallback((t: TransferTask) => {
+    setTransferDetailTask(t);
+  }, []);
+
+  const handleOpenWithThirdParty = useCallback(async (t: TransferTask) => {
+    setTransferDetailTask(null);
+    if (t.status !== 'done') {
+      Alert.alert('提示', '文件未下载完成，无法打开');
+      return;
+    }
+    if ((Platform as any).OS === 'harmony') {
+      // 鸿蒙端 shim 不落盘，通过下载 URL 分享
+      const url = getCloudFileDownloadUrl(t.fileId);
+      const { shareDownloadedFile } = await import('@/src/platform/cloudDownload');
+      await shareDownloadedFile(url);
+    } else if (t.localPath) {
+      const { shareDownloadedFile } = await import('@/src/platform/cloudDownload');
+      await shareDownloadedFile(t.localPath);
+    } else {
+      Alert.alert('提示', '文件未下载完成，无法打开');
+    }
+  }, []);
+
+  const handleSaveToAlbum = useCallback(async (t: TransferTask) => {
+    setTransferDetailTask(null);
+    if (t.status !== 'done') {
+      Alert.alert('提示', '文件未下载完成');
+      return;
+    }
+    try {
+      if ((Platform as any).OS === 'harmony') {
+        // 鸿蒙端：shim 中 localPath 不指向真实文件，需要重新下载后保存
+        const url = getCloudFileDownloadUrl(t.fileId);
+        const { getToken, getTenantId } = await import('@/src/store/auth');
+        const token = getToken();
+        const tenantId = getTenantId();
+        const { downloadFileInApp } = await import('@/src/platform/cloudDownload');
+        const result = await downloadFileInApp(url, t.fileName, token, undefined, tenantId);
+        if (!result.ok) {
+          Alert.alert('失败', result.error);
+          return;
+        }
+        const MediaLibrary = await import('expo-media-library');
+        await MediaLibrary.createAssetAsync(result.localUri);
+        Alert.alert('成功', '已保存到相册');
+      } else {
+        if (!t.localPath) {
+          Alert.alert('提示', '文件未下载完成');
+          return;
+        }
+        const MediaLibrary = await import('expo-media-library');
+        const { status } = await MediaLibrary.requestPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert('权限不足', '请在设置中允许访问相册');
+          return;
+        }
+        await MediaLibrary.createAssetAsync(t.localPath);
+        Alert.alert('成功', '已保存到相册');
+      }
+    } catch (e) {
+      Alert.alert('失败', e instanceof Error ? e.message : '保存失败');
+    }
+  }, []);
+
+  const showFileActions = useCallback((f: CloudFileVO) => {
+    const close = () => setActionSheet(null);
+    const buttons = [
+      { text: '下载', icon: 'download', onPress: () => { close(); handleDownloadFile(f); } },
+      { text: '分享', icon: 'share-alt', onPress: () => { close(); openShareConfig(1, f.id, f.name); } },
+      { text: '重命名', icon: 'pencil', onPress: () => { close(); openRenameModal('file', f.id, f.name); } },
+      { text: '删除', icon: 'trash-o', style: 'destructive' as const, onPress: () => { close(); handleDeleteFile(f); } },
+    ];
+    const fi = getFileIcon(f.name);
+    setActionSheet({ title: f.name, titleIcon: fi.icon, titleIconColor: fi.color, buttons });
+  }, [openShareConfig, handleDownloadFile, openRenameModal, handleDeleteFile]);
+
+  const showFolderActions = useCallback((f: CloudFolderVO) => {
+    const close = () => setActionSheet(null);
+    const buttons = [
+      { text: '分享', icon: 'share-alt', onPress: () => { close(); openShareConfig(2, f.id, f.name); } },
+      { text: '重命名', icon: 'pencil', onPress: () => { close(); openRenameModal('folder', f.id, f.name); } },
+      { text: '删除', icon: 'trash-o', style: 'destructive' as const, onPress: () => { close(); handleDeleteFolder(f); } },
+    ];
+    setActionSheet({ title: f.name, titleIcon: 'folder', titleIconColor: '#8B7355', buttons });
+  }, [openShareConfig, openRenameModal, handleDeleteFolder]);
 
   /* ============== 分享 Tab 操作 ============== */
   const onRefreshShares = () => { setSharesRefreshing(true); loadShares(); };
 
+  /* 与分享弹窗共用同一复制逻辑 copyShareLink */
   const handleCopyShareLinkFromList = useCallback(async (share: CloudShareVO) => {
     if (!share.shareCode) return;
-    try {
-      await setStringAsync(buildShareUrl(share.shareCode));
+    const ok = await copyShareLink(share);
+    if (ok) {
       setShareListCopyId(share.id);
-      if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
-      copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setShareListCopyId(null); }, 2000);
-    } catch {
+    } else {
       setShareListCopyId(-share.id);
-      if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
-      copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setShareListCopyId(null); }, 2000);
     }
-  }, []);
+    if (copyFailTimer.current) clearTimeout(copyFailTimer.current);
+    copyFailTimer.current = setTimeout(() => { copyFailTimer.current = null; setShareListCopyId(null); }, 2000);
+  }, [copyShareLink]);
 
   const openShareEdit = useCallback((share: CloudShareVO) => {
     setShareEditTarget(share);
@@ -690,13 +1029,13 @@ export default function CloudScreen() {
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
         <Text style={styles.headerTitle}>企业云盘</Text>
-        {topTab === 'files' ? (
-          <Pressable style={styles.headerRight} hitSlop={12} onPress={openPlusMenu}>
-            <Text style={styles.headerRightIcon}>+</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.headerRight} />
-        )}
+        <Pressable
+          style={({ pressed }) => [styles.headerRight, pressed && styles.headerBtnPressed]}
+          hitSlop={16}
+          onPress={openPlusMenu}
+        >
+          <Text style={styles.headerRightIcon}>+</Text>
+        </Pressable>
       </View>
 
       {/* ---- 顶部 Tab 栏 ---- */}
@@ -717,7 +1056,12 @@ export default function CloudScreen() {
 
       {/* ================== 文件 Tab ================== */}
       {topTab === 'files' && (
-        <>
+          <ScrollView
+            style={styles.list}
+            contentContainerStyle={filesEmpty ? styles.listEmpty : undefined}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshFiles} />}
+            keyboardShouldPersistTaps="always"
+          >
           {/* 空间切换 + 搜索按钮 */}
           <View style={styles.spaceTabs}>
             <View style={styles.spaceTabsLeft}>
@@ -734,33 +1078,44 @@ export default function CloudScreen() {
               ))}
             </View>
             <Pressable
-              style={styles.searchBtn}
-              onPress={() => setSearchVisible((v) => !v)}
-              hitSlop={8}
+              style={({ pressed }) => [styles.searchBtn, pressed && styles.searchBtnPressed]}
+              onPress={() => searchVisible ? closeSearch() : openSearch()}
+              hitSlop={16}
               accessibilityLabel="搜索文件"
             >
-              <IconFA name="search" size={rpx(40)} color={searchVisible ? '#1890ff' : Theme.textSecondary} />
+              <IconFA name="search" size={rpx(30)} color={searchVisible ? '#1890ff' : Theme.textSecondary} />
             </Pressable>
           </View>
 
           {/* 搜索栏 */}
           {searchVisible && (
             <View style={styles.searchBar}>
-              <TextInput
+              <SafeTextInput
                 style={styles.searchInput}
                 placeholder="搜索文件、文件夹名称"
                 placeholderTextColor={Theme.textPlaceholder}
                 value={searchKeyword}
                 onChangeText={setSearchKeyword}
-                autoFocus
+                autoFocus={resolveAutoFocus(true)}
                 autoCapitalize="none"
                 autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={closeSearch}
+                onBlur={handleSearchBlur}
               />
               {searchKeyword.length > 0 && (
-                <Pressable onPress={() => setSearchKeyword('')} style={styles.searchClear} hitSlop={8}>
+                <Pressable
+                  onPressIn={() => { skipCloseOnBlurRef.current = true; }}
+                  onPress={() => setSearchKeyword('')}
+                  style={styles.searchClear}
+                  hitSlop={8}
+                >
                   <Text style={styles.searchClearText}>清除</Text>
                 </Pressable>
               )}
+              <Pressable onPress={closeSearch} style={styles.searchClose} hitSlop={8}>
+                <Text style={styles.searchClearText}>关闭</Text>
+              </Pressable>
             </View>
           )}
 
@@ -782,11 +1137,6 @@ export default function CloudScreen() {
           )}
 
           {/* 文件列表 */}
-          <ScrollView
-            style={styles.list}
-            contentContainerStyle={filesEmpty ? styles.listEmpty : undefined}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshFiles} />}
-          >
             {loading ? (
               <View style={styles.loadingWrap}><ActivityIndicator size="large" color={Theme.primary} /></View>
             ) : filesEmpty ? (
@@ -807,22 +1157,24 @@ export default function CloudScreen() {
                     </Pressable>
                   </View>
                 ))}
-                {filteredFiles.map((f) => (
-                  <View key={'file-' + f.id} style={styles.row}>
-                    <Pressable style={styles.rowMain} onPress={() => showFileActions(f)}>
-                      <IconFA name="file-o" size={rpx(40)} color={Theme.textSecondary} style={styles.rowIcon} />
-                      <Text style={styles.rowName} numberOfLines={1}>{f.name}</Text>
-                      <Text style={styles.rowMeta}>{formatFileSize(f.size)}</Text>
-                    </Pressable>
-                    <Pressable style={styles.rowAction} onPress={() => showFileActions(f)} hitSlop={12}>
-                      <Text style={styles.rowActionMore}>⋯</Text>
-                    </Pressable>
-                  </View>
-                ))}
+                {filteredFiles.map((f) => {
+                  const fi = getFileIcon(f.name);
+                  return (
+                    <View key={'file-' + f.id} style={styles.row}>
+                      <Pressable style={styles.rowMain} onPress={() => showFileActions(f)}>
+                        <IconFA name={fi.icon} size={rpx(40)} color={fi.color} style={styles.rowIcon} />
+                        <Text style={styles.rowName} numberOfLines={1}>{f.name}</Text>
+                        <Text style={styles.rowMeta}>{formatFileSize(f.size)}</Text>
+                      </Pressable>
+                      <Pressable style={styles.rowAction} onPress={() => showFileActions(f)} hitSlop={12}>
+                        <Text style={styles.rowActionMore}>⋯</Text>
+                      </Pressable>
+                    </View>
+                  );
+                })}
               </>
             )}
           </ScrollView>
-        </>
       )}
 
       {/* ================== 我的分享 Tab ================== */}
@@ -844,7 +1196,7 @@ export default function CloudScreen() {
               <View key={s.id} style={styles.shareRow}>
                 <View style={styles.shareContent}>
                   <View style={styles.shareHeader}>
-                    <IconFA name={s.resourceType === 2 ? 'folder' : 'file-o'} size={rpx(36)} color={s.resourceType === 2 ? '#8B7355' : Theme.textSecondary} style={styles.shareIcon} />
+                    <IconFA name={s.resourceType === 2 ? 'folder' : getFileIcon(s.resourceName).icon} size={rpx(36)} color={s.resourceType === 2 ? '#8B7355' : getFileIcon(s.resourceName).color} style={styles.shareIcon} />
                     <Text style={styles.shareName} numberOfLines={1}>{s.resourceName}</Text>
                   </View>
                   <View style={styles.shareMeta}>
@@ -891,6 +1243,189 @@ export default function CloudScreen() {
         </ScrollView>
       )}
 
+      {/* ================== 传输列表 Tab（下载记录 / 上传记录 子 Tab）================== */}
+      {topTab === 'transfer' && (
+        <>
+          {/* 子 Tab + 搜索按钮（与文件页一致） */}
+          <View style={styles.spaceTabs}>
+            <View style={styles.spaceTabsLeft}>
+              {TRANSFER_SUB_TABS.map((tab) => (
+                <Pressable
+                  key={tab.key}
+                  style={[styles.spaceTab, transferSubTab === tab.key && styles.spaceTabActive]}
+                  onPress={() => setTransferSubTab(tab.key)}
+                >
+                  <Text style={[styles.spaceTabText, transferSubTab === tab.key && styles.spaceTabTextActive]}>
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              style={({ pressed }) => [styles.searchBtn, pressed && styles.searchBtnPressed]}
+              onPress={() => transferSearchVisible ? closeTransferSearch() : openTransferSearch()}
+              hitSlop={16}
+              accessibilityLabel="搜索传输记录"
+            >
+              <IconFA name="search" size={rpx(30)} color={transferSearchVisible ? '#1890ff' : Theme.textSecondary} />
+            </Pressable>
+          </View>
+
+          {/* 搜索栏（点击搜索图标后显示，与文件页一致） */}
+          {transferSearchVisible && (
+            <View style={styles.searchBar}>
+              <SafeTextInput
+                style={styles.searchInput}
+                placeholder="搜索文件名"
+                placeholderTextColor={Theme.textPlaceholder}
+                value={transferSearchKeyword}
+                onChangeText={setTransferSearchKeyword}
+                autoFocus={resolveAutoFocus(true)}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={closeTransferSearch}
+                onBlur={handleTransferSearchBlur}
+              />
+              {transferSearchKeyword.length > 0 && (
+                <Pressable
+                  onPressIn={() => { transferSkipCloseOnBlurRef.current = true; }}
+                  onPress={() => setTransferSearchKeyword('')}
+                  style={styles.searchClear}
+                  hitSlop={8}
+                >
+                  <Text style={styles.searchClearText}>清除</Text>
+                </Pressable>
+              )}
+              <Pressable onPress={closeTransferSearch} style={styles.searchClose} hitSlop={8}>
+                <Text style={styles.searchClearText}>关闭</Text>
+              </Pressable>
+            </View>
+          )}
+
+          <ScrollView
+            style={styles.list}
+            contentContainerStyle={
+              (transferSubTab === 'download' ? filteredTransferTasks.length === 0 : filteredUploadTasks.length === 0)
+                ? styles.listEmpty
+                : undefined
+            }
+            keyboardShouldPersistTaps="always"
+          >
+            {/* 保存至手机 */}
+            {transferSubTab === 'download' && (
+              <View style={[styles.transferSection, filteredTransferTasks.length === 0 && styles.transferSectionEmpty]}>
+                {filteredTransferTasks.length === 0 ? (
+                  <View style={styles.emptyState}>
+                    <IconFA name="cloud-download" size={rpx(80)} color={Theme.textPlaceholder} style={styles.emptyIcon} />
+                    <Text style={styles.emptyText}>{transferSearchKeyword ? '未找到匹配的记录' : '暂无保存记录'}</Text>
+                    {!transferSearchKeyword && (
+                      <Text style={styles.transferHint}>在文件列表点击「下载」后，记录将显示在此</Text>
+                    )}
+                  </View>
+                ) : (
+                  <>
+                    {filteredTransferTasks.map((t: TransferTask) => {
+                      const fi = getFileIcon(t.fileName);
+                      return (
+                        <View key={t.id} style={styles.row}>
+                          <View style={styles.rowMain}>
+                            {t.status === 'downloading' ? (
+                              <ActivityIndicator size="small" color="#1890ff" style={styles.rowIcon} />
+                            ) : (
+                              <IconFA name={fi.icon} size={rpx(40)} color={fi.color} style={styles.rowIcon} />
+                            )}
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={styles.rowName} numberOfLines={1}>{t.fileName}</Text>
+                              <Text style={styles.rowMeta}>
+                                {fmtDate(t.addTime)}{t.fileSize != null ? `  ${formatFileSize(t.fileSize)}` : ''}
+                              </Text>
+                            </View>
+                          </View>
+                          {t.status === 'done' ? (
+                            <Pressable style={styles.rowAction} onPress={() => showTransferTaskDetail(t)} hitSlop={12}>
+                              <Text style={styles.rowActionMore}>⋯</Text>
+                            </Pressable>
+                          ) : t.status === 'downloading' ? (
+                            <Text style={{ fontSize: rpx(22), color: '#1890ff', marginLeft: rpx(8) }}>
+                              {t.progress != null ? `${t.progress}%` : '下载中'}
+                            </Text>
+                          ) : (
+                            <Text style={{ fontSize: rpx(22), color: '#ff4d4f', marginLeft: rpx(8) }}>失败</Text>
+                          )}
+                        </View>
+                      );
+                    })}
+                    <Pressable style={styles.transferClearBtn} onPress={() => setTransferTasks([])}>
+                      <Text style={styles.transferClearText}>清空记录</Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            )}
+
+            {/* 上传记录 */}
+            {transferSubTab === 'upload' && (
+              <View style={[styles.transferSection, filteredUploadTasks.length === 0 && styles.transferSectionEmpty]}>
+                {filteredUploadTasks.length === 0 ? (
+                  <View style={styles.emptyState}>
+                    <IconFA name="cloud-upload" size={rpx(80)} color={Theme.textPlaceholder} style={styles.emptyIcon} />
+                    <Text style={styles.emptyText}>{transferSearchKeyword ? '未找到匹配的上传记录' : '暂无上传记录'}</Text>
+                    {!transferSearchKeyword && (
+                      <Text style={styles.transferHint}>上传照片或文件后，记录将显示在此</Text>
+                    )}
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.transferTableHeader}>
+                      <Text style={[styles.transferColName, styles.transferHeaderText]}>名称</Text>
+                      <Text style={[styles.transferColSize, styles.transferHeaderText]}>大小</Text>
+                      <Text style={[styles.transferColTime, styles.transferHeaderText]}>修改时间</Text>
+                      <Text style={[styles.transferColCreator, styles.transferHeaderText]}>创建者</Text>
+                      <Text style={[styles.transferColAction, styles.transferHeaderText]}>状态</Text>
+                    </View>
+                    {filteredUploadTasks.map((t: UploadTask) => (
+                      <View key={t.id} style={styles.transferTableRow}>
+                        <View style={styles.transferColName}>
+                          {t.status === 'uploading' ? (
+                            <ActivityIndicator size="small" color="#1890ff" style={styles.transferRowIcon} />
+                          ) : (
+                            <IconFA
+                              name={getFileIcon(t.fileName).icon}
+                              size={rpx(32)}
+                              color={getFileIcon(t.fileName).color}
+                              style={styles.transferRowIcon}
+                            />
+                          )}
+                          <Text style={styles.transferRowName} numberOfLines={1}>{t.fileName}</Text>
+                        </View>
+                        <Text style={styles.transferColSize} numberOfLines={1}>
+                          {t.status === 'uploading' ? '上传中...' : (t.fileSize != null ? formatFileSize(t.fileSize) : '-')}
+                        </Text>
+                        <Text style={styles.transferColTime} numberOfLines={1}>
+                          {t.createTime ? fmtDate(t.createTime) : fmtDate(t.addTime)}
+                        </Text>
+                        <Text style={styles.transferColCreator} numberOfLines={1}>
+                          {t.creator || '-'}
+                        </Text>
+                        <View style={styles.transferColAction}>
+                          <Text style={{ fontSize: rpx(22), color: t.status === 'uploading' ? '#1890ff' : t.status === 'done' ? '#52c41a' : '#ff4d4f' }}>
+                            {t.status === 'uploading' ? '上传中' : t.status === 'done' ? '已完成' : '失败'}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                    <Pressable style={styles.transferClearBtn} onPress={() => setUploadTasks([])}>
+                      <Text style={styles.transferClearText}>清空上传记录</Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            )}
+          </ScrollView>
+        </>
+      )}
+
       {/* ================== 回收站 Tab ================== */}
       {topTab === 'recycle' && (
         <>
@@ -925,7 +1460,7 @@ export default function CloudScreen() {
               recycleItems.map((item) => (
                 <View key={`${item.resourceType}-${item.resourceId}`} style={styles.recycleRow}>
                   <View style={styles.recycleInfo}>
-                    <IconFA name={item.resourceType === 2 ? 'folder' : 'file-o'} size={rpx(40)} color={item.resourceType === 2 ? '#8B7355' : Theme.textSecondary} style={styles.rowIcon} />
+                    <IconFA name={item.resourceType === 2 ? 'folder' : getFileIcon(item.resourceName).icon} size={rpx(40)} color={item.resourceType === 2 ? '#8B7355' : getFileIcon(item.resourceName).color} style={styles.rowIcon} />
                     <View style={styles.recycleTexts}>
                       <Text style={styles.rowName} numberOfLines={1}>{item.resourceName}</Text>
                       <Text style={styles.recycleMeta}>
@@ -982,6 +1517,97 @@ export default function CloudScreen() {
         </Pressable>
       </Modal>
 
+      {/* =============== 操作弹窗（底部弹窗，文件名靠左，点击空白关闭）=============== */}
+      {actionSheet && (
+        <Modal visible transparent animationType="none" onRequestClose={() => setActionSheet(null)}>
+          <Pressable style={styles.actionSheetOverlay} onPress={() => setActionSheet(null)}>
+            <Pressable style={[styles.actionSheetSheet, { paddingBottom: rpx(24) + insets.bottom }]} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.uploadHandle} />
+              <View style={styles.actionSheetHeader}>
+                {actionSheet.titleIcon && (
+                  <IconFA
+                    name={actionSheet.titleIcon}
+                    size={rpx(44)}
+                    color={actionSheet.titleIconColor || '#8c8c8c'}
+                    style={styles.actionSheetTitleIcon}
+                  />
+                )}
+                <Text style={styles.actionSheetTitle} numberOfLines={2}>{actionSheet.title}</Text>
+              </View>
+              <View style={styles.actionSheetActions}>
+                {actionSheet.buttons.map((btn, i) => {
+                  const isDestructive = btn.style === 'destructive';
+                  const iconColor = isDestructive ? '#ff4d4f' : '#333';
+                  return (
+                    <React.Fragment key={i}>
+                      {i > 0 && <View style={styles.actionSheetDivider} />}
+                      <Pressable
+                        style={[styles.actionSheetBtn, isDestructive && styles.actionSheetBtnDestructive]}
+                        onPress={btn.onPress}
+                      >
+                        {btn.icon && (
+                          <IconFA name={btn.icon} size={rpx(36)} color={iconColor} style={styles.actionSheetBtnIcon} />
+                        )}
+                        <Text style={[styles.actionSheetBtnText, isDestructive && styles.actionSheetBtnTextDestructive]}>
+                          {btn.text}
+                        </Text>
+                      </Pressable>
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+            </Pressable>
+          </Pressable>
+        </Modal>
+      )}
+
+      {/* =============== 下载详情弹窗 =============== */}
+      {transferDetailTask && (
+        <Modal visible transparent animationType="none" onRequestClose={() => setTransferDetailTask(null)}>
+          <Pressable style={styles.actionSheetOverlay} onPress={() => setTransferDetailTask(null)}>
+            <Pressable style={[styles.actionSheetSheet, { paddingBottom: rpx(24) + insets.bottom }]} onPress={(e) => e.stopPropagation()}>
+              <View style={styles.uploadHandle} />
+              <View style={styles.transferDetailInfo}>
+                <View style={styles.transferDetailRow}>
+                  <Text style={styles.transferDetailLabel}>名称</Text>
+                  <Text style={styles.transferDetailValue} numberOfLines={2}>{transferDetailTask.fileName}</Text>
+                </View>
+                <View style={styles.transferDetailRow}>
+                  <Text style={styles.transferDetailLabel}>扩展名</Text>
+                  <Text style={styles.transferDetailValue}>{getExtFromName(transferDetailTask.fileName) || '-'}</Text>
+                </View>
+                <View style={styles.transferDetailRow}>
+                  <Text style={styles.transferDetailLabel}>位置</Text>
+                  <Text style={styles.transferDetailValue}>本地相册</Text>
+                </View>
+                <View style={styles.transferDetailRow}>
+                  <Text style={styles.transferDetailLabel}>大小</Text>
+                  <Text style={styles.transferDetailValue}>{transferDetailTask.fileSize != null ? formatFileSize(transferDetailTask.fileSize) : '-'}</Text>
+                </View>
+                <View style={styles.transferDetailRow}>
+                  <Text style={styles.transferDetailLabel}>下载时间</Text>
+                  <Text style={styles.transferDetailValue}>{fmtDate(transferDetailTask.addTime)}</Text>
+                </View>
+              </View>
+              <View style={styles.actionSheetDivider} />
+              <Pressable style={styles.transferDetailActionBtn} onPress={() => handleOpenWithThirdParty(transferDetailTask)}>
+                <IconFA name="external-link" size={rpx(36)} color="#333" style={styles.actionSheetBtnIcon} />
+                <Text style={styles.actionSheetBtnText}>第三方应用打开</Text>
+              </Pressable>
+              {isMediaFile(transferDetailTask.fileName) && (
+                <>
+                  <View style={styles.actionSheetDivider} />
+                  <Pressable style={styles.transferDetailActionBtn} onPress={() => handleSaveToAlbum(transferDetailTask)}>
+                    <IconFA name="picture-o" size={rpx(36)} color="#333" style={styles.actionSheetBtnIcon} />
+                    <Text style={styles.actionSheetBtnText}>保存到相册</Text>
+                  </Pressable>
+                </>
+              )}
+            </Pressable>
+          </Pressable>
+        </Modal>
+      )}
+
       {/* =============== 分享配置弹窗 =============== */}
       {shareConfigVisible && shareTarget && (
         <Pressable style={styles.modalMask} onPress={closeShareConfig}>
@@ -994,12 +1620,14 @@ export default function CloudScreen() {
             </View>
             <View style={styles.shareFileCard}>
               <View style={styles.shareFileIconWrap}>
-                <IconFA name={shareTarget.resourceType === 2 ? 'folder' : 'file-o'} size={rpx(44)} color={shareTarget.resourceType === 2 ? '#8B7355' : '#1890ff'} />
+                <IconFA name={shareTarget.resourceType === 2 ? 'folder' : getFileIcon(shareTarget.name).icon} size={rpx(44)} color={shareTarget.resourceType === 2 ? '#8B7355' : getFileIcon(shareTarget.name).color} />
               </View>
               <Text style={styles.shareFileName} numberOfLines={2}>{shareTarget.name}</Text>
             </View>
             <View style={styles.shareInfoBox}>
-              <Text style={styles.shareInfoIcon}>ℹ</Text>
+              <View style={styles.shareInfoIconWrap}>
+                <IconFA name="info-circle" size={rpx(28)} color="#1890ff" />
+              </View>
               <Text style={styles.shareInfoText}>内部分享：分享链接仅系统用户登录后可访问，且需要对该文件有查看权限</Text>
             </View>
             <Text style={styles.shareSectionLabel}>提取码</Text>
@@ -1015,7 +1643,7 @@ export default function CloudScreen() {
               </Pressable>
             </View>
             {sharePasswordMode === 'custom' && (
-              <TextInput
+              <SafeTextInput
                 style={styles.sharePasswordInput}
                 placeholder="请输入 4–6 位提取码"
                 placeholderTextColor={Theme.textPlaceholder}
@@ -1056,7 +1684,7 @@ export default function CloudScreen() {
             </View>
             <View style={styles.shareFileCard}>
               <View style={styles.shareFileIconWrap}>
-                <IconFA name={shareEditTarget.resourceType === 2 ? 'folder' : 'file-o'} size={rpx(44)} color={shareEditTarget.resourceType === 2 ? '#8B7355' : '#1890ff'} />
+                <IconFA name={shareEditTarget.resourceType === 2 ? 'folder' : getFileIcon(shareEditTarget.resourceName).icon} size={rpx(44)} color={shareEditTarget.resourceType === 2 ? '#8B7355' : getFileIcon(shareEditTarget.resourceName).color} />
               </View>
               <Text style={styles.shareFileName} numberOfLines={2}>{shareEditTarget.resourceName}</Text>
             </View>
@@ -1073,7 +1701,7 @@ export default function CloudScreen() {
               </Pressable>
             </View>
             {shareEditPasswordMode === 'custom' && (
-              <TextInput
+              <SafeTextInput
                 style={styles.sharePasswordInput}
                 placeholder="请输入 4–6 位提取码"
                 placeholderTextColor={Theme.textPlaceholder}
@@ -1111,14 +1739,14 @@ export default function CloudScreen() {
             </View>
             <Text style={styles.shareResultTitle}>分享创建成功</Text>
             <View style={styles.shareFileCard}>
-              <IconFA name={shareResult.resourceType === 2 ? 'folder' : 'file-o'} size={rpx(32)} color={shareResult.resourceType === 2 ? '#8B7355' : Theme.textSecondary} />
+              <IconFA name={shareResult.resourceType === 2 ? 'folder' : getFileIcon(shareResult.resourceName).icon} size={rpx(32)} color={shareResult.resourceType === 2 ? '#8B7355' : getFileIcon(shareResult.resourceName).color} />
               <Text style={styles.shareFileName} numberOfLines={1}>{shareResult.resourceName}</Text>
             </View>
             <View style={styles.shareResultBlock}>
               <Text style={styles.shareResultLabel}>分享链接</Text>
               <View style={styles.shareResultField}>
-                <Text style={styles.shareResultValue} numberOfLines={2} selectable>{buildShareUrl(shareResult.shareCode)}</Text>
-                <Pressable style={[styles.shareCopyBtn, copyFeedback === 'link' && styles.shareCopyBtnDone, copyFeedback === 'link' && styles.shareCopyBtnDisabled]} onPress={handleCopyShareLink} disabled={copyFeedback === 'link'}>
+                <Text style={styles.shareResultValue} numberOfLines={1} ellipsizeMode="tail" selectable>{buildShareUrl(shareResult.shareCode)}</Text>
+                <Pressable style={[styles.shareCopyBtn, copyFeedback === 'link' && styles.shareCopyBtnDone, copyFeedback === 'link' && styles.shareCopyBtnDisabled]} onPress={() => handleCopyShareLink(shareResult)} disabled={copyFeedback === 'link'}>
                   <Text style={styles.shareCopyText}>{copyFeedback === 'link' ? '已复制' : copyFeedback === 'link_fail' ? '复制失败' : '复制'}</Text>
                 </Pressable>
               </View>
@@ -1128,14 +1756,14 @@ export default function CloudScreen() {
                 <Text style={styles.shareResultLabel}>提取码</Text>
                 <View style={styles.shareResultField}>
                   <Text style={[styles.shareResultValue, styles.shareResultPwd]} selectable>{shareResult.password}</Text>
-                  <Pressable style={[styles.shareCopyBtn, copyFeedback === 'pwd' && styles.shareCopyBtnDone, copyFeedback === 'pwd' && styles.shareCopyBtnDisabled]} onPress={handleCopyExtractCode} disabled={copyFeedback === 'pwd'}>
+                  <Pressable style={[styles.shareCopyBtn, copyFeedback === 'pwd' && styles.shareCopyBtnDone, copyFeedback === 'pwd' && styles.shareCopyBtnDisabled]} onPress={() => handleCopyExtractCode(shareResult)} disabled={copyFeedback === 'pwd'}>
                     <Text style={styles.shareCopyText}>{copyFeedback === 'pwd' ? '已复制' : copyFeedback === 'pwd_fail' ? '复制失败' : '复制'}</Text>
                   </Pressable>
                 </View>
               </View>
             )}
             {shareResult.password && (
-              <Pressable style={[styles.shareCopyAllBtn, copyFeedback === 'all' && styles.shareCopyBtnDone, copyFeedback === 'all' && styles.shareCopyBtnDisabled]} onPress={handleCopyAll} disabled={copyFeedback === 'all'}>
+              <Pressable style={[styles.shareCopyAllBtn, copyFeedback === 'all' && styles.shareCopyBtnDone, copyFeedback === 'all' && styles.shareCopyBtnDisabled]} onPress={() => handleCopyAll(shareResult)} disabled={copyFeedback === 'all'}>
                 <Text style={styles.shareCopyAllText}>{copyFeedback === 'all' ? '已复制' : copyFeedback === 'all_fail' ? '复制失败' : '一键复制链接和提取码'}</Text>
               </Pressable>
             )}
@@ -1153,30 +1781,32 @@ export default function CloudScreen() {
 
       {/* =============== 重命名弹窗 =============== */}
       {renameVisible && renameTarget && (
-        <View style={styles.modalMask}>
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>
-              {renameTarget.type === 'file' ? '重命名文件' : '重命名文件夹'}
-            </Text>
-            <Text style={styles.modalLabel}>新名称</Text>
-            <TextInput
-              style={styles.modalInput}
-              placeholder="请输入新名称"
-              placeholderTextColor={Theme.textPlaceholder}
-              value={renameName}
-              onChangeText={setRenameName}
-              autoFocus
-            />
-            <View style={styles.modalActions}>
-              <Pressable style={styles.modalBtn} onPress={() => { setRenameVisible(false); setRenameTarget(null); setRenameName(''); }}>
-                <Text style={styles.modalBtnText}>取消</Text>
-              </Pressable>
-              <Pressable style={[styles.modalBtn, styles.modalBtnPrimary]} onPress={handleRenameSubmit}>
-                <Text style={[styles.modalBtnText, styles.modalBtnTextPrimary]}>确定</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
+        <Modal visible transparent animationType="fade" onRequestClose={() => { setRenameVisible(false); setRenameTarget(null); setRenameName(''); }}>
+          <Pressable style={styles.modalMask} onPress={() => { setRenameVisible(false); setRenameTarget(null); setRenameName(''); }}>
+            <Pressable style={[styles.modal, styles.renameModal]} onPress={(e) => e.stopPropagation()}>
+              <Text style={styles.renameModalTitle}>
+                {renameTarget.type === 'file' ? '重命名文件' : '重命名文件夹'}
+              </Text>
+              <Text style={styles.renameModalLabel}>新名称</Text>
+              <SafeTextInput
+                style={styles.renameModalInput}
+                placeholder="请输入新名称"
+                placeholderTextColor={Theme.textPlaceholder}
+                value={renameName}
+                onChangeText={setRenameName}
+                autoFocus={resolveAutoFocus(true)}
+              />
+              <View style={styles.renameModalActions}>
+                <Pressable style={styles.renameModalBtnSecondary} onPress={() => { setRenameVisible(false); setRenameTarget(null); setRenameName(''); }}>
+                  <Text style={styles.renameModalBtnSecondaryText}>取消</Text>
+                </Pressable>
+                <Pressable style={styles.renameModalBtnPrimary} onPress={handleRenameSubmit}>
+                  <Text style={styles.renameModalBtnPrimaryText}>确定</Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          </Pressable>
+        </Modal>
       )}
 
       {/* =============== 新建文件夹弹窗 =============== */}
@@ -1185,13 +1815,13 @@ export default function CloudScreen() {
           <View style={styles.modal}>
             <Text style={styles.modalTitle}>新建文件夹</Text>
             <Text style={styles.modalLabel}>文件夹名称</Text>
-            <TextInput
+            <SafeTextInput
               style={styles.modalInput}
               placeholder="请输入名称"
               placeholderTextColor={Theme.textPlaceholder}
               value={newFolderName}
               onChangeText={setNewFolderName}
-              autoFocus
+              autoFocus={resolveAutoFocus(true)}
             />
             {spaceType === SPACE_TYPE.DEPARTMENT && folderId == null && (
               <>
@@ -1247,8 +1877,9 @@ const styles = StyleSheet.create({
   headerBack: { width: 36, justifyContent: 'center' },
   headerBackIcon: { fontSize: 30, color: '#333', marginTop: -2 },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: '#333' },
-  headerRight: { width: 36, alignItems: 'flex-end', justifyContent: 'center' },
-  headerRightIcon: { fontSize: 18, color: '#333' },
+  headerRight: { width: 40, alignItems: 'flex-end', justifyContent: 'center' },
+  headerBtnPressed: { opacity: 0.6 },
+  headerRightIcon: { fontSize: 24, color: '#333' },
 
   /* 顶部 Tab */
   topTabs: {
@@ -1265,7 +1896,7 @@ const styles = StyleSheet.create({
   },
   topTabActive: {},
   topTabText: { fontSize: rpx(28), color: Theme.textSecondary },
-  topTabTextActive: { color: '#1890ff', fontWeight: '600' },
+  topTabTextActive: { color: '#1890ff' },
   topTabIndicator: {
     position: 'absolute',
     bottom: 0,
@@ -1290,8 +1921,9 @@ const styles = StyleSheet.create({
   spaceTab: { paddingVertical: rpx(8), paddingHorizontal: rpx(16) },
   spaceTabActive: { backgroundColor: Theme.bgPage, borderRadius: rpx(8) },
   spaceTabText: { fontSize: rpx(26), color: Theme.textSecondary },
-  spaceTabTextActive: { color: '#1890ff', fontWeight: '600' },
+  spaceTabTextActive: { color: '#1890ff' },
   searchBtn: { paddingVertical: rpx(8), paddingLeft: rpx(8) },
+  searchBtnPressed: { opacity: 0.6 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1312,6 +1944,7 @@ const styles = StyleSheet.create({
     borderRadius: rpx(8),
   },
   searchClear: { paddingVertical: rpx(8), paddingHorizontal: rpx(12) },
+  searchClose: { paddingVertical: rpx(8), paddingHorizontal: rpx(12) },
   searchClearText: { fontSize: rpx(26), color: '#1890ff' },
 
   /* 面包屑 */
@@ -1336,21 +1969,105 @@ const styles = StyleSheet.create({
   emptyIcon: { marginBottom: rpx(24), opacity: 0.6 },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
 
+  /* 传输列表 */
+  transferSection: { paddingHorizontal: rpx(32), paddingTop: rpx(24) },
+  transferSectionEmpty: { flex: 1 },
+  transferSectionTitle: { fontSize: rpx(24), color: Theme.textPlaceholder, marginBottom: rpx(16) },
+  transferRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: rpx(16),
+    paddingHorizontal: rpx(16),
+    marginBottom: rpx(8),
+    backgroundColor: Theme.bgPage,
+    borderRadius: rpx(12),
+  },
+  transferIcon: { width: rpx(40), marginRight: rpx(16), alignItems: 'center' },
+  transferContent: { flex: 1, minWidth: 0 },
+  transferName: { fontSize: rpx(28), color: Theme.textPrimary },
+  transferMeta: { fontSize: rpx(22), color: Theme.textSecondary, marginTop: rpx(4) },
+  transferProgress: {
+    width: rpx(100),
+    height: rpx(6),
+    backgroundColor: '#e0e0e0',
+    borderRadius: rpx(3),
+    overflow: 'hidden',
+  },
+  transferProgressTrack: { height: '100%', backgroundColor: '#1890ff', borderRadius: rpx(3) },
+  transferRemove: { paddingVertical: rpx(8), paddingHorizontal: rpx(12) },
+  transferRemoveText: { fontSize: rpx(24), color: Theme.textSecondary },
+  transferHint: { fontSize: rpx(24), color: Theme.textPlaceholder, marginTop: rpx(12) },
+  transferClearBtn: { margin: rpx(32), paddingVertical: rpx(16), alignItems: 'center' },
+  transferClearText: { fontSize: rpx(26), color: Theme.textSecondary },
+
+  transferDetailInfo: {
+    paddingHorizontal: rpx(16),
+    paddingVertical: rpx(12),
+  },
+  transferDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: rpx(10),
+  },
+  transferDetailLabel: {
+    width: rpx(120),
+    fontSize: rpx(26),
+    color: Theme.textSecondary,
+  },
+  transferDetailValue: {
+    flex: 1,
+    fontSize: rpx(26),
+    color: Theme.textPrimary,
+  },
+  transferDetailActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: rpx(20),
+    paddingHorizontal: rpx(24),
+  },
+
+  transferTableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: rpx(12),
+    paddingHorizontal: rpx(16),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+  },
+  transferHeaderText: { fontSize: rpx(22), color: Theme.textPlaceholder },
+  transferTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: rpx(14),
+    paddingHorizontal: rpx(16),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+  },
+  transferColName: { flex: 2, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  transferColSize: { width: rpx(80), fontSize: rpx(24), color: Theme.textSecondary },
+  transferColTime: { width: rpx(140), fontSize: rpx(24), color: Theme.textSecondary },
+  transferColCreator: { width: rpx(80), fontSize: rpx(24), color: Theme.textSecondary },
+  transferColAction: { width: rpx(70), alignItems: 'flex-end' },
+  transferRowIcon: { marginRight: rpx(10) },
+  transferRowName: { flex: 1, fontSize: rpx(26), color: Theme.textPrimary, minWidth: 0 },
+  transferDownloadBtn: { paddingVertical: rpx(6), paddingHorizontal: rpx(8) },
+  transferDownloadText: { fontSize: rpx(26), color: '#1890ff' },
+
   /* 文件行 */
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: rpx(24),
+    paddingVertical: rpx(12),
     paddingHorizontal: rpx(32),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+    borderBottomColor: '#f0f0f0',
   },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   rowAction: { paddingLeft: rpx(16), paddingVertical: rpx(8) },
-  rowActionMore: { fontSize: rpx(36), color: Theme.textPlaceholder, fontWeight: '600' },
+  rowActionMore: { fontSize: rpx(36), color: Theme.textPlaceholder },
   rowActionIcon: {},
   rowIcon: { marginRight: rpx(16) },
-  rowName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary },
+  rowName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '400' },
   rowMeta: { fontSize: rpx(22), color: Theme.textSecondary, marginLeft: rpx(8) },
 
   /* 分享行 */
@@ -1366,7 +2083,7 @@ const styles = StyleSheet.create({
   shareContent: { flex: 1, minWidth: 0 },
   shareHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: rpx(8) },
   shareIcon: { marginRight: rpx(12) },
-  shareName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500' },
+  shareName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary },
   shareMeta: { paddingLeft: rpx(48) },
   shareMetaText: { fontSize: rpx(22), color: Theme.textSecondary, lineHeight: rpx(36) },
   shareRight: {
@@ -1419,6 +2136,52 @@ const styles = StyleSheet.create({
   },
   modal: { backgroundColor: Theme.bgWhite, borderRadius: rpx(16), padding: rpx(32) },
   modalTitle: { fontSize: rpx(32), fontWeight: '600', color: Theme.textPrimary, marginBottom: rpx(24) },
+  /* 操作弹窗 - 底部弹窗，文件名靠左 */
+  actionSheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  actionSheetSheet: {
+    backgroundColor: Theme.bgWhite,
+    borderTopLeftRadius: rpx(20),
+    borderTopRightRadius: rpx(20),
+    paddingTop: rpx(12),
+    paddingHorizontal: rpx(24),
+  },
+  actionSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    marginBottom: rpx(16),
+    paddingBottom: rpx(16),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+  },
+  actionSheetTitleIcon: { marginRight: rpx(16) },
+  actionSheetTitle: {
+    flex: 1,
+    fontSize: rpx(28),
+    color: '#333',
+    textAlign: 'left',
+    fontWeight: '400',
+  },
+  actionSheetActions: { paddingVertical: rpx(8), alignItems: 'center' },
+  actionSheetDivider: { width: '100%', height: StyleSheet.hairlineWidth, backgroundColor: Theme.border },
+  actionSheetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    paddingVertical: rpx(18),
+    paddingHorizontal: rpx(24),
+    borderRadius: rpx(12),
+    backgroundColor: 'transparent',
+  },
+  actionSheetBtnIcon: { marginRight: rpx(16) },
+  actionSheetBtnDestructive: { backgroundColor: 'transparent' },
+  actionSheetBtnText: { fontSize: rpx(30), color: '#333', fontWeight: '400' },
+  actionSheetBtnTextDestructive: { color: '#ff4d4f', fontWeight: '400' },
   modalLabel: { fontSize: rpx(26), color: Theme.textSecondary, marginBottom: rpx(8) },
   modalInput: {
     height: rpx(80),
@@ -1441,6 +2204,48 @@ const styles = StyleSheet.create({
   modalBtnPrimary: { backgroundColor: Theme.primary, borderRadius: rpx(8) },
   modalBtnText: { fontSize: rpx(28), color: Theme.textSecondary },
   modalBtnTextPrimary: { color: '#fff' },
+
+  /* 重命名弹窗 - 商业化优化 */
+  renameModal: {
+    width: '100%',
+    maxWidth: rpx(560),
+    borderRadius: rpx(20),
+    paddingHorizontal: rpx(36),
+    paddingVertical: rpx(32),
+    ...((Platform as any).OS === 'ios'
+      ? { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.14, shadowRadius: 20 }
+      : { elevation: 12 }),
+  },
+  renameModalTitle: { fontSize: rpx(34), fontWeight: '700', color: Theme.textPrimary, marginBottom: rpx(24) },
+  renameModalLabel: { fontSize: rpx(26), color: Theme.textSecondary, marginBottom: rpx(10), fontWeight: '500' },
+  renameModalInput: {
+    height: rpx(88),
+    borderWidth: 1,
+    borderColor: Theme.border,
+    borderRadius: rpx(12),
+    paddingHorizontal: rpx(24),
+    fontSize: rpx(30),
+    color: Theme.textPrimary,
+    marginBottom: rpx(28),
+    backgroundColor: Theme.bgPage,
+  },
+  renameModalActions: { flexDirection: 'row', gap: rpx(20), marginTop: rpx(8) },
+  renameModalBtnSecondary: {
+    flex: 1,
+    paddingVertical: rpx(18),
+    borderRadius: rpx(12),
+    backgroundColor: Theme.bgPage,
+    alignItems: 'center',
+  },
+  renameModalBtnSecondaryText: { fontSize: rpx(30), color: Theme.textSecondary, fontWeight: '500' },
+  renameModalBtnPrimary: {
+    flex: 1,
+    paddingVertical: rpx(18),
+    borderRadius: rpx(12),
+    backgroundColor: Theme.primary,
+    alignItems: 'center',
+  },
+  renameModalBtnPrimaryText: { fontSize: rpx(30), fontWeight: '600', color: '#fff' },
 
   /* 分享弹窗 */
   shareModal: {
@@ -1471,14 +2276,14 @@ const styles = StyleSheet.create({
   shareFileName: { flex: 1, fontSize: rpx(30), fontWeight: '600', color: Theme.textPrimary },
   shareInfoBox: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: rpx(14),
+    alignItems: 'center',
+    gap: rpx(12),
     padding: rpx(18),
     backgroundColor: '#e8f4ff',
     borderRadius: rpx(14),
     marginBottom: rpx(24),
   },
-  shareInfoIcon: { fontSize: rpx(26), color: '#1890ff', width: rpx(28) },
+  shareInfoIconWrap: { height: rpx(38), justifyContent: 'center' },
   shareInfoText: { flex: 1, fontSize: rpx(25), color: '#595959', lineHeight: rpx(38) },
   shareSectionLabel: { fontSize: rpx(26), fontWeight: '500', color: Theme.textPrimary, marginBottom: rpx(12) },
   shareOptionGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: rpx(12), marginBottom: rpx(24) },
@@ -1518,7 +2323,7 @@ const styles = StyleSheet.create({
   shareResultBlock: { width: '100%', marginBottom: rpx(20) },
   shareResultLabel: { fontSize: rpx(24), color: Theme.textSecondary, marginBottom: rpx(8) },
   shareResultField: { flexDirection: 'row', alignItems: 'center', gap: rpx(12) },
-  shareResultValue: { flex: 1, fontSize: rpx(24), color: Theme.textPrimary, lineHeight: rpx(36) },
+  shareResultValue: { flex: 1, minWidth: 0, fontSize: rpx(24), color: Theme.textPrimary, lineHeight: rpx(36) },
   shareResultPwd: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', letterSpacing: 2, fontSize: rpx(28) },
   shareCopyBtn: { paddingVertical: rpx(10), paddingHorizontal: rpx(20), backgroundColor: '#1890ff', borderRadius: rpx(8), minWidth: rpx(80), alignItems: 'center' },
   shareCopyBtnDone: { backgroundColor: Theme.primary },

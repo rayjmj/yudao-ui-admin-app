@@ -46,7 +46,7 @@ function DatePickerSingleModalHarmony(props: DatePickerSingleModalProps) {
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} transparent animationType="none">
       <Pressable style={styles.overlay} onPress={onClose}>
         <View style={styles.wrapper} onStartShouldSetResponder={() => true}>
           <DateSingleCalendar

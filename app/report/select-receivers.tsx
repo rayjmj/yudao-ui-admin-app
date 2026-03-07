@@ -7,13 +7,13 @@ import {
   Text,
   Image,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { Theme, rpx } from '@/constants/theme';
+import SafeTextInput from '@/src/platform/SafeTextInput';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -160,7 +160,7 @@ export default function SelectReceiversScreen() {
     return (
       <View style={styles.page}>
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={Theme.primary} />
+          <ActivityIndicator size="large" color={ReportTheme.primary} />
         </View>
       </View>
     );
@@ -171,7 +171,7 @@ export default function SelectReceiversScreen() {
       {/* 搜索栏（与通讯录一致） */}
       <View style={styles.searchWrap}>
         <IconFA name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
-        <TextInput
+        <SafeTextInput
           style={styles.searchInput}
           placeholder="搜索姓名"
           placeholderTextColor={Theme.textPlaceholder}
@@ -239,7 +239,7 @@ export default function SelectReceiversScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f5f5f5' },
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: rpx(120) },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
@@ -247,38 +247,42 @@ const styles = StyleSheet.create({
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: Theme.bgWhite,
     marginHorizontal: rpx(20),
     marginVertical: rpx(16),
     paddingHorizontal: rpx(20),
-    paddingVertical: rpx(14),
+    height: 40,
     borderRadius: rpx(8),
+    borderWidth: 1,
+    borderColor: ReportTheme.border,
   },
   searchIcon: { marginRight: rpx(12) },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: rpx(28),
     color: Theme.textPrimary,
     paddingVertical: 0,
+    padding: 0,
   },
   deptHeader: {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: ReportTheme.primaryLight + '60',
     paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
   },
   deptName: {
     fontSize: rpx(26),
-    color: Theme.textSecondary,
+    color: Theme.textPrimary,
     fontWeight: '600',
   },
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: Theme.bgWhite,
     paddingVertical: rpx(20),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: ReportTheme.border,
   },
   userAvatar: {
     width: rpx(80),
@@ -287,7 +291,7 @@ const styles = StyleSheet.create({
     marginRight: rpx(20),
   },
   userAvatarPlaceholder: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ReportTheme.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -305,13 +309,13 @@ const styles = StyleSheet.create({
     height: rpx(40),
     borderRadius: rpx(8),
     borderWidth: 1,
-    borderColor: Theme.border,
+    borderColor: ReportTheme.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxChecked: {
-    backgroundColor: Theme.primary,
-    borderColor: Theme.primary,
+    backgroundColor: ReportTheme.primary,
+    borderColor: ReportTheme.primary,
   },
   emptyWrap: { paddingVertical: rpx(60), alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
@@ -322,12 +326,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     padding: rpx(24),
     paddingBottom: rpx(48),
-    backgroundColor: '#fff',
+    backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.border,
+    borderTopColor: ReportTheme.border,
   },
   confirmBtn: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ReportTheme.primary,
     paddingVertical: rpx(24),
     borderRadius: rpx(8),
     alignItems: 'center',

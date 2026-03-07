@@ -6,7 +6,6 @@ import {
   View,
   Text,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -15,8 +14,9 @@ import {
   Platform,
   Image,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import * as ImagePicker from 'expo-image-picker';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
@@ -191,7 +191,7 @@ export default function ReportCreateScreen() {
               {field.label}
               {field.required && <Text style={styles.required}> *</Text>}
             </Text>
-            <TextInput
+            <SafeTextInput
               style={[styles.input, styles.textareaInput]}
               placeholder={field.placeholder || `请输入${field.label}`}
               placeholderTextColor={Theme.textPlaceholder}
@@ -208,7 +208,7 @@ export default function ReportCreateScreen() {
               {field.label}
               {field.required && <Text style={styles.required}> *</Text>}
             </Text>
-            <TextInput
+            <SafeTextInput
               style={styles.input}
               placeholder={field.placeholder || `请输入${field.label}`}
               placeholderTextColor={Theme.textPlaceholder}
@@ -225,7 +225,7 @@ export default function ReportCreateScreen() {
               {field.required && <Text style={styles.required}> *</Text>}
             </Text>
             <View style={styles.numberRow}>
-              <TextInput
+              <SafeTextInput
                 style={[styles.input, styles.numberInput]}
                 placeholder={field.placeholder || `请输入${field.label}`}
                 placeholderTextColor={Theme.textPlaceholder}
@@ -275,7 +275,7 @@ export default function ReportCreateScreen() {
               {field.label}
               {field.required && <Text style={styles.required}> *</Text>}
             </Text>
-            <TextInput
+            <SafeTextInput
               style={styles.input}
               placeholder="请选择日期"
               placeholderTextColor={Theme.textPlaceholder}
@@ -292,7 +292,7 @@ export default function ReportCreateScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ReportTheme.primary} />
       </View>
     );
   }
@@ -363,7 +363,7 @@ export default function ReportCreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
   body: { flex: 1 },
@@ -376,17 +376,20 @@ const styles = StyleSheet.create({
     borderRadius: rpx(12),
     padding: rpx(28),
     marginBottom: rpx(20),
+    borderLeftWidth: 4,
+    borderLeftColor: ReportTheme.primary,
   },
   dateLabel: { fontSize: rpx(30), color: Theme.textPrimary, fontWeight: '500' },
-  dateValue: { fontSize: rpx(28), color: Theme.primaryBlue },
+  dateValue: { fontSize: rpx(28), color: ReportTheme.primary, fontWeight: '500' },
   receiverBlock: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.border,
+    borderWidth: 1,
+    borderColor: ReportTheme.border,
     borderRadius: rpx(8),
     paddingHorizontal: rpx(20),
     paddingVertical: rpx(16),
+    backgroundColor: '#E6F4FF60',
   },
   receiverNames: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary },
   receiverPlaceholder: { flex: 1, fontSize: rpx(28), color: Theme.textPlaceholder },
@@ -395,6 +398,11 @@ const styles = StyleSheet.create({
     borderRadius: rpx(12),
     padding: rpx(28),
     marginBottom: rpx(16),
+    shadowColor: '#4096ff',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 2,
   },
   fieldLabel: {
     fontSize: rpx(28),
@@ -404,13 +412,14 @@ const styles = StyleSheet.create({
   },
   required: { color: '#f56c6c' },
   input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.border,
+    borderWidth: 1,
+    borderColor: ReportTheme.border,
     borderRadius: rpx(8),
     paddingHorizontal: rpx(20),
     paddingVertical: rpx(16),
     fontSize: rpx(28),
     color: Theme.textPrimary,
+    backgroundColor: ReportTheme.bgPage,
   },
   textareaInput: {
     minHeight: rpx(160),
@@ -438,24 +447,25 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: rpx(8),
     right: rpx(8),
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: ReportTheme.primary,
     borderRadius: rpx(20),
   },
   imagePicker: {
     width: rpx(160),
     height: rpx(160),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.border,
+    borderWidth: 1,
+    borderColor: ReportTheme.border,
     borderRadius: rpx(8),
     borderStyle: 'dashed',
     padding: rpx(16),
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#E6F4FF80',
   },
   imagePickerPlus: {
     fontSize: rpx(56),
     fontWeight: '200',
-    color: Theme.textSecondary,
+    color: ReportTheme.primary,
   },
   footer: {
     flexDirection: 'row',
@@ -464,7 +474,7 @@ const styles = StyleSheet.create({
     paddingBottom: rpx(48),
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.border,
+    borderTopColor: ReportTheme.border,
   },
   btn: {
     flex: 1,
@@ -474,12 +484,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   draftBtn: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: ReportTheme.primaryLight,
     marginRight: rpx(16),
+    borderWidth: 1,
+    borderColor: ReportTheme.border,
   },
-  draftBtnText: { fontSize: rpx(30), color: Theme.textPrimary },
+  draftBtnText: { fontSize: rpx(30), color: ReportTheme.primary, fontWeight: '600' },
   submitBtn: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ReportTheme.primary,
   },
   submitBtnText: { fontSize: rpx(30), color: '#fff', fontWeight: '600' },
 });

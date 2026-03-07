@@ -6,6 +6,7 @@ import { AsyncStoragePackage } from '@react-native-oh-tpl/async-storage/ts';
 import { NetInfoPackage } from '@react-native-oh-tpl/netinfo/ts';
 import { SafeAreaViewPackage } from '@react-native-oh-tpl/react-native-safe-area-context/ts';
 import { WebViewPackage } from '@react-native-oh-tpl/react-native-webview/ts';
+import { ImagePickerViewPackage } from '@react-native-oh-tpl/react-native-image-picker/ts';
 import { AudioPackage } from './audio/AudioPackage';
 
 export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
@@ -14,6 +15,7 @@ export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
     new NetInfoPackage(ctx),
     new SafeAreaViewPackage(ctx),
     new WebViewPackage(ctx),
+    new ImagePickerViewPackage(ctx),
     new AudioPackage(ctx),
   ];
 }

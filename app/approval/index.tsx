@@ -1,4 +1,4 @@
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
 import { useApprovalApplicantFilter } from '@/src/contexts/ApprovalApplicantFilterContext';
 import DateRangePickerModal from '@/src/platform/DateRangePickerModal';
 import { IconFA } from '@/src/platform/IconFA';
@@ -40,9 +40,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // 流程实例状态（与 Web BpmProcessInstanceStatus 一致）
@@ -73,19 +73,19 @@ type BottomTab = 'start' | 'myApproval' | 'submitted';
 
 const BOTTOM_TABS: { key: BottomTab; label: string; icon: string; iconActive: string }[] = [
   { key: 'start', label: '发起申请', icon: 'plus-square-o', iconActive: 'plus-square-o' },
-  { key: 'myApproval', label: '我审批的', icon: 'check-square-o', iconActive: 'check-square-o' },
-  { key: 'submitted', label: '已提交', icon: 'send-o', iconActive: 'send-o' },
+  { key: 'myApproval', label: '我审批的', icon: 'clipboard', iconActive: 'clipboard' },
+  { key: 'submitted', label: '已提交', icon: 'list-alt', iconActive: 'list-alt' },
 ];
 
-// 与「我的申请」一致的流程图标与颜色（按流程 key 匹配，未匹配用默认）
+// 流程图标与颜色（商业蓝为主）
 const PROCESS_ICON_MAP: Record<string, { iconName: string; color: string }> = {
-  attendance_leave: { iconName: 'calendar-o', color: '#4A90D9' },
-  attendance_outside: { iconName: 'building-o', color: '#F5A623' },
-  attendance_trip: { iconName: 'plane', color: '#7B68EE' },
-  attendance_overtime: { iconName: 'clock-o', color: '#4ECDC4' },
-  attendance_correction: { iconName: 'pencil-square-o', color: '#6C5CE7' },
+  attendance_leave: { iconName: 'calendar-o', color: '#4096ff' },
+  attendance_outside: { iconName: 'building-o', color: '#4096ff' },
+  attendance_trip: { iconName: 'plane', color: '#597ef7' },
+  attendance_overtime: { iconName: 'clock-o', color: '#2f54eb' },
+  attendance_correction: { iconName: 'pencil-square-o', color: '#1890ff' },
 };
-const DEFAULT_COLORS = ['#4A90D9', '#F5A623', '#7B68EE', '#4ECDC4', '#6C5CE7'];
+const DEFAULT_COLORS = ['#4096ff', '#69b1ff', '#597ef7', '#2f54eb', '#1890ff'];
 const DEFAULT_ICON = 'list-alt';
 
 function getDefinitionStyle(def: ProcessDefinitionItem, index: number): { iconName: string; color: string } {
@@ -259,7 +259,7 @@ function StartApplyTab() {
   if (loading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ApprovalTheme.primary} />
       </View>
     );
   }
@@ -303,7 +303,7 @@ function StartApplyTab() {
       ))}
       {grouped.length === 0 && (
         <View style={styles.emptyWrapper}>
-          <Text style={styles.emptyIcon}>📋</Text>
+          <IconFA name="clipboard" size={48} color={Theme.textPlaceholder} style={styles.emptyIcon} />
           <Text style={styles.emptyText}>暂无可用流程</Text>
         </View>
       )}
@@ -399,10 +399,10 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
   }, []);
 
   const baseParams = useCallback(
-    () => ({
+    (overrides?: { name?: string | null }) => ({
       pageNo: 1,
       pageSize: 20,
-      name: queryRef.current.name.trim() || undefined,
+      name: overrides && 'name' in overrides ? (overrides.name || undefined) : (queryRef.current.name.trim() || undefined),
       category: queryRef.current.category || undefined,
       processDefinitionKey: queryRef.current.processDefinitionKey || undefined,
       createTime: queryRef.current.createTime ?? undefined,
@@ -418,109 +418,159 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
     const q = queryRef.current;
     const ids = q.startUserIds ?? [];
     const isStale = () => queryVersionRef.current !== versionWhenStarted;
+    const params = () => baseParams();
+    const kw = (q.name || '').trim().toLowerCase();
+    const getItemTitle = (item: { name?: string; processInstance?: { name?: string }; process_instance?: { name?: string } }) =>
+      item.processInstance?.name || (item as { process_instance?: { name?: string } }).process_instance?.name || item.name || '';
+    const matchTitle = (item: Parameters<typeof getItemTitle>[0]) =>
+      !kw || getItemTitle(item).toLowerCase().includes(kw);
+    const extractList = <T,>(res: unknown): T[] => {
+      if (!res) return [];
+      if (Array.isArray(res)) return res as T[];
+      if (typeof res !== 'object') return [];
+      const r = res as Record<string, unknown>;
+      for (const key of ['list', 'records', 'rows']) {
+        const arr = r[key] ?? (r.data && typeof r.data === 'object' ? (r.data as Record<string, unknown>)[key] : undefined);
+        if (Array.isArray(arr)) return arr as T[];
+      }
+      return [];
+    };
+    // 搜索时用最简参数，避免 category/processDefinitionKey/createTime 导致后端返回空
+    const searchMinParams = () => ({ pageNo: 1, pageSize: 100 });
     try {
       if (q.subTab === 'pending') {
         if (ids.length === 0) {
-          const res = await getTaskTodoPage({ ...baseParams(), startUserId: undefined });
+          const res = await getTaskTodoPage({
+            ...(kw ? searchMinParams() : params()),
+            startUserId: undefined,
+            pageSize: kw ? 100 : 20,
+          });
           if (!isStale()) {
-            setTodoList(res?.list ?? []);
-            setTodoTotal(res?.total ?? 0);
+            const raw = extractList(res) as TaskTodoItem[];
+            const list = raw.filter((item) => matchTitle(item));
+            list.sort((a, b) => String(b.createTime ?? '').localeCompare(String(a.createTime ?? '')));
+            setTodoList(list.slice(0, 20));
+            setTodoTotal(list.length);
           }
         } else if (ids.length === 1) {
-          const res = await getTaskTodoPage({ ...baseParams(), startUserId: ids[0] });
+          const res = await getTaskTodoPage({
+            ...(kw ? { ...searchMinParams(), startUserId: ids[0] } : { ...params(), startUserId: ids[0] }),
+            pageSize: kw ? 100 : 20,
+          });
           if (!isStale()) {
-            setTodoList(res?.list ?? []);
-            setTodoTotal(res?.total ?? 0);
+            const list = (extractList(res) as TaskTodoItem[]).filter((item) => matchTitle(item));
+            setTodoList(list);
+            setTodoTotal(kw ? list.length : (res as { total?: number })?.total ?? 0);
           }
         } else {
           const results = await Promise.all(
             ids.map((startUserId) =>
-              getTaskTodoPage({ ...baseParams(), pageSize: 30, startUserId })
+              getTaskTodoPage({
+                ...(kw ? { ...searchMinParams(), startUserId } : { ...params(), startUserId }),
+                pageSize: kw ? 100 : 30,
+              })
             )
           );
           if (isStale()) return;
           const seen = new Set<string>();
           const merged: TaskTodoItem[] = [];
-          results.forEach((r) => {
-            (r?.list ?? []).forEach((item) => {
-              if (!seen.has(item.id)) {
-                seen.add(item.id);
-                merged.push(item);
+          for (const r of results) {
+            for (const item of extractList(r)) {
+              if (!seen.has((item as TaskTodoItem).id) && matchTitle(item as TaskTodoItem)) {
+                seen.add((item as TaskTodoItem).id);
+                merged.push(item as TaskTodoItem);
               }
-            });
-          });
-          merged.sort((a, b) => (b.createTime || '').localeCompare(a.createTime || ''));
+            }
+          }
+          merged.sort((a, b) => String(b.createTime ?? '').localeCompare(String(a.createTime ?? '')));
           setTodoList(merged.slice(0, 20));
           setTodoTotal(merged.length);
         }
       } else if (q.subTab === 'done') {
-        const doneParams = () => ({ ...baseParams(), status: q.doneStatus });
+        const doneParams = () => ({ ...params(), status: q.doneStatus });
+        const doneSearchParams = () => ({ pageNo: 1, pageSize: 100, status: q.doneStatus });
         if (ids.length === 0) {
-          const res = await getTaskDonePage({ ...doneParams(), startUserId: undefined });
+          const res = await getTaskDonePage({
+            ...(kw ? doneSearchParams() : doneParams()),
+            startUserId: undefined,
+            pageSize: kw ? 100 : 20,
+          });
           if (!isStale()) {
-            setDoneList(res?.list ?? []);
-            setDoneTotal(res?.total ?? 0);
+            const list = (extractList(res) as TaskDoneItem[]).filter((item) => matchTitle(item));
+            list.sort((a, b) => String(b.createTime ?? '').localeCompare(String(a.createTime ?? '')));
+            setDoneList(list.slice(0, 20));
+            setDoneTotal(list.length);
           }
         } else if (ids.length === 1) {
-          const res = await getTaskDonePage({ ...doneParams(), startUserId: ids[0] });
+          const res = await getTaskDonePage({
+            ...(kw ? { ...doneSearchParams(), startUserId: ids[0] } : { ...doneParams(), startUserId: ids[0] }),
+            pageSize: kw ? 100 : 20,
+          });
           if (!isStale()) {
-            setDoneList(res?.list ?? []);
-            setDoneTotal(res?.total ?? 0);
+            const list = (extractList(res) as TaskDoneItem[]).filter((item) => matchTitle(item));
+            setDoneList(list);
+            setDoneTotal(kw ? list.length : (res as { total?: number })?.total ?? 0);
           }
         } else {
           const results = await Promise.all(
             ids.map((startUserId) =>
-              getTaskDonePage({ ...doneParams(), pageSize: 30, startUserId })
+              getTaskDonePage({
+                ...(kw ? { ...doneSearchParams(), startUserId } : { ...doneParams(), startUserId }),
+                pageSize: kw ? 100 : 30,
+              })
             )
           );
           if (isStale()) return;
           const seen = new Set<string>();
           const merged: TaskDoneItem[] = [];
-          results.forEach((r) => {
-            (r?.list ?? []).forEach((item) => {
-              if (!seen.has(item.id)) {
-                seen.add(item.id);
-                merged.push(item);
+          for (const r of results) {
+            for (const item of extractList(r)) {
+              if (!seen.has((item as TaskDoneItem).id) && matchTitle(item as TaskDoneItem)) {
+                seen.add((item as TaskDoneItem).id);
+                merged.push(item as TaskDoneItem);
               }
-            });
-          });
-          merged.sort((a, b) => (b.createTime || '').localeCompare(a.createTime || ''));
+            }
+          }
+          merged.sort((a, b) => String(b.createTime ?? '').localeCompare(String(a.createTime ?? '')));
           setDoneList(merged.slice(0, 20));
           setDoneTotal(merged.length);
         }
       } else {
-        // 抄送我：优先 copy-page，若后端未实现则回退 done-page
-        const ccParams = () => ({ ...baseParams(), status: q.ccStatus });
-        const fetchCc = (startUserId?: number) =>
-          getTaskCopyPage({ ...ccParams(), startUserId }).catch(() =>
-            getTaskDonePage({ ...ccParams(), startUserId })
+        const ccParams = () => ({ ...params(), status: q.ccStatus });
+        const ccSearchParams = () => ({ pageNo: 1, pageSize: 100, status: q.ccStatus });
+        const fetchCc = (startUserId?: number, useSearchParams?: boolean) =>
+          getTaskCopyPage({ ...(useSearchParams ? ccSearchParams() : ccParams()), startUserId }).catch(() =>
+            getTaskDonePage({ ...(useSearchParams ? ccSearchParams() : ccParams()), startUserId })
           );
         if (ids.length === 0) {
-          const res = await fetchCc(undefined);
+          const res = await fetchCc(undefined, !!kw);
           if (!isStale()) {
-            setCcList(res?.list ?? []);
-            setCcTotal(res?.total ?? 0);
+            const list = (extractList(res) as TaskDoneItem[]).filter((item) => matchTitle(item));
+            list.sort((a, b) => String(b.createTime ?? '').localeCompare(String(a.createTime ?? '')));
+            setCcList(list.slice(0, 20));
+            setCcTotal(list.length);
           }
         } else if (ids.length === 1) {
-          const res = await fetchCc(ids[0]);
+          const res = await fetchCc(ids[0], !!kw);
           if (!isStale()) {
-            setCcList(res?.list ?? []);
-            setCcTotal(res?.total ?? 0);
+            const list = (extractList(res) as TaskDoneItem[]).filter((item) => matchTitle(item));
+            setCcList(list);
+            setCcTotal(kw ? list.length : (res as { total?: number })?.total ?? 0);
           }
         } else {
-          const results = await Promise.all(ids.map((startUserId) => fetchCc(startUserId)));
+          const results = await Promise.all(ids.map((id) => fetchCc(id, !!kw)));
           if (isStale()) return;
           const seen = new Set<string>();
           const merged: TaskDoneItem[] = [];
-          results.forEach((r) => {
-            (r?.list ?? []).forEach((item) => {
-              if (!seen.has(item.id)) {
-                seen.add(item.id);
-                merged.push(item);
+          for (const r of results) {
+            for (const item of extractList(r)) {
+              if (!seen.has((item as TaskDoneItem).id) && matchTitle(item as TaskDoneItem)) {
+                seen.add((item as TaskDoneItem).id);
+                merged.push(item as TaskDoneItem);
               }
-            });
-          });
-          merged.sort((a, b) => (b.createTime || '').localeCompare(a.createTime || ''));
+            }
+          }
+          merged.sort((a, b) => String(b.createTime ?? '').localeCompare(String(a.createTime ?? '')));
           setCcList(merged.slice(0, 20));
           setCcTotal(merged.length);
         }
@@ -532,10 +582,22 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
     }
   }, [baseParams]);
 
-  const handleQuery = useCallback(() => {
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    debounceRef.current && clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => { debounceRef.current && clearTimeout(debounceRef.current); };
+  }, [search]);
+  const skipEffectRef = useRef(false);
+  useEffect(() => {
+    if (skipEffectRef.current) {
+      skipEffectRef.current = false;
+      return;
+    }
     queryRef.current.subTab = subTab;
     queryRef.current.pageNo = 1;
-    queryRef.current.name = search.trim();
+    queryRef.current.name = debouncedSearch;
     queryRef.current.category = filterCategory || '';
     queryRef.current.processDefinitionKey = filterProcessKey || '';
     queryRef.current.createTime = filterCreateTime;
@@ -543,11 +605,23 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
     queryRef.current.ccStatus = subTab === 'cc' ? filterCcStatus : undefined;
     queryRef.current.startUserIds = applicants.map((a) => a.id);
     getList();
-  }, [subTab, search, filterCategory, filterProcessKey, filterCreateTime, filterDoneStatus, filterCcStatus, applicantIdsKey, getList]);
-
-  useEffect(() => {
-    handleQuery();
-  }, [handleQuery]);
+  }, [debouncedSearch, subTab, filterCategory, filterProcessKey, filterCreateTime, filterDoneStatus, filterCcStatus, applicantIdsKey, getList]);
+  const handleQuery = useCallback(() => {
+    debounceRef.current && clearTimeout(debounceRef.current);
+    const next = search.trim();
+    setDebouncedSearch(next);
+    skipEffectRef.current = true;
+    queryRef.current.name = next;
+    queryRef.current.subTab = subTab;
+    queryRef.current.pageNo = 1;
+    queryRef.current.category = filterCategory || '';
+    queryRef.current.processDefinitionKey = filterProcessKey || '';
+    queryRef.current.createTime = filterCreateTime;
+    queryRef.current.doneStatus = subTab === 'done' ? filterDoneStatus : undefined;
+    queryRef.current.ccStatus = subTab === 'cc' ? filterCcStatus : undefined;
+    queryRef.current.startUserIds = applicants.map((a) => a.id);
+    getList();
+  }, [search, subTab, filterCategory, filterProcessKey, filterCreateTime, filterDoneStatus, filterCcStatus, applicantIdsKey, getList]);
 
   // 抄送我：进入 Tab 时加载本地已读 id，用于阅读状态筛选
   useEffect(() => {
@@ -676,7 +750,7 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
     const processName = def?.name ?? '审批';
     const doneResult = subTab === 'done' ? getTaskDoneResult(item as TaskDoneItem) : null;
     const statusLabel = getTaskStatusLabel(subTab, item);
-    const titleText = item.processInstance?.name ?? item.name;
+    const titleText = item.processInstance?.name ?? (item as { process_instance?: { name?: string } }).process_instance?.name ?? item.name;
     let statusIcon: string = 'check-circle';
     let statusColor: string = Theme.textSecondary;
     if (subTab === 'pending') {
@@ -725,13 +799,12 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
 
   return (
     <View style={styles.flex1}>
-      {/* 搜索栏 */}
       <View style={styles.searchBar}>
         <View style={styles.searchInputWrap}>
-          <Text style={styles.searchIcon}>🔍</Text>
-          <TextInput
+          <IconFA name="search" size={14} color={Theme.textPlaceholder} style={styles.searchIcon} />
+          <SafeTextInput
             style={styles.searchInput}
-            placeholder="搜索人名、标题、内容"
+            placeholder="搜索标题"
             placeholderTextColor={Theme.textPlaceholder}
             value={search}
             onChangeText={setSearch}
@@ -740,7 +813,6 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
           />
         </View>
       </View>
-      {/* 子 Tab：待处理 | 已处理 | 抄送我 */}
       <View style={styles.subTabBar}>
         {(
           [
@@ -766,7 +838,6 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
           </Pressable>
         ))}
       </View>
-      {/* 筛选条：已处理=审批状态/模板类型/申请人/处理日期；抄送我=阅读状态/审批状态/模板类型/申请人/到达日期；待处理=模板类型/流程/申请人/到达日期/批量处理 */}
       <View style={styles.filterBar}>
         {subTab === 'done' ? (
           <>
@@ -994,7 +1065,7 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
         </View>
       ) : loading && list.length === 0 ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={Theme.primary} />
+          <ActivityIndicator size="large" color={ApprovalTheme.primary} />
         </View>
       ) : list.length === 0 ? (
         <View style={styles.emptyWrapper}>
@@ -1008,11 +1079,13 @@ function MyApprovalTab({ onPendingCountChange }: { onPendingCountChange?: (n: nu
             data={list}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={refresh}
-                colors={[Theme.primary]}
+                colors={[ApprovalTheme.primary]}
               />
             }
             contentContainerStyle={styles.listContent}
@@ -1062,6 +1135,13 @@ type SubmittedQuery = {
 function SubmittedTab() {
   const router = useAppRouter();
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    debounceRef.current && clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => { debounceRef.current && clearTimeout(debounceRef.current); };
+  }, [search]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [list, setList] = useState<SubmittedListItem[]>([]);
@@ -1100,23 +1180,51 @@ function SubmittedTab() {
     return () => { cancelled = true; };
   }, []);
 
+  const extractList = <T,>(res: unknown): T[] => {
+    if (!res) return [];
+    if (Array.isArray(res)) return res as T[];
+    if (typeof res !== 'object') return [];
+    const r = res as Record<string, unknown>;
+    for (const key of ['list', 'records', 'rows']) {
+      const arr = r[key] ?? (r.data && typeof r.data === 'object' ? (r.data as Record<string, unknown>)[key] : undefined);
+      if (Array.isArray(arr)) return arr as T[];
+    }
+    return [];
+  };
+
   const getList = useCallback(async () => {
     const q = queryRef.current;
     setError(null);
     setLoading(true);
+    const kw = q.name.trim().toLowerCase();
+    const baseReq = {
+      pageNo: q.pageNo,
+      pageSize: q.pageSize,
+      status: q.status,
+      category: q.category || undefined,
+      processDefinitionKey: q.processDefinitionKey || undefined,
+      createTime: q.createTime ?? undefined,
+    };
+    const getSubmittedSearchableText = (item: ProcessInstanceMyItem & Record<string, unknown>) => {
+      const name = (item.name as string) || (item.processInstance as { name?: string } | undefined)?.name
+        || (item.process_instance as { name?: string } | undefined)?.name
+        || (item as { processInstanceName?: string }).processInstanceName || '';
+      const su = (item.startUser || (item as { start_user?: { nickname?: string } }).start_user) as { nickname?: string } | undefined;
+      const nickname = su?.nickname || '';
+      return `${name} 发起人 ${nickname}`;
+    };
+    const toLower = (s: string) => s.replace(/[A-Za-z]/g, (c) =>
+      c >= 'A' && c <= 'Z' ? String.fromCharCode(c.charCodeAt(0) + 32) : c);
+    const norm = (s: string) => toLower(s.replace(/\s/g, '').replace(/[\uff01-\uff5e]/g, (c) =>
+      String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
+    const normKw = norm(kw);
+    const matchTitle = (item: ProcessInstanceMyItem & Record<string, unknown>) => {
+      if (!kw) return true;
+      const text = getSubmittedSearchableText(item);
+      return norm(text).indexOf(normKw) >= 0 || text.toLowerCase().includes(kw);
+    };
     try {
-      const [drafts, res] = await Promise.all([
-        getApprovalDrafts(),
-        getProcessInstanceMyPage({
-          pageNo: q.pageNo,
-          pageSize: q.pageSize,
-          name: q.name.trim() || undefined,
-          status: q.status,
-          category: q.category || undefined,
-          processDefinitionKey: q.processDefinitionKey || undefined,
-          createTime: q.createTime ?? undefined,
-        }),
-      ]);
+      const drafts = await getApprovalDrafts();
       const draftRows: SubmittedListItem[] = drafts.map((d) => ({
         id: d.id,
         name: d.definitionName,
@@ -1124,12 +1232,30 @@ function SubmittedTab() {
         definitionId: d.definitionId,
         isDraft: true as const,
       }));
-      if (q.status !== undefined) {
-        setList(res?.list ?? []);
-        setTotal(res?.total ?? 0);
+      let apiList: ProcessInstanceMyItem[] = [];
+      if (kw) {
+        const res = await getProcessInstanceMyPage({
+          pageNo: 1,
+          pageSize: 100,
+        });
+        const raw = extractList(res) as (ProcessInstanceMyItem & Record<string, unknown>)[];
+        let filtered = raw.filter((item) => matchTitle(item));
+        if (q.status !== undefined && q.status !== null) {
+          filtered = filtered.filter((item) => item.status === q.status);
+        }
+        filtered.sort((a, b) => String(b.createTime ?? b.startTime ?? '').localeCompare(String(a.createTime ?? a.startTime ?? '')));
+        apiList = filtered.slice(0, 20);
       } else {
-        setList([...draftRows, ...(res?.list ?? [])]);
-        setTotal((res?.total ?? 0) + draftRows.length);
+        const res = await getProcessInstanceMyPage(baseReq);
+        apiList = extractList(res) as ProcessInstanceMyItem[];
+      }
+      if (q.status !== undefined) {
+        setList(apiList);
+        setTotal(apiList.length);
+      } else {
+        const draftFiltered = kw ? draftRows.filter((d) => (d.name || '').toLowerCase().includes(kw)) : draftRows;
+        setList([...draftFiltered, ...apiList]);
+        setTotal(apiList.length + draftFiltered.length);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
@@ -1138,9 +1264,14 @@ function SubmittedTab() {
     }
   }, []);
 
+  const submittedSkipEffectRef = useRef(false);
   const handleQuery = useCallback(() => {
+    debounceRef.current && clearTimeout(debounceRef.current);
+    const next = search.trim();
+    setDebouncedSearch(next);
+    submittedSkipEffectRef.current = true;
     queryRef.current.pageNo = 1;
-    queryRef.current.name = search.trim();
+    queryRef.current.name = next;
     queryRef.current.status = filterStatus;
     queryRef.current.category = filterCategory;
     queryRef.current.processDefinitionKey = filterProcessKey;
@@ -1149,8 +1280,18 @@ function SubmittedTab() {
   }, [search, filterStatus, filterCategory, filterProcessKey, filterCreateTime, getList]);
 
   useEffect(() => {
-    handleQuery();
-  }, [handleQuery]);
+    if (submittedSkipEffectRef.current) {
+      submittedSkipEffectRef.current = false;
+      return;
+    }
+    queryRef.current.pageNo = 1;
+    queryRef.current.name = debouncedSearch;
+    queryRef.current.status = filterStatus;
+    queryRef.current.category = filterCategory;
+    queryRef.current.processDefinitionKey = filterProcessKey;
+    queryRef.current.createTime = filterCreateTime;
+    getList();
+  }, [debouncedSearch, filterStatus, filterCategory, filterProcessKey, filterCreateTime, getList]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -1232,10 +1373,10 @@ function SubmittedTab() {
     <View style={styles.flex1}>
       <View style={styles.searchBar}>
         <View style={styles.searchInputWrap}>
-          <Text style={styles.searchIcon}>🔍</Text>
-          <TextInput
+          <IconFA name="search" size={14} color={Theme.textPlaceholder} style={styles.searchIcon} />
+          <SafeTextInput
             style={styles.searchInput}
-            placeholder="搜索人名、标题、内容"
+            placeholder="搜索标题"
             placeholderTextColor={Theme.textPlaceholder}
             value={search}
             onChangeText={setSearch}
@@ -1244,7 +1385,6 @@ function SubmittedTab() {
           />
         </View>
       </View>
-      {/* 筛选条：与「我审批的」一致——前几项等宽，日期项 flex:2 在倒数第二，最后一项等宽 */}
       <View style={styles.filterBar}>
         <Pressable style={styles.filterItem} onPress={() => setModalFilter('status')}>
           <Text style={[styles.filterText, filterStatus !== undefined && styles.filterTextActive]} numberOfLines={1}>{statusLabel} ▾</Text>
@@ -1349,7 +1489,7 @@ function SubmittedTab() {
         </View>
       ) : loading && list.length === 0 ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={Theme.primary} />
+          <ActivityIndicator size="large" color={ApprovalTheme.primary} />
         </View>
       ) : list.length === 0 ? (
         <View style={styles.emptyWrapper}>
@@ -1360,6 +1500,8 @@ function SubmittedTab() {
           data={list}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -1478,9 +1620,9 @@ export default function ApprovalScreen() {
 // ═══════════════════════════════════════════════════════════════
 // 样式
 // ═══════════════════════════════════════════════════════════════
-const BLUE = '#1890ff';
+const BLUE = ApprovalTheme.primary;
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ApprovalTheme.bgPage },
   flex1: { flex: 1 },
 
   // ── NavBar ──
@@ -1507,7 +1649,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.border,
+    borderTopColor: ApprovalTheme.border,
   },
   bottomTab: {
     flex: 1,
@@ -1549,7 +1691,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 40,
   },
-  searchIcon: { fontSize: 14, marginRight: 8, color: Theme.textPlaceholder },
+  searchIcon: { marginRight: 8 },
   searchInput: { flex: 1, minWidth: 0, fontSize: 14, color: Theme.textPrimary, padding: 0 },
 
   // ── 子 Tab（我审批的内部） ──
@@ -1557,7 +1699,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: Theme.bgWhite,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+    borderBottomColor: ApprovalTheme.border,
   },
   subTab: {
     flex: 1,
@@ -1652,7 +1794,7 @@ const styles = StyleSheet.create({
   dateRangeLabel: { fontSize: 15, width: 48, color: Theme.textPrimary },
   modalFooter: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 20, gap: 12 },
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
-  modalBtnPrimary: { backgroundColor: Theme.primary },
+  modalBtnPrimary: { backgroundColor: ApprovalTheme.primary },
   modalBtnText: { fontSize: 15, color: Theme.textPrimary },
   modalBtnTextSecondary: { fontSize: 15, color: Theme.textSecondary },
   modalBtnTextWhite: { fontSize: 15, color: '#fff', fontWeight: '600' },
@@ -1662,12 +1804,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.border,
+    borderTopColor: ApprovalTheme.border,
     gap: 12,
   },
   batchBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
   batchBtnReject: { backgroundColor: '#ff4d4f' },
-  batchBtnApprove: { backgroundColor: Theme.primary },
+  batchBtnApprove: { backgroundColor: ApprovalTheme.primary },
 
   // ── 列表 ──
   listContent: {
@@ -1680,6 +1822,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: Theme.bgWhite,
+    borderLeftWidth: 4,
+    borderLeftColor: ApprovalTheme.primary,
+    shadowColor: ApprovalTheme.primary,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   listRow: {
     flexDirection: 'row',
@@ -1688,18 +1837,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     backgroundColor: Theme.bgWhite,
   },
-  listRowSelected: { backgroundColor: Theme.primary + '12' },
+  listRowSelected: { backgroundColor: ApprovalTheme.primary + '20' },
   checkWrap: {
     width: 22,
     height: 22,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: Theme.border,
+    borderColor: ApprovalTheme.border,
     marginRight: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkText: { fontSize: 14, color: Theme.primary, fontWeight: '600' },
+  checkText: { fontSize: 14, color: ApprovalTheme.primary, fontWeight: '600' },
   listRowBody: { flex: 1, minWidth: 0 },
   listRowTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   listRowTitle: { fontSize: 15, color: Theme.textPrimary, flex: 1 },
@@ -1733,18 +1882,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginLeft: 8,
   },
-  draftTag: { backgroundColor: '#fff7e6', color: '#fa8c16' },
+  draftTag: { backgroundColor: ApprovalTheme.draft.bg, color: ApprovalTheme.draft.text },
 
   // ── 空状态 ──
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   emptyWrapper: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 48 },
-  emptyIcon: { fontSize: 56, marginBottom: 12 },
+  emptyIcon: { marginBottom: 12 },
   emptyText: { fontSize: 14, color: Theme.textSecondary },
   errorText: { fontSize: 14, color: '#c00', marginBottom: 16 },
   retryBtn: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    backgroundColor: Theme.primary,
+    backgroundColor: ApprovalTheme.primary,
     borderRadius: 6,
   },
   retryBtnText: { color: '#fff', fontSize: 14 },
@@ -1759,6 +1908,11 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 8,
     paddingHorizontal: 16,
+    shadowColor: ApprovalTheme.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
   },
   categorySectionTitle: {
     fontSize: 13,

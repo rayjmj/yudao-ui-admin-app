@@ -40,9 +40,8 @@ function toCreateTimeQuery(
 /**
  * 我的流程分页（已提交 Tab 使用）
  * 接口：GET /bpm/process-instance/my-page
- * 入参与 Web 端（Vue queryParams + qs 序列化）及后端 BpmProcessInstancePageReqVO 完全一致：
- * pageNo, pageSize, name?, processDefinitionKey?, status?, category?, createTime[0]/[1]
- * 空值不传，避免与 Web 行为不一致。
+ * 入参与 Web 端（Vue queryParams + qs 序列化）及后端 BpmProcessInstancePageReqVO 一致：
+ * pageNo, pageSize, name?, processDefinitionKey?, status?, category?, createTime[0]/[1], startUserId?（发起人，支持按人名搜索）
  */
 export function getProcessInstanceMyPage(params: {
   pageNo?: number;
@@ -52,6 +51,8 @@ export function getProcessInstanceMyPage(params: {
   status?: number;
   processDefinitionKey?: string;
   createTime?: string[] | null;
+  /** 发起人用户 ID，用于按人名搜索 */
+  startUserId?: number;
 }): Promise<PageResult<ProcessInstanceMyItem>> {
   const q: Record<string, string | number | undefined> = {
     pageNo: params.pageNo ?? 1,
@@ -62,10 +63,8 @@ export function getProcessInstanceMyPage(params: {
   if (params.status !== undefined && params.status !== null) q.status = params.status;
   if (params.processDefinitionKey != null && String(params.processDefinitionKey).trim() !== '')
     q.processDefinitionKey = String(params.processDefinitionKey);
+  if (params.startUserId != null) q.startUserId = params.startUserId;
   Object.assign(q, toCreateTimeQuery(params.createTime ?? undefined));
-  if (__DEV__) {
-    console.log('[getProcessInstanceMyPage] params:', JSON.stringify(q));
-  }
   return get<PageResult<ProcessInstanceMyItem>>('/bpm/process-instance/my-page', q);
 }
 

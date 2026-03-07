@@ -6,7 +6,6 @@ import {
   View,
   Text,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -14,9 +13,10 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getReport, ReportVO } from '@/src/services/report/report';
 import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/report/template';
 import { getCommentList, createComment, ReportCommentVO } from '@/src/services/report/comment';
@@ -119,7 +119,7 @@ export default function ReportDetailScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ReportTheme.primary} />
       </View>
     );
   }
@@ -152,7 +152,7 @@ export default function ReportDetailScreen() {
               {report.reportDate}
             </Text>
           </View>
-          <Text style={[styles.statusTag, report.status === 0 ? styles.draft : styles.submitted]}>
+          <Text style={[styles.statusTag, report.status === 0 ? styles.draftTag : styles.submittedTag]}>
             {report.status === 0 ? '草稿' : '已提交'}
           </Text>
         </View>
@@ -209,7 +209,7 @@ export default function ReportDetailScreen() {
 
       {/* 评论输入框 */}
       <View style={styles.commentInputBar}>
-        <TextInput
+        <SafeTextInput
           style={styles.commentInput}
           placeholder="写评论..."
           placeholderTextColor={Theme.textPlaceholder}
@@ -233,11 +233,11 @@ export default function ReportDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
   body: { flex: 1 },
-  bodyContent: { paddingBottom: rpx(20) },
+  bodyContent: { paddingBottom: rpx(20), paddingHorizontal: rpx(20) },
 
   // 头部
   header: {
@@ -250,12 +250,12 @@ const styles = StyleSheet.create({
     width: rpx(80),
     height: rpx(80),
     borderRadius: rpx(40),
-    backgroundColor: '#e6f4ff',
+    backgroundColor: ReportTheme.avatarBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: rpx(20),
   },
-  headerAvatarText: { fontSize: rpx(32), color: '#1677ff', fontWeight: '600' },
+  headerAvatarText: { fontSize: rpx(32), color: ReportTheme.avatarText, fontWeight: '600' },
   headerMeta: { flex: 1 },
   headerName: { fontSize: rpx(30), color: Theme.textPrimary, fontWeight: '600' },
   headerSub: { fontSize: rpx(24), color: Theme.textSecondary, marginTop: rpx(6) },
@@ -266,8 +266,8 @@ const styles = StyleSheet.create({
     borderRadius: rpx(6),
     overflow: 'hidden',
   },
-  draft: { backgroundColor: '#fff7e6', color: '#fa8c16' },
-  submitted: { backgroundColor: '#f0f9eb', color: '#67c23a' },
+  draftTag: { backgroundColor: ReportTheme.draft.bg, color: ReportTheme.draft.text },
+  submittedTag: { backgroundColor: ReportTheme.submitted.bg, color: ReportTheme.submitted.text },
 
   // 标题
   title: {
@@ -284,6 +284,12 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.bgWhite,
     paddingHorizontal: rpx(28),
     paddingBottom: rpx(28),
+    borderRadius: rpx(12),
+    shadowColor: ReportTheme.primary,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
   fieldItem: { marginBottom: rpx(24) },
   fieldLabel: {
@@ -297,7 +303,13 @@ const styles = StyleSheet.create({
   section: {
     backgroundColor: Theme.bgWhite,
     marginTop: rpx(16),
+    borderRadius: rpx(12),
     padding: rpx(28),
+    shadowColor: ReportTheme.primary,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 2,
   },
   sectionTitle: {
     fontSize: rpx(28),
@@ -318,8 +330,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: rpx(8),
   },
-  receiverAvatarRead: { backgroundColor: '#e6f4ff' },
-  receiverAvatarText: { fontSize: rpx(24), color: '#999' },
+  receiverAvatarRead: { backgroundColor: ReportTheme.avatarBg },
+  receiverAvatarText: { fontSize: rpx(24), color: Theme.textSecondary },
   receiverName: { fontSize: rpx(22), color: Theme.textSecondary, textAlign: 'center' },
 
   // 评论
@@ -330,12 +342,12 @@ const styles = StyleSheet.create({
     width: rpx(52),
     height: rpx(52),
     borderRadius: rpx(26),
-    backgroundColor: '#f0f5ff',
+    backgroundColor: ReportTheme.avatarBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: rpx(12),
   },
-  commentAvatarText: { fontSize: rpx(22), color: '#1677ff' },
+  commentAvatarText: { fontSize: rpx(22), color: ReportTheme.avatarText },
   commentUser: { fontSize: rpx(26), color: Theme.textPrimary, fontWeight: '500' },
   commentTime: { fontSize: rpx(22), color: Theme.textSecondary },
   commentContent: { fontSize: rpx(28), color: Theme.textPrimary, lineHeight: rpx(40), marginLeft: rpx(64) },
@@ -346,14 +358,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.border,
+    borderTopColor: ReportTheme.border,
     paddingHorizontal: rpx(20),
     paddingVertical: rpx(16),
     paddingBottom: rpx(40),
   },
   commentInput: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: ReportTheme.bgPage,
+    borderWidth: 1,
+    borderColor: ReportTheme.border,
     borderRadius: rpx(32),
     paddingHorizontal: rpx(24),
     paddingVertical: rpx(14),
@@ -361,12 +375,12 @@ const styles = StyleSheet.create({
     color: Theme.textPrimary,
   },
   sendBtn: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ReportTheme.primary,
     borderRadius: rpx(32),
     paddingHorizontal: rpx(28),
     paddingVertical: rpx(14),
     marginLeft: rpx(12),
   },
-  sendBtnDisabled: { backgroundColor: '#ccc' },
+  sendBtnDisabled: { backgroundColor: '#bae0ff' },
   sendBtnText: { fontSize: rpx(28), color: '#fff', fontWeight: '600' },
 });

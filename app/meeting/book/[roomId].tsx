@@ -7,13 +7,13 @@ import {
   View,
   Text,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
   Alert,
   TouchableOpacity,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -143,7 +143,7 @@ export default function BookRoomScreen() {
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         <View style={styles.field}>
           <Text style={styles.label}>会议主题 <Text style={styles.required}>*</Text></Text>
-          <TextInput
+          <SafeTextInput
             style={styles.input}
             value={title}
             onChangeText={setTitle}
@@ -189,7 +189,7 @@ export default function BookRoomScreen() {
         </View>
         <View style={styles.field}>
           <Text style={styles.label}>备注</Text>
-          <TextInput
+          <SafeTextInput
             style={[styles.input, styles.textArea]}
             value={remark}
             onChangeText={setRemark}

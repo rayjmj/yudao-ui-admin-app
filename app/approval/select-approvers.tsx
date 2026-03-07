@@ -8,20 +8,24 @@ import {
   Text,
   Image,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { Theme, rpx } from '@/constants/theme';
+import SafeTextInput from '@/src/platform/SafeTextInput';
+import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { IconFA } from '@/src/platform/IconFA';
 import { isUnauthorizedError } from '@/src/services/api';
 import { getSimpleDeptList, type DeptVO } from '@/src/services/dept';
 import { getUserPage, type SystemUserVO } from '@/src/services/systemUser';
 import { getSimplePostList } from '@/src/services/post';
-import { useApprovalSelect } from '@/src/contexts/ApprovalSelectContext';
+import {
+  useApprovalSelect,
+  type PendingApproverNode,
+} from '@/src/contexts/ApprovalSelectContext';
 
 interface DeptSection {
   deptId: number;
@@ -47,13 +51,32 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 
 export default function SelectApproversScreen() {
   const router = useAppRouter();
+  const params = useAppLocalSearchParams<{ nodeId?: string; nodeName?: string; initialIds?: string }>();
   const { pendingNode, setPendingNode, setSelectResult } = useApprovalSelect();
+
+  /** 优先用 context，无则从路由 params 解析（修复：setState 异步导致跳转时 pendingNode 尚未更新） */
+  const effectiveNode = useMemo((): PendingApproverNode | null => {
+    if (pendingNode) return pendingNode;
+    if (!params?.nodeId) return null;
+    const ids = params.initialIds
+      ? params.initialIds
+          .split(',')
+          .map((s) => parseInt(s.trim(), 10))
+          .filter((n) => !Number.isNaN(n))
+      : [];
+    return {
+      nodeId: params.nodeId,
+      nodeName: params.nodeName ?? '审批人',
+      initialIds: ids,
+    };
+  }, [pendingNode, params?.nodeId, params?.nodeName, params?.initialIds]);
+
   const [depts, setDepts] = useState<DeptVO[]>([]);
   const [allUsers, setAllUsers] = useState<SystemUserVO[]>([]);
   const [postMap, setPostMap] = useState<Map<number | string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [searchKeyword, setSearchKeyword] = useState('');
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set(pendingNode?.initialIds ?? []));
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set(effectiveNode?.initialIds ?? []));
 
   const loadData = useCallback(async () => {
     try {
@@ -87,14 +110,14 @@ export default function SelectApproversScreen() {
   }, [loadData]);
 
   useEffect(() => {
-    if (pendingNode?.initialIds?.length) {
+    if (effectiveNode?.initialIds?.length) {
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        pendingNode.initialIds.forEach((id) => next.add(id));
+        effectiveNode.initialIds.forEach((id) => next.add(id));
         return next;
       });
     }
-  }, [pendingNode?.initialIds?.join(',')]);
+  }, [effectiveNode?.initialIds?.join(',')]);
 
   const sections: DeptSection[] = useMemo(() => {
     const keyword = searchKeyword.trim().toLowerCase();
@@ -153,13 +176,13 @@ export default function SelectApproversScreen() {
   };
 
   const onConfirm = () => {
-    if (!pendingNode) {
+    if (!effectiveNode) {
       router.back();
       return;
     }
     const users = allUsers.filter((u) => selectedIds.has(u.id));
     setSelectResult({
-      nodeId: pendingNode.nodeId,
+      nodeId: effectiveNode.nodeId,
       userIds: users.map((u) => u.id),
       users,
     });
@@ -173,7 +196,7 @@ export default function SelectApproversScreen() {
     return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
   };
 
-  if (!pendingNode) {
+  if (!effectiveNode) {
     return (
       <View style={styles.page}>
         <View style={styles.emptyWrap}>
@@ -190,7 +213,7 @@ export default function SelectApproversScreen() {
     return (
       <View style={styles.page}>
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={Theme.primary} />
+          <ActivityIndicator size="large" color={ApprovalTheme.primary} />
         </View>
       </View>
     );
@@ -200,7 +223,7 @@ export default function SelectApproversScreen() {
     <View style={styles.page}>
       <View style={styles.searchWrap}>
         <IconFA name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
-        <TextInput
+        <SafeTextInput
           style={styles.searchInput}
           placeholder="搜索姓名"
           placeholderTextColor={Theme.textPlaceholder}
@@ -215,7 +238,7 @@ export default function SelectApproversScreen() {
         )}
       </View>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContent}>
         {sections.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyText}>
@@ -268,29 +291,33 @@ export default function SelectApproversScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f5f5f5' },
+  page: { flex: 1, backgroundColor: ApprovalTheme.bgPage },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: rpx(120) },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: Theme.bgWhite,
     marginHorizontal: rpx(20),
     marginVertical: rpx(16),
     paddingHorizontal: rpx(20),
-    paddingVertical: rpx(14),
+    height: 40,
     borderRadius: rpx(8),
+    borderWidth: 1,
+    borderColor: Theme.border,
   },
   searchIcon: { marginRight: rpx(12) },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: rpx(28),
     color: Theme.textPrimary,
     paddingVertical: 0,
+    padding: 0,
   },
   deptHeader: {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: '#E6F4FF60',
     paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
   },
@@ -306,7 +333,7 @@ const styles = StyleSheet.create({
     paddingVertical: rpx(20),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: Theme.border,
   },
   userAvatar: {
     width: rpx(80),
@@ -315,7 +342,7 @@ const styles = StyleSheet.create({
     marginRight: rpx(20),
   },
   userAvatarPlaceholder: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ApprovalTheme.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -338,12 +365,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxChecked: {
-    backgroundColor: Theme.primary,
-    borderColor: Theme.primary,
+    backgroundColor: ApprovalTheme.primary,
+    borderColor: ApprovalTheme.primary,
   },
   emptyWrap: { paddingVertical: rpx(60), alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
-  backBtn: { marginTop: rpx(24), paddingVertical: rpx(16), paddingHorizontal: rpx(32), backgroundColor: Theme.primary, borderRadius: rpx(8) },
+  backBtn: { marginTop: rpx(24), paddingVertical: rpx(16), paddingHorizontal: rpx(32), backgroundColor: ApprovalTheme.primary, borderRadius: rpx(8) },
   backBtnText: { fontSize: rpx(28), color: '#fff', fontWeight: '600' },
   footer: {
     position: 'absolute',
@@ -352,14 +379,14 @@ const styles = StyleSheet.create({
     bottom: 0,
     padding: rpx(24),
     paddingBottom: rpx(48),
-    backgroundColor: '#fff',
+    backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Theme.border,
   },
   confirmBtn: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ApprovalTheme.primary,
     paddingVertical: rpx(24),
-    borderRadius: rpx(8),
+    borderRadius: rpx(12),
     alignItems: 'center',
   },
   confirmBtnText: { fontSize: rpx(30), color: '#fff', fontWeight: '600' },

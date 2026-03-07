@@ -10,11 +10,11 @@ import {
   Pressable,
   ActivityIndicator,
   Alert,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
   Image,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -173,7 +173,7 @@ export default function AddGroupMembersScreen() {
       </View>
       <View style={styles.searchWrap}>
         <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
-        <TextInput
+        <SafeTextInput
           style={styles.searchInput}
           placeholder="搜索成员"
           placeholderTextColor={Theme.textPlaceholder}

@@ -3,7 +3,8 @@
  * 消息/工作台/通讯录/我的 使用 app/ 下同一页面组件（平台抽象层保证 1:1 行为）。
  */
 import React from 'react';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Keyboard } from 'react-native';
+import { createBottomTabNavigator, type BottomTabHeaderProps } from '@react-navigation/bottom-tabs';
 import { IconFA } from '../../src/platform/IconFA';
 import { IconIon } from '../../src/platform/IconIon';
 import TabHeaderWithSearch from '../../components/TabHeaderWithSearch';
@@ -17,9 +18,14 @@ import MeScreen from '../../app/(tabs)/me';
 
 const Tab = createBottomTabNavigator();
 
-const customHeader = ({ options }: { options: { title?: string; headerRight?: () => React.ReactNode } }) => (
-  <TabHeaderWithSearch title={options.title ?? ''} headerRight={options.headerRight?.()} />
-);
+const customHeader = (props: BottomTabHeaderProps) => {
+  const { options } = props;
+  // headerRight 可能接收 tintColor 等参数，我们的 MessagePlusMenu 不需要，直接调用即可
+  const headerRightNode = options.headerRight
+    ? (options.headerRight as (p?: unknown) => React.ReactNode)()
+    : undefined;
+  return <TabHeaderWithSearch title={options.title ?? ''} headerRight={headerRightNode} />;
+};
 
 export function TabNavigator() {
   const canAccessDataEase = hasDataEaseAccess();
@@ -32,6 +38,7 @@ export function TabNavigator() {
         headerShadowVisible: false,
         header: customHeader,
       }}
+      screenListeners={{ tabPress: () => Keyboard.dismiss() }}
       initialRouteName={canAccessDataEase ? 'bi' : 'message'}
     >
       {canAccessDataEase && (

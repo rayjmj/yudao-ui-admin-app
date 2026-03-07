@@ -4,6 +4,7 @@
  */
 import {
   faChartBar,
+  faClipboard,
   faLocationDot,
   faCloud,
   faMagnifyingGlass,
@@ -57,6 +58,7 @@ export const FA_SVG_MAP: Record<string, IconDefinition> = {
   'comments-o': faComment,
   'user-o': faUser,
   'map-marker': faLocationDot,
+  'clipboard': faClipboard,
   'check-square-o': faSquareCheck,
   'list-alt': faListUl,
   'building-o': faBuilding,

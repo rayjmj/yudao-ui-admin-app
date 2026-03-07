@@ -1,26 +1,23 @@
 /**
- * 剪贴板抽象：iOS/Android 用 expo-clipboard，鸿蒙用 tpl 或占位。
- * 使用静态 import 避免 Metro 动态加载失败（unknown module）。
+ * 剪贴板抽象：
+ * - iOS/Android：使用 expo-clipboard
+ * - 鸿蒙：使用 expo-clipboard（Metro 重定向到 shims/expo-clipboard.js）。不加载 @react-native-oh-tpl/clipboard，
+ *   因其依赖 RNCClipboard 原生模块，若未在 PackageProvider 注册会报错 "RNCClipboard could not be found"。
+ *   shim 为占位实现：不崩溃，但复制不实际写入系统剪贴板。需在鸿蒙原生侧注册 ClipboardPackage 后方可使用 TPL。
  */
 import { Platform } from 'react-native';
-import * as ExpoClipboard from 'expo-clipboard';
 
 export async function setStringAsync(text: string): Promise<void> {
-  if (Platform.OS === 'harmony') {
-    try {
-      const Clipboard = require('@react-native-oh-tpl/clipboard').default;
-      if (Clipboard?.setString) {
-        Clipboard.setString(text);
-      }
-    } catch {
-      // 鸿蒙 tpl 未安装或 API 不同时静默忽略
-    }
+  if ((Platform as { OS: string }).OS === 'harmony') {
+    const Shim = require('expo-clipboard');
+    await Shim.setStringAsync(text);
     return;
   }
   try {
-    await ExpoClipboard.setStringAsync(text);
+    const Clipboard = require('expo-clipboard');
+    await Clipboard.setStringAsync(text);
   } catch (e) {
-    if (__DEV__) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
       console.warn('[clipboard] setStringAsync failed:', e);
     }
     throw new Error('复制失败');

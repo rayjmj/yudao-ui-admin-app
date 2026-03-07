@@ -169,6 +169,8 @@ export default function AnnouncementDetailScreen() {
   /** 有正文时：仅当 WebView 内容注入/加载完成后再隐藏 loading，避免空白闪一下 */
   const [contentRendered, setContentRendered] = useState(false);
 
+  const contentLen = detail && typeof detail.content === 'string' ? detail.content.length : 0;
+
   useEffect(() => {
     const numId = id != null ? Number(id) : NaN;
     if (!id || Number.isNaN(numId) || numId <= 0) {
@@ -178,6 +180,11 @@ export default function AnnouncementDetailScreen() {
     }
     setContentRendered(false);
     let cancelled = false;
+    const timeout = setTimeout(() => {
+      if (cancelled) return;
+      setLoading(false);
+      setDetail(null);
+    }, 15000);
     (async () => {
       try {
         const data = await getAnnouncement(numId);
@@ -185,11 +192,19 @@ export default function AnnouncementDetailScreen() {
       } catch {
         if (!cancelled) setDetail(null);
       } finally {
+        clearTimeout(timeout);
         if (!cancelled) setLoading(false);
       }
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(timeout); };
   }, [id]);
+
+  // 鸿蒙 WebView 使用 html 源时 onLoadEnd 可能不触发，2.5 秒后强制隐藏加载层（必须在所有 return 之前调用）
+  useEffect(() => {
+    if (contentLen === 0) return;
+    const t = setTimeout(() => setContentRendered(true), 2500);
+    return () => clearTimeout(t);
+  }, [contentLen]);
 
   if (loading) {
     return (
@@ -229,7 +244,6 @@ export default function AnnouncementDetailScreen() {
   }
 
   const contentStr = typeof detail.content === 'string' ? detail.content : '';
-  const contentLen = contentStr.length;
 
   const html = buildFullPageHtml(
     detail.title ?? '',
@@ -241,9 +255,7 @@ export default function AnnouncementDetailScreen() {
   const apiBase = config.API_BASE_URL.replace(/\/admin-api\/?$/, '') + '/';
   const webViewSource = { html, baseUrl: apiBase };
 
-  const handleLoadEnd = () => {
-    setContentRendered(true);
-  };
+  const handleLoadEnd = () => setContentRendered(true);
 
   const handleShouldStartLoadWithRequest = (request: { nativeEvent?: { url: string; navigationType?: string }; url?: string; navigationType?: string }) => {
     const nav = request.nativeEvent ?? request;

@@ -12,7 +12,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getMyReportPage, ReportVO } from '@/src/services/report/report';
 
 export default function MyReportsScreen() {
@@ -67,7 +67,7 @@ export default function MyReportsScreen() {
         <Text style={styles.cardTitle} numberOfLines={1}>
           {item.title || `${item.reportDate} 汇报`}
         </Text>
-        <Text style={[styles.statusTag, item.status === 0 ? styles.draft : styles.submitted]}>
+        <Text style={[styles.statusTag, item.status === 0 ? styles.draftTag : styles.submittedTag]}>
           {item.status === 0 ? '草稿' : '已提交'}
         </Text>
       </View>
@@ -83,7 +83,7 @@ export default function MyReportsScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ReportTheme.primary} />
       </View>
     );
   }
@@ -109,7 +109,7 @@ export default function MyReportsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   listContent: { padding: rpx(20) },
   card: {
@@ -117,6 +117,13 @@ const styles = StyleSheet.create({
     borderRadius: rpx(12),
     padding: rpx(28),
     marginBottom: rpx(16),
+    borderLeftWidth: 4,
+    borderLeftColor: ReportTheme.primary,
+    shadowColor: ReportTheme.primary,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -133,8 +140,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginLeft: rpx(12),
   },
-  draft: { backgroundColor: '#fff7e6', color: '#fa8c16' },
-  submitted: { backgroundColor: '#f0f9eb', color: '#67c23a' },
+  draftTag: { backgroundColor: ReportTheme.draft.bg, color: ReportTheme.draft.text },
+  submittedTag: { backgroundColor: ReportTheme.submitted.bg, color: ReportTheme.submitted.text },
   cardDate: { fontSize: rpx(26), color: Theme.textSecondary, marginBottom: rpx(12) },
   cardFooter: { flexDirection: 'row' },
   cardMeta: { fontSize: rpx(24), color: Theme.textSecondary },

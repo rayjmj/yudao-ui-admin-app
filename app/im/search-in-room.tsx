@@ -6,16 +6,17 @@ import {
   View,
   Text,
   StyleSheet,
-  TextInput,
   FlatList,
   Pressable,
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconIon } from '@/src/platform/IconIon';
+import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import { Theme, rpx } from '@/constants/theme';
 import { getRoomHistory, type RcMessage } from '@/src/services/im/rocketChat';
 
@@ -91,13 +92,13 @@ export default function SearchInRoomScreen() {
         </Pressable>
         <View style={styles.searchInputWrap}>
           <IconIon name="search" size={18} color="#999" style={styles.searchIcon} />
-          <TextInput
+          <SafeTextInput
             style={styles.searchInput}
             placeholder="搜索"
             placeholderTextColor="#999"
             value={keyword}
             onChangeText={setKeyword}
-            autoFocus
+            autoFocus={resolveAutoFocus(true)}
           />
         </View>
       </View>

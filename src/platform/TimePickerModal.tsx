@@ -44,7 +44,7 @@ function TimePickerModalHarmony(props: TimePickerModalProps) {
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="slide">
+    <Modal visible={visible} transparent animationType="none">
       <Pressable style={styles.overlay} onPress={onClose}>
         <View style={styles.wrapper} onStartShouldSetResponder={() => true}>
           <TimePickerWheel

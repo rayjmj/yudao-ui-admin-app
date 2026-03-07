@@ -1,5 +1,5 @@
 /**
- * 公告一览 — 分页列表，支持下拉刷新与上拉加载更多
+ * 公告一览 — 分页列表，商业化风格
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -10,32 +10,48 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
+import { IconFA } from '@/src/platform/IconFA';
 import { getAnnouncementPageOpen, type AnnouncementVO } from '@/src/services/hr/announcement';
 
-/** 后端 createTime 常为 UTC，需转为本地时间显示 */
-function formatDate(s?: string | number): string {
-  if (s == null || s === '') return '';
-  let date: Date;
-  if (typeof s === 'number') {
-    date = new Date(s);
-  } else {
-    const str = String(s).trim();
-    if (!str) return '';
-    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str) && !/Z$|[+-]\d{2}:?\d{2}$/.test(str)) {
-      date = new Date(str.replace(' ', 'T') + 'Z');
-    } else {
-      date = new Date(str);
-    }
+const ACCENT = '#07c160';
+const CARD_BG = '#fff';
+const TEXT_MAIN = '#1d2129';
+const TEXT_META = '#86909c';
+
+function parseDate(s?: string | number): Date | null {
+  if (s == null || s === '') return null;
+  if (typeof s === 'number') return new Date(s);
+  const str = String(s).trim();
+  if (!str) return null;
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str) && !/Z$|[+-]\d{2}:?\d{2}$/.test(str)) {
+    return new Date(str.replace(' ', 'T') + 'Z');
   }
-  if (Number.isNaN(date.getTime())) return '';
+  return new Date(str);
+}
+
+function formatDateDisplay(s?: string | number): string {
+  const date = parseDate(s);
+  if (!date || Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  const diff = (now.getTime() - date.getTime()) / 86400000;
+  if (diff < 1) return '今天';
+  if (diff < 2) return '昨天';
+  if (diff < 7) return `${Math.floor(diff)}天前`;
   const y = date.getFullYear();
   const m = date.getMonth() + 1;
   const d = date.getDate();
-  return y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d);
+  return `${y}-${m < 10 ? '0' + m : m}-${d < 10 ? '0' + d : d}`;
+}
+
+function isRecent(s?: string | number, days = 3): boolean {
+  const date = parseDate(s);
+  if (!date || Number.isNaN(date.getTime())) return false;
+  return (Date.now() - date.getTime()) / 86400000 < days;
 }
 
 export default function AnnouncementListScreen() {
@@ -84,15 +100,34 @@ export default function AnnouncementListScreen() {
     loadData(next, false);
   };
 
-  const renderItem = ({ item }: { item: AnnouncementVO }) => (
-    <Pressable
-      style={styles.card}
-      onPress={() => router.push(`/announcement/${item.id}` as any)}
-    >
-      <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-      <Text style={styles.cardDate}>{formatDate(item.createTime)}</Text>
-    </Pressable>
-  );
+  const renderItem = ({ item }: { item: AnnouncementVO }) => {
+    const recent = isRecent(item.createTime);
+    return (
+      <Pressable
+        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+        onPress={() => router.push(`/announcement/${item.id}` as any)}
+      >
+        <View style={styles.cardAccent} />
+        <View style={styles.cardIconWrap}>
+          <IconFA name="bullhorn" size={rpx(32)} color={ACCENT} />
+        </View>
+        <View style={styles.cardBody}>
+          <View style={styles.cardTitleRow}>
+            <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+            <IconFA name="angle-right" size={rpx(28)} color="#c9cdd4" />
+          </View>
+          <View style={styles.cardMeta}>
+            <Text style={styles.cardDate}>{formatDateDisplay(item.createTime)}</Text>
+            {recent && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>新</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={styles.page}>
@@ -132,7 +167,7 @@ export default function AnnouncementListScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: '#f2f3f5' },
   safeTop: { backgroundColor: '#fff' },
   header: {
     flexDirection: 'row',
@@ -140,28 +175,60 @@ const styles = StyleSheet.create({
     height: 44,
     backgroundColor: '#fff',
     paddingHorizontal: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#eee',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e5e6eb',
   },
   headerBack: { width: 36, justifyContent: 'center' },
-  headerBackIcon: { fontSize: 30, color: '#333', marginTop: -2 },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: '#333' },
+  headerBackIcon: { fontSize: 30, color: '#1d2129', marginTop: -2 },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: '#1d2129' },
   headerRight: { width: 36 },
-  listContent: { padding: rpx(24), paddingBottom: rpx(40) },
+  listContent: { padding: rpx(20), paddingBottom: rpx(40) },
   card: {
-    backgroundColor: Theme.bgWhite,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: CARD_BG,
     borderRadius: rpx(12),
-    padding: rpx(24),
-    marginBottom: rpx(20),
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
+    marginBottom: rpx(16),
+    overflow: 'hidden',
+    minHeight: rpx(96),
+    ...Platform.select({
+      ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 },
+      android: { elevation: 3 },
+      default: {},
+    }),
   },
-  cardTitle: { fontSize: rpx(30), fontWeight: '500', color: Theme.textPrimary, marginBottom: rpx(8) },
-  cardDate: { fontSize: rpx(24), color: Theme.textPlaceholder },
-  empty: { paddingVertical: rpx(60), alignItems: 'center' },
-  emptyText: { fontSize: rpx(28), color: Theme.textPlaceholder },
+  cardPressed: { opacity: 0.92 },
+  cardAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: ACCENT,
+  },
+  cardIconWrap: {
+    width: rpx(72),
+    height: rpx(72),
+    borderRadius: rpx(36),
+    backgroundColor: 'rgba(7,193,96,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: rpx(20),
+  },
+  cardBody: { flex: 1, paddingVertical: rpx(20), paddingRight: rpx(20), marginLeft: rpx(16) },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: rpx(8) },
+  cardTitle: { flex: 1, fontSize: rpx(30), fontWeight: '500', color: TEXT_MAIN, lineHeight: rpx(42) },
+  cardMeta: { flexDirection: 'row', alignItems: 'center' },
+  cardDate: { fontSize: rpx(24), color: TEXT_META },
+  badge: {
+    marginLeft: rpx(12),
+    backgroundColor: 'rgba(245,63,63,0.1)',
+    paddingHorizontal: rpx(12),
+    paddingVertical: rpx(4),
+    borderRadius: rpx(8),
+  },
+  badgeText: { fontSize: rpx(20), color: '#f53f3f', fontWeight: '500' },
+  empty: { paddingVertical: rpx(80), alignItems: 'center' },
+  emptyText: { fontSize: rpx(28), color: TEXT_META },
   footer: { paddingVertical: rpx(24), alignItems: 'center' },
 });

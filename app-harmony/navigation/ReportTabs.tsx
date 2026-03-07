@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconFA } from '../../src/platform/IconFA';
 import { useAppRouter } from '../../src/platform/useAppRouter';
 import { ReportReceiverProvider } from '../../src/contexts/ReportReceiverContext';
-import { Theme } from '../../constants/theme';
+import { Theme, ReportTheme } from '../../constants/theme';
 import WriteReportTab from '../../app/report/(tabs)/index';
 import MineReportTab from '../../app/report/(tabs)/mine';
 import ReportCreateScreen from '../../app/report/create/[templateId]';
@@ -23,7 +23,7 @@ import ReportReceivedScreen from '../../app/report/received';
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
 
-const TAB_ACTIVE = '#1E6FFF';
+const TAB_ACTIVE = ReportTheme.primary;
 const TAB_INACTIVE = '#999';
 
 function BackButton() {
@@ -75,7 +75,7 @@ function ReportTabNavigator() {
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
-          borderTopColor: '#e5e5e5',
+          borderTopColor: ReportTheme.border,
           height: Platform.OS === 'ios' ? 84 : 60,
           paddingBottom: Platform.OS === 'ios' ? 28 : 8,
           paddingTop: 6,

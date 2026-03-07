@@ -38,6 +38,8 @@ interface LetterSection {
 /** 首字母（A-Z、#），# 放最下面 */
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '#'];
 
+const ACCENT = '#1890ff'; // 商业蓝
+
 /** 取姓名首字母：英文取首字，数字为 #，中文取拼音首字母（含零声母如 阿→A、欧→O） */
 function getInitial(name: string): string {
   const s = (name || '').trim()[0];
@@ -268,7 +270,7 @@ export default function ContactsScreen() {
     return (
       <View style={styles.page}>
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={Theme.primary} />
+          <ActivityIndicator size="large" color={ACCENT} />
         </View>
       </View>
     );
@@ -286,7 +288,7 @@ export default function ContactsScreen() {
           ListHeaderComponent={
             <Pressable style={styles.orgRow} onPress={() => router.push('/org-structure')}>
               <View style={styles.orgIconWrapColored}>
-                <IconFA name="sitemap" size={rpx(40)} color="#7B68EE" />
+                <IconFA name="sitemap" size={rpx(40)} color={ACCENT} />
               </View>
               <View style={styles.userInfo}>
                 <Text style={styles.userName}>组织架构</Text>
@@ -394,7 +396,7 @@ const styles = StyleSheet.create({
     color: Theme.textPlaceholder,
   },
   letterTextActive: {
-    color: '#409EFF',
+    color: ACCENT,
   },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
   letterHeader: {
@@ -426,12 +428,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: rpx(20),
   },
-  /** 组织架构：与申请页一致的彩色圆角图标 */
+  /** 组织架构：商业蓝风格 */
   orgIconWrapColored: {
     width: rpx(80),
     height: rpx(80),
     borderRadius: rpx(12),
-    backgroundColor: '#7B68EE18',
+    backgroundColor: '#1890ff18',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: rpx(20),
@@ -452,7 +454,7 @@ const styles = StyleSheet.create({
     marginRight: rpx(20),
   },
   userAvatarPlaceholder: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
   },

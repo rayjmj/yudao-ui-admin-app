@@ -10,10 +10,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { WebView } from 'react-native-webview';
 import { IconFA } from '@/src/platform/IconFA';
 import { Theme, rpx } from '@/constants/theme';
@@ -487,7 +487,7 @@ export default function BiTabScreen() {
           <Pressable style={[styles.sheet, { height: sheetHeight }]} onPress={(ev) => ev.stopPropagation()}>
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>选择报表</Text>
-            <TextInput
+            <SafeTextInput
               style={styles.searchInput}
               placeholder={SEARCH_PLACEHOLDER}
               placeholderTextColor={Theme.textSecondary}

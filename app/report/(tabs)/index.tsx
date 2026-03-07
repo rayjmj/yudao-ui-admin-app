@@ -14,19 +14,19 @@ import {
 } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getTemplateSimpleList, ReportTemplateVO } from '@/src/services/report/template';
 
-/** 按模板 type 的彩色图标配置（与申请页风格一致） */
+/** 按模板 type 的彩色图标配置（商业蓝为主） */
 const REPORT_TYPE_ICONS: Record<number, { iconName: string; color: string }> = {
-  1: { iconName: 'file-text-o', color: '#4A90D9' },
-  2: { iconName: 'calendar-o', color: '#4ECDC4' },
-  3: { iconName: 'bar-chart-o', color: '#7B68EE' },
-  4: { iconName: 'pencil-square-o', color: '#F5A623' },
-  5: { iconName: 'briefcase', color: '#6C5CE7' },
-  6: { iconName: 'money', color: '#26A69A' },
+  1: { iconName: 'file-text-o', color: '#4096ff' },
+  2: { iconName: 'calendar-o', color: '#4096ff' },
+  3: { iconName: 'bar-chart-o', color: '#597ef7' },
+  4: { iconName: 'pencil-square-o', color: '#2f54eb' },
+  5: { iconName: 'briefcase', color: '#1890ff' },
+  6: { iconName: 'money', color: '#096dd9' },
 };
-const DEFAULT_ICON = { iconName: 'file-text-o', color: '#4A90D9' };
+const DEFAULT_ICON = { iconName: 'file-text-o', color: ReportTheme.primary };
 
 export default function WriteReportTab() {
   const router = useAppRouter();
@@ -62,7 +62,7 @@ export default function WriteReportTab() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ReportTheme.primary} />
       </View>
     );
   }
@@ -100,7 +100,7 @@ export default function WriteReportTab() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   bodyContent: { paddingTop: rpx(20), paddingHorizontal: rpx(20) },
   grid: {
@@ -110,6 +110,11 @@ const styles = StyleSheet.create({
     borderRadius: rpx(16),
     paddingVertical: rpx(24),
     paddingHorizontal: rpx(12),
+    shadowColor: ReportTheme.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
   },
   gridItem: {
     width: '33.33%',

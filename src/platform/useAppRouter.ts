@@ -90,12 +90,20 @@ function useAppRouterHarmony() {
       if (path === '/news') { navigation.navigate('news'); return; }
       if (path.startsWith('/report/detail/')) {
         const id = path.split('/').pop();
-        navigation.navigate('report-detail', { id: id ?? '', ...merged });
+        navigation.navigate('report', { screen: 'report-detail', params: { id: id ?? '', ...merged } });
         return;
       }
       if (path.startsWith('/report/create/')) {
         const templateId = path.split('/').pop();
-        navigation.navigate('report-create', { templateId: templateId ?? '', ...merged });
+        navigation.navigate('report', { screen: 'report-create', params: { templateId: templateId ?? '', ...merged } });
+        return;
+      }
+      if (path === '/report/my') {
+        navigation.navigate('report', { screen: 'report-my', params: merged });
+        return;
+      }
+      if (path === '/report/received') {
+        navigation.navigate('report', { screen: 'report-received', params: merged });
         return;
       }
       if (path.startsWith('/notify/detail/')) {

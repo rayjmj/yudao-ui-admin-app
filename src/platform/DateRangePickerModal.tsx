@@ -43,7 +43,7 @@ function DateRangePickerModalHarmony({
   const endDate = value?.[1] ? keyToDate(value[1]) : undefined;
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} transparent animationType="none">
       <Pressable style={styles.overlay} onPress={onClose}>
         <View style={styles.wrapper} onStartShouldSetResponder={() => true}>
           <DateRangeCalendar

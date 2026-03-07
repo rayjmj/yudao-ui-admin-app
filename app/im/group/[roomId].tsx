@@ -11,7 +11,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  TextInput,
   Modal,
   KeyboardAvoidingView,
   Platform,
@@ -19,9 +18,11 @@ import {
   Switch,
   Dimensions,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
+import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
@@ -455,13 +456,13 @@ export default function GroupInfoScreen() {
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
               <Text style={styles.modalTitle}>修改群名称</Text>
-              <TextInput
+              <SafeTextInput
                 style={styles.modalInput}
                 value={editName}
                 onChangeText={setEditName}
                 placeholder="请输入群名称"
                 placeholderTextColor="#999"
-                autoFocus
+                autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setRenameModalVisible(false)}>
@@ -481,13 +482,13 @@ export default function GroupInfoScreen() {
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
               <Text style={styles.modalTitle}>备注</Text>
-              <TextInput
+              <SafeTextInput
                 style={styles.modalInput}
                 value={editRemark}
                 onChangeText={setEditRemark}
                 placeholder="选填"
                 placeholderTextColor="#999"
-                autoFocus
+                autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setRemarkModalVisible(false)}>
@@ -507,13 +508,13 @@ export default function GroupInfoScreen() {
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
               <Text style={styles.modalTitle}>我在本群的昵称</Text>
-              <TextInput
+              <SafeTextInput
                 style={styles.modalInput}
                 value={editMyNickname}
                 onChangeText={setEditMyNickname}
                 placeholder="选填，默认显示昵称"
                 placeholderTextColor="#999"
-                autoFocus
+                autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setNicknameModalVisible(false)}>
@@ -533,14 +534,14 @@ export default function GroupInfoScreen() {
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
               <Text style={styles.modalTitle}>群公告</Text>
-              <TextInput
+              <SafeTextInput
                 style={[styles.modalInput, { minHeight: 80 }]}
                 value={editAnnouncement}
                 onChangeText={setEditAnnouncement}
                 placeholder="选填"
                 placeholderTextColor="#999"
                 multiline
-                autoFocus
+                autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setAnnouncementModalVisible(false)}>

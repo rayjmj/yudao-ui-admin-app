@@ -5,12 +5,12 @@ import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   FlatList,
   StyleSheet,
   ListRenderItem,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
@@ -61,7 +61,7 @@ export default function PhoneCodeScreen() {
           <View style={styles.backBtn} />
         </View>
         <View style={styles.searchWrap}>
-          <TextInput
+          <SafeTextInput
             style={styles.searchInput}
             placeholder="搜索国家或区号"
             placeholderTextColor={Theme.textPlaceholder}

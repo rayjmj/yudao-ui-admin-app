@@ -8,7 +8,6 @@ import {
   StyleSheet,
   FlatList,
   ScrollView,
-  TextInput,
   Pressable,
   TouchableOpacity,
   ActivityIndicator,
@@ -22,10 +21,13 @@ import {
   Keyboard,
   useWindowDimensions,
   InteractionManager,
+  type TextInput,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
+import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import NetInfo from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -1917,7 +1919,7 @@ function ImRoomContent() {
             </Text>
           </Pressable>
         ) : (
-          <TextInput
+          <SafeTextInput
             ref={inputRef}
             style={s.textInput}
             placeholder="输入消息..."
@@ -2142,7 +2144,7 @@ function ImRoomContent() {
             <Pressable style={StyleSheet.absoluteFill} onPress={() => { setEditMsg(null); setEditText(''); }} />
             <Pressable style={[s.editBox, { paddingBottom: insets.bottom + 16 }]} onPress={() => {}}>
               <Text style={s.editTitle}>编辑消息</Text>
-              <TextInput
+              <SafeTextInput
                 style={s.editInput}
                 value={editText}
                 onChangeText={setEditText}
@@ -2150,7 +2152,7 @@ function ImRoomContent() {
                 maxLength={2000}
                 placeholder="请输入修改后的内容"
                 placeholderTextColor="#999"
-                autoFocus
+                autoFocus={resolveAutoFocus(true)}
               />
               <View style={s.editActions}>
                 <TouchableOpacity style={s.editBtnCancel} onPress={() => { setEditMsg(null); setEditText(''); }}>

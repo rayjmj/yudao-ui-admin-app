@@ -3,7 +3,6 @@ import {
   View,
   Text,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -11,8 +10,9 @@ import {
   Modal,
   FlatList,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconIon } from '@/src/platform/IconIon';
@@ -62,9 +62,9 @@ const STATUS_COLOR: Record<number, string> = {
 };
 const NODE_TYPE_COLOR: Record<number, string> = {
   [NODE_TYPE.END]: '#909398',
-  [NODE_TYPE.START_USER]: '#3f73f7',
-  [NODE_TYPE.USER_TASK]: '#3f73f7',
-  [NODE_TYPE.TRANSACTOR]: '#3f73f7',
+  [NODE_TYPE.START_USER]: ApprovalTheme.primary,
+  [NODE_TYPE.USER_TASK]: ApprovalTheme.primary,
+  [NODE_TYPE.TRANSACTOR]: ApprovalTheme.primary,
 };
 /** 根据 name 推断 nodeType（后端未返回时） */
 function inferNodeType(node: { name?: string; nodeType?: number }): number {
@@ -459,7 +459,7 @@ export default function ApprovalDetailScreen() {
   if (loading && !detail) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ApprovalTheme.primary} />
       </View>
     );
   }
@@ -598,14 +598,14 @@ export default function ApprovalDetailScreen() {
         {canOperate && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>审批意见</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="选填"
+            <SafeTextInput
+              style={styles.opinionInput}
+              placeholder="请输入审批意见（选填）"
               placeholderTextColor={Theme.textPlaceholder}
               value={reason}
               onChangeText={setReason}
               multiline
-              numberOfLines={2}
+              numberOfLines={3}
             />
           </View>
         )}
@@ -720,7 +720,7 @@ export default function ApprovalDetailScreen() {
           <View style={[styles.modalBox, { marginHorizontal: rpx(32), paddingBottom: insets.bottom + rpx(24) }]}>
             <Text style={styles.modalTitle}>发起人取消</Text>
             <Text style={styles.modalLabel}>取消理由（必填）</Text>
-            <TextInput
+            <SafeTextInput
               style={styles.modalInput}
               placeholder="请输入取消理由"
               placeholderTextColor={Theme.textPlaceholder}
@@ -785,7 +785,7 @@ export default function ApprovalDetailScreen() {
             {(actionModal === 'copy' || actionModal === 'transfer' || actionModal === 'delegate') && (
               <View style={styles.modalListWrap}>
                 {userListLoading ? (
-                  <ActivityIndicator size="small" color={Theme.primary} style={styles.modalLoader} />
+                  <ActivityIndicator size="small" color={ApprovalTheme.primary} style={styles.modalLoader} />
                 ) : (
                   <FlatList
                     data={userList}
@@ -810,7 +810,7 @@ export default function ApprovalDetailScreen() {
             {actionModal === 'sign' && (
               <View style={styles.modalListWrap}>
                 {userListLoading ? (
-                  <ActivityIndicator size="small" color={Theme.primary} style={styles.modalLoader} />
+                  <ActivityIndicator size="small" color={ApprovalTheme.primary} style={styles.modalLoader} />
                 ) : (
                   <FlatList
                     data={userList}
@@ -842,7 +842,7 @@ export default function ApprovalDetailScreen() {
             {actionModal === 'return' && (
               <View style={styles.modalListWrap}>
                 {returnNodesLoading ? (
-                  <ActivityIndicator size="small" color={Theme.primary} style={styles.modalLoader} />
+                  <ActivityIndicator size="small" color={ApprovalTheme.primary} style={styles.modalLoader} />
                 ) : returnNodes.length === 0 ? (
                   <Text style={styles.modalEmpty}>无可退回节点</Text>
                 ) : (
@@ -869,7 +869,7 @@ export default function ApprovalDetailScreen() {
             <Text style={styles.modalLabel}>
               {actionModal === 'return' ? '退回理由（必填）' : '意见（选填）'}
             </Text>
-            <TextInput
+            <SafeTextInput
               style={styles.modalInput}
               placeholder={actionModal === 'return' ? '请输入退回理由' : '选填'}
               placeholderTextColor={Theme.textPlaceholder}
@@ -908,7 +908,7 @@ export default function ApprovalDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ApprovalTheme.bgPage },
   safeTop: { backgroundColor: '#fff' },
   header: {
     flexDirection: 'row',
@@ -927,17 +927,17 @@ const styles = StyleSheet.create({
   scrollContent: { padding: rpx(24), paddingBottom: rpx(60) },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorText: { fontSize: rpx(28), color: '#c00', marginBottom: rpx(24) },
-  retryBtn: { paddingHorizontal: rpx(32), paddingVertical: rpx(16), backgroundColor: Theme.primary, borderRadius: rpx(8) },
+  retryBtn: { paddingHorizontal: rpx(32), paddingVertical: rpx(16), backgroundColor: ApprovalTheme.primary, borderRadius: rpx(8) },
   retryText: { color: '#fff', fontSize: rpx(28) },
-  card: { backgroundColor: Theme.bgWhite, borderRadius: rpx(12), padding: rpx(32), marginBottom: rpx(24) },
+  card: { backgroundColor: Theme.bgWhite, borderRadius: rpx(12), padding: rpx(32), marginBottom: rpx(24), borderLeftWidth: 4, borderLeftColor: ApprovalTheme.primary, shadowColor: ApprovalTheme.primary, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: rpx(16), marginBottom: rpx(8) },
   title: { flex: 1, fontSize: rpx(34), fontWeight: '600', color: Theme.textPrimary },
-  statusTag: { backgroundColor: '#fef3e0', paddingVertical: rpx(4), paddingHorizontal: rpx(12), borderRadius: rpx(4), transform: [{ skewX: '-8deg' }] },
-  statusTagText: { fontSize: rpx(22), color: '#e6a23c', fontWeight: '500' },
+  statusTag: { backgroundColor: ApprovalTheme.draft.bg, paddingVertical: rpx(4), paddingHorizontal: rpx(12), borderRadius: rpx(4), transform: [{ skewX: '-8deg' }] },
+  statusTagText: { fontSize: rpx(22), color: ApprovalTheme.draft.text, fontWeight: '500' },
   metaText: { fontSize: rpx(24), color: Theme.textSecondary, marginBottom: rpx(12) },
   expandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: rpx(16), marginTop: rpx(8) },
-  expandText: { fontSize: rpx(26), color: Theme.primary },
-  expandArrow: { fontSize: rpx(20), color: Theme.primary, marginLeft: rpx(4) },
+  expandText: { fontSize: rpx(26), color: ApprovalTheme.primary },
+  expandArrow: { fontSize: rpx(20), color: ApprovalTheme.primary, marginLeft: rpx(4) },
   expandArrowUp: { transform: [{ rotate: '180deg' }] },
   sectionTitle: { fontSize: rpx(26), color: Theme.textSecondary, marginBottom: rpx(16) },
   formRow: { flexDirection: 'row', marginBottom: rpx(12), flexWrap: 'wrap' },
@@ -945,9 +945,9 @@ const styles = StyleSheet.create({
   formValue: { flex: 1, fontSize: rpx(26), color: Theme.textPrimary },
   timelineItem: { flexDirection: 'row', marginBottom: rpx(8), minHeight: rpx(56) },
   timelineLeft: { width: rpx(56), alignSelf: 'stretch', flexDirection: 'column', alignItems: 'center' },
-  timelineLineSegment: { width: 2, flex: 1, minHeight: 12, backgroundColor: '#eee' },
+  timelineLineSegment: { width: 2, flex: 1, minHeight: 12, backgroundColor: ApprovalTheme.border },
   timelineDotWrap: { width: rpx(56), height: rpx(56), alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  timelineDot: { width: rpx(32), height: rpx(32), borderRadius: rpx(16), borderWidth: 1, borderColor: '#dedede' },
+  timelineDot: { width: rpx(32), height: rpx(32), borderRadius: rpx(16), borderWidth: 1, borderColor: ApprovalTheme.border },
   timelineBadge: { position: 'absolute', right: -2, bottom: -2, width: rpx(18), height: rpx(18), borderRadius: rpx(9), alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
   timelineBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   timelineContent: { flex: 1, paddingLeft: rpx(8), justifyContent: 'center' },
@@ -966,10 +966,27 @@ const styles = StyleSheet.create({
   timelineResultApprove: { color: '#34c759' },
   timelineResultReject: { color: '#f46b6c' },
   timelineStatusText: { fontSize: rpx(24), color: Theme.textPrimary, fontWeight: '500' },
-  input: { borderWidth: 1, borderColor: Theme.border, borderRadius: rpx(8), padding: rpx(24), fontSize: rpx(28), color: Theme.textPrimary, minHeight: rpx(80), textAlignVertical: 'top' },
+  input: { borderWidth: 1, borderColor: ApprovalTheme.border, borderRadius: rpx(8), padding: rpx(24), fontSize: rpx(28), color: Theme.textPrimary, minHeight: rpx(80), textAlignVertical: 'top', backgroundColor: ApprovalTheme.bgPage },
+  opinionInput: {
+    backgroundColor: ApprovalTheme.bgPage,
+    borderWidth: 1,
+    borderColor: ApprovalTheme.border,
+    borderRadius: rpx(12),
+    paddingHorizontal: rpx(20),
+    paddingVertical: rpx(20),
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+    minHeight: rpx(140),
+    textAlignVertical: 'top',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 2,
+  },
   actions: { flexDirection: 'row', marginTop: rpx(24), gap: rpx(24) },
   btn: { flex: 1, height: rpx(88), borderRadius: rpx(8), alignItems: 'center', justifyContent: 'center' },
-  btnApprove: { backgroundColor: Theme.primary },
+  btnApprove: { backgroundColor: ApprovalTheme.primary },
   btnReject: { backgroundColor: '#ee0a24' },
   btnCancel: { backgroundColor: '#909398', marginTop: rpx(16) },
   btnText: { color: '#fff', fontSize: rpx(30), fontWeight: '600' },
@@ -994,7 +1011,7 @@ const styles = StyleSheet.create({
     paddingTop: rpx(16),
     backgroundColor: '#fff',
     borderTopWidth: 0.5,
-    borderTopColor: '#eee',
+    borderTopColor: ApprovalTheme.border,
   },
   moreBtn: {
     flex: 1,
@@ -1037,7 +1054,7 @@ const styles = StyleSheet.create({
     height: rpx(88),
     paddingHorizontal: rpx(12),
     borderRadius: rpx(12),
-    backgroundColor: '#4A90D9',
+    backgroundColor: ApprovalTheme.primary,
   },
   approveBtnDisabled: { opacity: 0.7 },
   approveBtnIcon: { marginRight: rpx(6) },
@@ -1090,10 +1107,10 @@ const styles = StyleSheet.create({
   },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: rpx(16) },
   modalTitle: { fontSize: rpx(32), fontWeight: '600', color: Theme.textPrimary },
-  modalClose: { fontSize: rpx(28), color: Theme.primary },
+  modalClose: { fontSize: rpx(28), color: ApprovalTheme.primary },
   signTypeRow: { flexDirection: 'row', gap: rpx(16), marginBottom: rpx(16) },
-  signTypeBtn: { flex: 1, paddingVertical: rpx(16), borderRadius: rpx(8), backgroundColor: '#f0f0f0', alignItems: 'center' },
-  signTypeBtnActive: { backgroundColor: Theme.primary },
+  signTypeBtn: { flex: 1, paddingVertical: rpx(16), borderRadius: rpx(8), backgroundColor: ApprovalTheme.bgPage, borderWidth: 1, borderColor: ApprovalTheme.border, alignItems: 'center' },
+  signTypeBtnActive: { backgroundColor: ApprovalTheme.primary, borderColor: ApprovalTheme.primary },
   signTypeText: { fontSize: rpx(28), color: Theme.textSecondary },
   signTypeTextActive: { color: '#fff', fontWeight: '600' },
   modalListWrap: { maxHeight: rpx(320), marginBottom: rpx(16) },
@@ -1108,14 +1125,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: '#eee',
   },
-  modalRowSelected: { backgroundColor: '#e8f4ff' },
+  modalRowSelected: { backgroundColor: ApprovalTheme.primaryLight },
   modalRowName: { fontSize: rpx(28), color: Theme.textPrimary },
-  modalRowCheck: { fontSize: rpx(28), color: Theme.primary, fontWeight: '600' },
+  modalRowCheck: { fontSize: rpx(28), color: ApprovalTheme.primary, fontWeight: '600' },
   modalEmpty: { fontSize: rpx(28), color: Theme.textSecondary, padding: rpx(24), textAlign: 'center' },
   modalLabel: { fontSize: rpx(26), color: Theme.textSecondary, marginBottom: rpx(8) },
   modalInput: {
     borderWidth: 1,
-    borderColor: Theme.border,
+    borderColor: ApprovalTheme.border,
     borderRadius: rpx(8),
     padding: rpx(16),
     fontSize: rpx(28),
@@ -1128,6 +1145,6 @@ const styles = StyleSheet.create({
   modalBtn: { flex: 1, height: rpx(88), borderRadius: rpx(8), alignItems: 'center', justifyContent: 'center' },
   modalBtnCancel: { backgroundColor: '#f0f0f0' },
   modalBtnCancelText: { fontSize: rpx(30), color: Theme.textSecondary },
-  modalBtnSubmit: { backgroundColor: Theme.primary },
+  modalBtnSubmit: { backgroundColor: ApprovalTheme.primary },
   modalBtnSubmitText: { color: '#fff', fontSize: rpx(30), fontWeight: '600' },
 });

@@ -7,7 +7,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   StyleSheet,
   ScrollView,
@@ -15,12 +14,14 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { IconFA } from '@/src/platform/IconFA';
-import { SEARCH_CATEGORIES } from '@/src/config/searchConfig';
+import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
+import { getSearchCategories } from '@/src/config/searchConfig';
 import { doSearch, type SearchResultItem } from '@/src/services/search';
 import { isUnauthorizedError } from '@/src/services/api';
 
@@ -72,9 +73,18 @@ export default function SearchScreen() {
     if (route) router.push(route as any);
   };
 
+  const categories = React.useMemo(() => {
+    const list = getSearchCategories();
+    return Array.isArray(list) && list.length > 0 ? list : [{ key: 'all', label: '全部', searchable: true }];
+  }, []);
+  const categoryKeys = React.useMemo(() => new Set(categories.map((c) => c.key)), [categories]);
+  useEffect(() => {
+    if (!categoryKeys.has(scope)) setScope('all');
+  }, [scope, categoryKeys]);
   const kw = keyword.trim();
-  const showQuickEntry = !kw && (scope === 'attendance' || scope === 'cloud');
-  const cat = SEARCH_CATEGORIES.find((c) => c.key === scope);
+  const isNonSearchableScope = scope === 'attendance' || scope === 'cloud';
+  const showQuickEntry = !kw && isNonSearchableScope;
+  const cat = categories?.find((c) => c.key === scope);
   const quickRoute = cat?.route;
 
   return (
@@ -83,7 +93,7 @@ export default function SearchScreen() {
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <View style={styles.searchBar}>
           <IconFA name="search" size={18} color={Theme.textPlaceholder} style={styles.searchIcon} />
-          <TextInput
+          <SafeTextInput
             style={styles.searchInput}
             placeholder="搜索"
             placeholderTextColor={Theme.textPlaceholder}
@@ -91,7 +101,7 @@ export default function SearchScreen() {
             onChangeText={setKeyword}
             returnKeyType="search"
             onSubmitEditing={search}
-            autoFocus
+            autoFocus={resolveAutoFocus(true)}
           />
         </View>
         <Pressable onPress={handleCancel} style={styles.cancelBtn} hitSlop={8}>
@@ -99,14 +109,15 @@ export default function SearchScreen() {
         </Pressable>
       </View>
 
-      {/* 顶部 Tab：白色背景，动态分类 */}
+      {/* 顶部 Tab：白色背景，动态分类，点击收起键盘 */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         style={styles.tabScroll}
         contentContainerStyle={styles.tabContent}
+        keyboardShouldPersistTaps="handled"
       >
-        {SEARCH_CATEGORIES.map((tab) => (
+        {categories.map((tab) => (
           <Pressable
             key={tab.key}
             style={[styles.tabItem, scope === tab.key && styles.tabItemActive]}
@@ -125,6 +136,9 @@ export default function SearchScreen() {
             <Pressable style={styles.quickBtn} onPress={() => handleQuickEntry(quickRoute)}>
               <Text style={styles.quickBtnText}>进入{cat?.label}</Text>
             </Pressable>
+            {cat?.quickEntryHint ? (
+              <Text style={styles.quickEntryHint}>{cat.quickEntryHint}</Text>
+            ) : null}
           </View>
         ) : loading ? (
           <View style={styles.centered}>
@@ -140,12 +154,22 @@ export default function SearchScreen() {
           </View>
         ) : items.length === 0 ? (
           <View style={styles.centered}>
-            <Text style={styles.emptyText}>未找到相关结果</Text>
+            <Text style={styles.emptyText}>
+              {isNonSearchableScope && cat?.quickEntryHint
+                ? `该模块暂不支持关键词搜索。${cat.quickEntryHint}`
+                : scope === 'report'
+                  ? '未找到匹配的汇报（可搜日报、周报、模板名、标题）'
+                  : scope === 'meeting'
+                    ? '未找到匹配的会议室或预约（可搜名称、位置、会议主题）'
+                    : '未找到相关结果'}
+            </Text>
           </View>
         ) : (
           <FlatList
             data={items}
             keyExtractor={(item) => `${item.type}-${item.id}`}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerStyle={styles.listContent}
             renderItem={({ item }) => (
               <SearchResultRow item={item} onPress={() => handleItemPress(item)} />
@@ -158,16 +182,17 @@ export default function SearchScreen() {
 }
 
 function SearchResultRow({ item, onPress }: { item: SearchResultItem; onPress: () => void }) {
-  const icon = getIconForType(item.type);
   const avatar = item.type === 'contact' && (item.raw as any)?.avatar;
+  const iconName = item.iconName ?? 'list-alt';
+  const iconColor = item.iconColor ?? Theme.primary;
 
   return (
     <Pressable style={styles.row} onPress={onPress}>
       {avatar ? (
         <Image source={{ uri: avatar }} style={styles.avatar} />
       ) : (
-        <View style={[styles.avatar, styles.avatarPlaceholder]}>
-          <Text style={styles.avatarText}>{icon}</Text>
+        <View style={[styles.avatar, styles.avatarPlaceholder, { backgroundColor: iconColor + '18' }]}>
+          <IconFA name={iconName as any} size={rpx(32)} color={iconColor} />
         </View>
       )}
       <View style={styles.rowContent}>
@@ -179,17 +204,6 @@ function SearchResultRow({ item, onPress }: { item: SearchResultItem; onPress: (
       <IconFA name="angle-right" size={14} color={Theme.textPlaceholder} />
     </Pressable>
   );
-}
-
-function getIconForType(type: SearchResultItem['type']): string {
-  switch (type) {
-    case 'contact': return '👤';
-    case 'approval': return '✓';
-    case 'report': return '📋';
-    case 'meeting': return '🚪';
-    case 'definition': return '⊞';
-    default: return '•';
-  }
 }
 
 const styles = StyleSheet.create({
@@ -269,6 +283,13 @@ const styles = StyleSheet.create({
     borderRadius: rpx(12),
   },
   quickBtnText: { fontSize: rpx(28), color: '#fff', fontWeight: '500' },
+  quickEntryHint: {
+    marginTop: rpx(24),
+    fontSize: rpx(26),
+    color: Theme.textPlaceholder,
+    textAlign: 'center',
+    paddingHorizontal: rpx(40),
+  },
   listContent: { paddingBottom: rpx(40) },
   row: {
     flexDirection: 'row',
@@ -285,11 +306,9 @@ const styles = StyleSheet.create({
     marginRight: rpx(16),
   },
   avatarPlaceholder: {
-    backgroundColor: Theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontSize: rpx(32) },
   rowContent: { flex: 1 },
   rowTitle: {
     fontSize: rpx(28),

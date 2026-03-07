@@ -181,18 +181,39 @@ export default function StatsScreen() {
   const todayKey = useMemo(() => formatDateKey(new Date()), []);
   const isViewingToday = periodType === 'day' && formatDateKey(cursor) === todayKey;
 
+  /** 根据当前视图类型与 cursor 计算需要加载的月份（周视图跨月时需加载两个月） */
+  const monthsToLoad = useMemo((): string[] => {
+    if (periodType === 'day' || periodType === 'month') {
+      return [formatMonth(cursor)];
+    }
+    const { start, end } = getWeekRange(cursor);
+    const startMonth = formatMonth(start);
+    const endMonth = formatMonth(end);
+    return startMonth === endMonth ? [startMonth] : [startMonth, endMonth];
+  }, [periodType, cursor]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await getMyAttendanceStat({ month: monthStr });
-      setData(res);
+      const results = await Promise.all(
+        monthsToLoad.map((m) => getMyAttendanceStat({ month: m }))
+      );
+      if (results.length === 1) {
+        setData(results[0]);
+      } else {
+        const merged: MyStatSummary = {
+          ...results[0],
+          dailyList: results.flatMap((r) => r.dailyList ?? []),
+        };
+        setData(merged);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
     } finally {
       setLoading(false);
     }
-  }, [monthStr]);
+  }, [monthsToLoad]);
 
   React.useEffect(() => {
     load();

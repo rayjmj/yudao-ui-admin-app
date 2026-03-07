@@ -10,7 +10,6 @@ import {
   Pressable,
   ActivityIndicator,
   Alert,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
   Image,
@@ -18,7 +17,9 @@ import {
   Keyboard,
   useWindowDimensions,
   ScrollView,
+  type TextInput,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconFA } from '@/src/platform/IconFA';
@@ -301,7 +302,7 @@ export default function ForwardScreen() {
       </View>
       <View style={styles.searchWrap}>
         <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
-        <TextInput
+        <SafeTextInput
           style={styles.searchInput}
           placeholder="搜索成员"
           placeholderTextColor={Theme.textPlaceholder}
@@ -472,7 +473,7 @@ export default function ForwardScreen() {
                         <IconIon name="chevron-down" size={22} color="#666" />
                       </Pressable>
                     )}
-                    <TextInput
+                    <SafeTextInput
                       ref={extraInputRef}
                       style={styles.sendMessageInput}
                       placeholder="发消息"

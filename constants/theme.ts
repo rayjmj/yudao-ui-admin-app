@@ -19,3 +19,20 @@ export const Theme = {
 export function rpx(n: number): number {
   return Math.round(n / 2)
 }
+
+/** 商业蓝风格（汇报、审批共用）- 稍淡的蓝色更柔和 */
+export const ReportTheme = {
+  primary: '#4096ff',
+  primaryLight: '#E6F4FF',
+  primaryLight2: '#BAE0FF',
+  bgPage: '#F5F8FC',
+  border: '#91CAFF',
+  draft: { bg: '#FFF7E6', text: '#fa8c16' },
+  submitted: { bg: '#E6F4FF', text: '#4096ff' },
+  avatarBg: '#E6F4FF',
+  avatarText: '#4096ff',
+  inputFocus: '#91CAFF',
+} as const
+
+/** 审批模块使用同一商业蓝风格 */
+export const ApprovalTheme = ReportTheme

@@ -2,7 +2,6 @@ import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -12,6 +11,7 @@ import {
   Linking,
   Platform,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -318,7 +318,7 @@ export default function LoginScreen() {
         >
           <View style={styles.formCard}>
             <Text style={styles.formTitleLeft}>邮箱登录</Text>
-            <TextInput
+            <SafeTextInput
               style={styles.input}
               placeholder="请输入邮箱/账号"
               placeholderTextColor={Theme.textPlaceholder}
@@ -328,7 +328,7 @@ export default function LoginScreen() {
               keyboardType="email-address"
               editable={!loading}
             />
-            <TextInput
+            <SafeTextInput
               style={[styles.input, styles.inputLast]}
               placeholder="请输入密码"
               placeholderTextColor={Theme.textPlaceholder}
@@ -382,7 +382,7 @@ export default function LoginScreen() {
                   <Text style={styles.phoneCodeText}>+{phoneCountry.code}</Text>
                   <Text style={styles.phoneCodeArrow}>∨</Text>
                 </Pressable>
-                <TextInput
+                <SafeTextInput
                   style={[styles.input, styles.inputFlex, styles.inputNoUnderline]}
                   placeholder="请输入手机号"
                 placeholderTextColor={Theme.textPlaceholder}
@@ -394,7 +394,7 @@ export default function LoginScreen() {
               </View>
             </View>
             <View style={styles.codeInputRow}>
-              <TextInput
+              <SafeTextInput
                 style={[styles.input, styles.inputInCodeRow]}
                 placeholder="请输入验证码"
                 placeholderTextColor={Theme.textPlaceholder}

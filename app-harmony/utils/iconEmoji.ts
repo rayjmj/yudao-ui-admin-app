@@ -3,6 +3,7 @@
  */
 export const ICON_EMOJI: Record<string, string> = {
   'map-marker': '📍',
+  'clipboard': '📋',
   'check-square-o': '☑',
   'list-alt': '📋',
   'building-o': '🏢',

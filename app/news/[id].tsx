@@ -167,6 +167,8 @@ export default function NewsDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [contentRendered, setContentRendered] = useState(false);
 
+  const contentLen = detail && typeof detail.content === 'string' ? detail.content.length : 0;
+
   useEffect(() => {
     const numId = id != null ? Number(id) : NaN;
     if (!id || Number.isNaN(numId) || numId <= 0) {
@@ -176,6 +178,11 @@ export default function NewsDetailScreen() {
     }
     setContentRendered(false);
     let cancelled = false;
+    const timeout = setTimeout(() => {
+      if (cancelled) return;
+      setLoading(false);
+      setDetail(null);
+    }, 15000);
     (async () => {
       try {
         const data = await getNews(numId);
@@ -183,11 +190,18 @@ export default function NewsDetailScreen() {
       } catch {
         if (!cancelled) setDetail(null);
       } finally {
+        clearTimeout(timeout);
         if (!cancelled) setLoading(false);
       }
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(timeout); };
   }, [id]);
+
+  useEffect(() => {
+    if (contentLen === 0) return;
+    const t = setTimeout(() => setContentRendered(true), 2500);
+    return () => clearTimeout(t);
+  }, [contentLen]);
 
   if (loading) {
     return (
@@ -227,7 +241,6 @@ export default function NewsDetailScreen() {
   }
 
   const contentStr = typeof detail.content === 'string' ? detail.content : '';
-  const contentLen = contentStr.length;
 
   const html = buildFullPageHtml(
     detail.title ?? '',
@@ -238,9 +251,7 @@ export default function NewsDetailScreen() {
   // 统一使用 html 源，避免 iOS 上 data URI + injectJavaScript 大内容导致崩溃；鸿蒙/安卓沿用原逻辑
   const webViewSource = { html, baseUrl: config.API_BASE_URL.replace(/\/admin-api\/?$/, '') + '/' };
 
-  const handleLoadEnd = () => {
-    setContentRendered(true);
-  };
+  const handleLoadEnd = () => setContentRendered(true);
 
   const handleShouldStartLoadWithRequest = (request: { nativeEvent?: { url: string; navigationType?: string }; url?: string; navigationType?: string }) => {
     const nav = request.nativeEvent ?? request;

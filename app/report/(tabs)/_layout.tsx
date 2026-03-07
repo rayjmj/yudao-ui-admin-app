@@ -6,9 +6,9 @@ import { Tabs } from 'expo-router';
 import { Text, TouchableOpacity, Platform, StyleSheet } from 'react-native';
 import { IconFA } from '@/src/platform/IconFA';
 import { useAppRouter } from '@/src/platform/useAppRouter';
-import { Theme } from '@/constants/theme';
+import { Theme, ReportTheme } from '@/constants/theme';
 
-const TAB_ACTIVE = '#1E6FFF';
+const TAB_ACTIVE = ReportTheme.primary;
 const TAB_INACTIVE = '#999';
 
 function TabIcon({ name, color }: { name: string; color: string }) {
@@ -53,7 +53,7 @@ export default function ReportTabsLayout() {
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
-          borderTopColor: '#e5e5e5',
+          borderTopColor: ReportTheme.border,
           height: Platform.OS === 'ios' ? 84 : 60,
           paddingBottom: Platform.OS === 'ios' ? 28 : 8,
           paddingTop: 6,

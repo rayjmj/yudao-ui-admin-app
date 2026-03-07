@@ -7,15 +7,15 @@ import {
   Text,
   Image,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
   Alert,
   Platform,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -180,7 +180,7 @@ export default function SelectApplicantScreen() {
     return (
       <View style={styles.page}>
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={Theme.primary} />
+          <ActivityIndicator size="large" color={ApprovalTheme.primary} />
         </View>
       </View>
     );
@@ -190,7 +190,7 @@ export default function SelectApplicantScreen() {
     <View style={styles.page}>
       <View style={styles.searchWrap}>
         <IconFA name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
-        <TextInput
+        <SafeTextInput
           style={styles.searchInput}
           placeholder="搜索联系人"
           placeholderTextColor={Theme.textPlaceholder}
@@ -207,6 +207,7 @@ export default function SelectApplicantScreen() {
 
       <ScrollView
         style={styles.scroll}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.scrollContent, { paddingBottom: rpx(160) + insets.bottom }]}
       >
         {sections.length === 0 ? (
@@ -266,29 +267,33 @@ export default function SelectApplicantScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f5f5f5' },
+  page: { flex: 1, backgroundColor: ApprovalTheme.bgPage },
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: rpx(160) },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: Theme.bgWhite,
     marginHorizontal: rpx(20),
     marginVertical: rpx(16),
     paddingHorizontal: rpx(20),
-    paddingVertical: rpx(14),
+    height: 40,
     borderRadius: rpx(8),
+    borderWidth: 1,
+    borderColor: ApprovalTheme.border,
   },
   searchIcon: { marginRight: rpx(12) },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: rpx(28),
     color: Theme.textPrimary,
     paddingVertical: 0,
+    padding: 0,
   },
   deptHeader: {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: '#E6F4FF60',
     paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
   },
@@ -304,7 +309,7 @@ const styles = StyleSheet.create({
     paddingVertical: rpx(20),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: ApprovalTheme.border,
   },
   userAvatar: {
     width: rpx(80),
@@ -313,7 +318,7 @@ const styles = StyleSheet.create({
     marginRight: rpx(20),
   },
   userAvatarPlaceholder: {
-    backgroundColor: Theme.primary,
+    backgroundColor: ApprovalTheme.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -331,13 +336,13 @@ const styles = StyleSheet.create({
     height: rpx(40),
     borderRadius: rpx(8),
     borderWidth: 1,
-    borderColor: Theme.border,
+    borderColor: ApprovalTheme.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxChecked: {
-    backgroundColor: Theme.primary,
-    borderColor: Theme.primary,
+    backgroundColor: ApprovalTheme.primary,
+    borderColor: ApprovalTheme.primary,
   },
   emptyWrap: { paddingVertical: rpx(60), alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
@@ -348,9 +353,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     flexDirection: 'row',
     padding: rpx(24),
-    backgroundColor: '#fff',
+    backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.border,
+    borderTopColor: ApprovalTheme.border,
     gap: rpx(16),
   },
   clearBtn: {
@@ -358,12 +363,14 @@ const styles = StyleSheet.create({
     paddingVertical: rpx(24),
     borderRadius: rpx(8),
     alignItems: 'center',
-    backgroundColor: '#f5f5f5',
+    backgroundColor: ApprovalTheme.primaryLight,
+    borderWidth: 1,
+    borderColor: ApprovalTheme.border,
   },
-  clearBtnText: { fontSize: rpx(30), color: Theme.textPrimary, fontWeight: '500' },
+  clearBtnText: { fontSize: rpx(30), color: ApprovalTheme.primary, fontWeight: '500' },
   confirmBtn: {
     flex: 1,
-    backgroundColor: Theme.primary,
+    backgroundColor: ApprovalTheme.primary,
     paddingVertical: rpx(24),
     borderRadius: rpx(8),
     alignItems: 'center',

@@ -12,7 +12,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getReceivedReportPage, ReportVO } from '@/src/services/report/report';
 
 export default function ReceivedReportsScreen() {
@@ -93,7 +93,7 @@ export default function ReceivedReportsScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ReportTheme.primary} />
       </View>
     );
   }
@@ -119,7 +119,7 @@ export default function ReceivedReportsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   listContent: { padding: rpx(20) },
   card: {
@@ -127,6 +127,13 @@ const styles = StyleSheet.create({
     borderRadius: rpx(12),
     padding: rpx(28),
     marginBottom: rpx(16),
+    borderLeftWidth: 4,
+    borderLeftColor: ReportTheme.primary,
+    shadowColor: ReportTheme.primary,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -139,12 +146,12 @@ const styles = StyleSheet.create({
     width: rpx(64),
     height: rpx(64),
     borderRadius: rpx(32),
-    backgroundColor: '#e6f4ff',
+    backgroundColor: ReportTheme.avatarBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: rpx(16),
   },
-  avatarText: { fontSize: rpx(28), color: '#1677ff', fontWeight: '600' },
+  avatarText: { fontSize: rpx(28), color: ReportTheme.avatarText, fontWeight: '600' },
   userMeta: { flex: 1 },
   userName: { fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500' },
   deptName: { fontSize: rpx(22), color: Theme.textSecondary, marginTop: rpx(4) },

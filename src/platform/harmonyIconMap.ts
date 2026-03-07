@@ -7,6 +7,7 @@ export const FA_TO_EMOJI: Record<string, string> = {
   'comments-o': '💬',
   'user-o': '👤',
   'map-marker': '📍',
+  'clipboard': '📋',
   'check-square-o': '✓',
   'list-alt': '📋',
   'building-o': '🏢',

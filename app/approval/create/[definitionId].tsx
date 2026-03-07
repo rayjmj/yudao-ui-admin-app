@@ -8,7 +8,6 @@ import {
   View,
   Text,
   ScrollView,
-  TextInput,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -16,12 +15,16 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
+import DatePickerSingleModal from '@/src/platform/DatePickerSingleModal';
+import TimePickerModal from '@/src/platform/TimePickerModal';
+import { IconFA } from '@/src/platform/IconFA';
 import {
   getApprovalDraftById,
   saveApprovalDraft,
@@ -94,10 +97,24 @@ function parseFormFields(formFields: string[] | undefined): FormFieldSchema[] {
         type = props.type === 'textarea' ? 'textarea' : 'input';
       }
 
+      // 请假/出差等：开始、结束时间有 date 无 time 时，客户端升级为 datetime 支持半天等情况
+      let effectiveType = type;
+      if (type === 'date') {
+        const tit = String(title).toLowerCase();
+        const k = String(field).toLowerCase();
+        const isStartEnd =
+          tit.includes('时间') || tit.includes('开始') || tit.includes('结束') ||
+          tit.includes('日期') || // 开始日期、结束日期
+          k.includes('time') || k.includes('start') || k.includes('end') || k.includes('begin');
+        if (isStartEnd) {
+          effectiveType = 'datetime';
+        }
+      }
+
       list.push({
         field,
         label: title,
-        type,
+        type: effectiveType,
         required: !!required,
         value: typeof value === 'string' || typeof value === 'number' ? value : '',
         placeholder,
@@ -111,6 +128,19 @@ function parseFormFields(formFields: string[] | undefined): FormFieldSchema[] {
 
 // 流程表单类型：10 表示流程表单（动态表单）
 const BPM_MODEL_FORM_TYPE_NORMAL = 10;
+
+/** 格式化日期/时间展示：date=YYYY-MM-DD，time=HH:mm，datetime=YYYY-MM-DD HH:mm */
+function formatDateTimeDisplay(val: string, type: 'date' | 'datetime' | 'time'): string {
+  if (!val) return '';
+  if (type === 'time') return val; // 已是 HH:mm
+  if (type === 'date') return val.slice(0, 10); // 取 YYYY-MM-DD
+  // datetime: 兼容 "YYYY-MM-DD"、"YYYY-MM-DD HH:mm"、"YYYY-MM-DDTHH:mm" 等
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{1,2}/.test(val)) {
+    const m = val.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}):(\d{1,2})/);
+    return m ? `${m[1]} ${m[2].padStart(2, '0')}:${m[3].padStart(2, '0')}` : val.slice(0, 16).replace('T', ' ');
+  }
+  return val.slice(0, 10);
+}
 
 export default function ApprovalCreateScreen() {
   const insets = useSafeAreaInsets();
@@ -127,7 +157,13 @@ export default function ApprovalCreateScreen() {
   const [definition, setDefinition] = useState<ProcessDefinitionDetail | null>(null);
   const [fields, setFields] = useState<FormFieldSchema[]>([]);
   const [values, setValues] = useState<Record<string, string | number>>({});
-  const [datePicker, setDatePicker] = useState<{ field: string; mode: 'date' | 'time' } | null>(null);
+  const [datePicker, setDatePicker] = useState<{
+    field: string;
+    mode: 'date' | 'time' | 'datetime';
+    pendingDate?: Date;
+  } | null>(null);
+  /** datetime 流程：日期确定后要跳转到时间选择，跳过 DateSingleCalendar 触发的 onClose */
+  const skipDateCloseRef = useRef(false);
   /** 需要发起人选择审批人的节点（规则类型=发起人自选） */
   const [startUserSelectNodes, setStartUserSelectNodes] = useState<ApprovalDetailActivityNode[]>([]);
   /** 发起人自选审批人：taskId -> 选中的用户 ID 列表 */
@@ -314,12 +350,21 @@ export default function ApprovalCreateScreen() {
 
   const openApproverPicker = useCallback(
     (node: ApprovalDetailActivityNode) => {
+      const nodeId = String(node.id);
+      const initialIds = selectedAssignees[nodeId] ?? [];
       setPendingNode({
-        nodeId: String(node.id),
-        nodeName: node.name,
-        initialIds: selectedAssignees[String(node.id)] ?? [],
+        nodeId,
+        nodeName: node.name ?? '审批人',
+        initialIds,
       });
-      router.push('/approval/select-approvers');
+      router.push({
+        pathname: '/approval/select-approvers',
+        params: {
+          nodeId,
+          nodeName: node.name ?? '审批人',
+          initialIds: initialIds.join(','),
+        },
+      });
     },
     [setPendingNode, selectedAssignees, router]
   );
@@ -327,7 +372,7 @@ export default function ApprovalCreateScreen() {
   if (loading) {
     return (
       <View style={[styles.page, styles.centered]}>
-        <ActivityIndicator size="large" color={Theme.primary} />
+        <ActivityIndicator size="large" color={ApprovalTheme.primary} />
       </View>
     );
   }
@@ -373,15 +418,18 @@ export default function ApprovalCreateScreen() {
             {startUserSelectNodes.map((node) => {
               const nodeId = String(node.id);
               const name = selectedAssigneeNames[nodeId];
-              const label = name ?? '审批: 请从通讯录选择';
+              const label = name ?? '请从通讯录选择';
+              const isPlaceholder = !name;
               return (
                 <Pressable
                   key={nodeId}
                   style={styles.dateTouch}
                   onPress={() => openApproverPicker(node)}
                 >
-                  <Text style={styles.dateTouchText}>{node.name}：{label}</Text>
-                  <Text style={styles.dateTouchArrow}>{'>'}</Text>
+                  <Text style={[styles.dateTouchText, isPlaceholder && styles.dateTouchPlaceholder]}>
+                    {node.name}：{label}
+                  </Text>
+                  <IconFA name="angle-right" size={rpx(24)} color={Theme.textPlaceholder} />
                 </Pressable>
               );
             })}
@@ -400,7 +448,7 @@ export default function ApprovalCreateScreen() {
                 {f.required ? <Text style={styles.required}> *</Text> : null}
               </Text>
               {f.type === 'input' && (
-                <TextInput
+                <SafeTextInput
                   style={styles.input}
                   placeholder={f.placeholder}
                   placeholderTextColor={Theme.textPlaceholder}
@@ -409,7 +457,7 @@ export default function ApprovalCreateScreen() {
                 />
               )}
               {f.type === 'textarea' && (
-                <TextInput
+                <SafeTextInput
                   style={[styles.input, styles.textarea]}
                   placeholder={f.placeholder}
                   placeholderTextColor={Theme.textPlaceholder}
@@ -426,16 +474,16 @@ export default function ApprovalCreateScreen() {
                   onPress={() =>
                     setDatePicker({
                       field: f.field,
-                      mode: f.type === 'time' ? 'time' : 'date',
+                      mode: f.type === 'time' ? 'time' : f.type === 'datetime' ? 'datetime' : 'date',
                     })
                   }
                 >
-                  <Text style={styles.dateTouchText}>
+                  <Text style={[styles.dateTouchText, !values[f.field] && styles.dateTouchPlaceholder]}>
                     {values[f.field]
-                      ? String(values[f.field])
-                      : f.placeholder || '请选择'}
+                      ? formatDateTimeDisplay(String(values[f.field]), f.type)
+                      : (f.type === 'datetime' ? f.placeholder || '请选择日期和时间' : f.placeholder || '请选择')}
                   </Text>
-                  <Text style={styles.dateTouchArrow}>{'>'}</Text>
+                  <IconFA name="angle-right" size={rpx(24)} color={Theme.textPlaceholder} />
                 </Pressable>
               )}
               {f.type === 'select' && (
@@ -445,6 +493,7 @@ export default function ApprovalCreateScreen() {
                       key={String(opt.value)}
                       style={[
                         styles.selectOpt,
+                        (f.options ?? []).length <= 2 && styles.selectOptWide,
                         values[f.field] === opt.value && styles.selectOptActive,
                       ]}
                       onPress={() => updateValue(f.field, opt.value)}
@@ -487,13 +536,70 @@ export default function ApprovalCreateScreen() {
         </Pressable>
       </View>
 
-      {datePicker && (
+      {datePicker && (Platform.OS === 'harmony' || datePicker.mode === 'datetime') ? (
+        datePicker.mode === 'time' || (datePicker.mode === 'datetime' && datePicker.pendingDate) ? (
+          <TimePickerModal
+            visible
+            title="选择时间"
+            value={(() => {
+              const v = datePicker.pendingDate
+                ? `${datePicker.pendingDate.getHours()}:${datePicker.pendingDate.getMinutes()}`
+                : String(values[datePicker.field] ?? '');
+              const m = String(v).match(/(\d{1,2}):(\d{1,2})/);
+              if (m) return { hours: parseInt(m[1], 10), minutes: parseInt(m[2], 10) };
+              const now = new Date();
+              return { hours: now.getHours(), minutes: now.getMinutes() };
+            })()}
+            onConfirm={({ hours, minutes }) => {
+              if (datePicker.mode === 'datetime' && datePicker.pendingDate) {
+                const d = datePicker.pendingDate;
+                const str = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+                updateValue(datePicker.field, str);
+              } else {
+                updateValue(datePicker.field, `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`);
+              }
+              setDatePicker(null);
+            }}
+            onClose={() => setDatePicker(null)}
+          />
+        ) : (
+          <DatePickerSingleModal
+            visible
+            title="选择日期"
+            value={
+              values[datePicker.field]
+                ? new Date(String(values[datePicker.field]).replace(' ', 'T'))
+                : new Date()
+            }
+            onConfirm={(d) => {
+              if (datePicker.mode === 'datetime') {
+                skipDateCloseRef.current = true;
+                setDatePicker({ ...datePicker, pendingDate: d });
+              } else {
+                updateValue(datePicker.field, d.toISOString().slice(0, 10));
+                setDatePicker(null);
+              }
+            }}
+            onClose={() => {
+              if (skipDateCloseRef.current) {
+                skipDateCloseRef.current = false;
+                return;
+              }
+              setDatePicker(null);
+            }}
+          />
+        )
+      ) : datePicker ? (
         <DateTimePicker
-          value={
-            values[datePicker.field]
-              ? new Date(String(values[datePicker.field]))
-              : new Date()
-          }
+          value={(() => {
+            const v = values[datePicker.field];
+            if (!v) return new Date();
+            const s = String(v);
+            if ((datePicker.mode === 'datetime' && (s.includes(' ') || s.includes('T'))) || datePicker.mode === 'time') {
+              return new Date(s.replace(' ', 'T'));
+            }
+            return new Date(s);
+          })()}
           mode={datePicker.mode}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={(_, d) => {
@@ -507,18 +613,30 @@ export default function ApprovalCreateScreen() {
             setDatePicker(null);
           }}
         />
-      )}
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
 
+const CARD_RADIUS = rpx(16);
+const SHADOW = Platform.select({
+  ios: { shadowColor: ApprovalTheme.primary, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 },
+  android: { elevation: 3 },
+  default: {},
+});
+const BTN_SHADOW = Platform.select({
+  ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6 },
+  android: { elevation: 3 },
+  default: {},
+});
+
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: Theme.bgPage },
+  page: { flex: 1, backgroundColor: ApprovalTheme.bgPage },
   centered: { justifyContent: 'center', alignItems: 'center' },
   navWrapper: {
     backgroundColor: Theme.bgWhite,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+    borderBottomColor: ApprovalTheme.border,
   },
   navBar: {
     flexDirection: 'row',
@@ -529,78 +647,110 @@ const styles = StyleSheet.create({
   },
   navLeft: { width: 44, alignItems: 'flex-start', justifyContent: 'center' },
   navBackIcon: { fontSize: 28, color: Theme.textPrimary, marginTop: -2 },
-  navTitle: { fontSize: 17, fontWeight: '600', color: Theme.textPrimary },
+  navTitle: { fontSize: 17, fontWeight: '600', color: Theme.textPrimary, letterSpacing: 0.3 },
   navRight: { width: 44 },
   body: { flex: 1 },
-  bodyContent: { padding: rpx(24), paddingBottom: rpx(32) },
+  bodyContent: { padding: rpx(24), paddingBottom: rpx(48) },
   fieldItem: {
     backgroundColor: Theme.bgWhite,
-    borderRadius: rpx(12),
+    borderRadius: CARD_RADIUS,
     padding: rpx(28),
-    marginBottom: rpx(16),
+    marginBottom: rpx(20),
+    ...SHADOW,
   },
   fieldLabel: {
     fontSize: rpx(28),
     color: Theme.textPrimary,
-    marginBottom: rpx(16),
-    fontWeight: '500',
+    marginBottom: rpx(18),
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
-  required: { color: '#f56c6c' },
+  required: { color: '#ff4d4f' },
   input: {
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: ApprovalTheme.bgPage,
+    borderWidth: 1,
     borderColor: Theme.border,
-    borderRadius: rpx(8),
-    paddingHorizontal: rpx(20),
-    paddingVertical: rpx(16),
+    borderRadius: rpx(12),
+    paddingHorizontal: rpx(24),
+    paddingVertical: rpx(18),
     fontSize: rpx(28),
     color: Theme.textPrimary,
   },
-  textarea: { minHeight: rpx(160), paddingTop: rpx(16), textAlignVertical: 'top' },
+  textarea: { minHeight: rpx(180), paddingTop: rpx(18), textAlignVertical: 'top' },
   dateTouch: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Theme.border,
-    borderRadius: rpx(8),
-    paddingHorizontal: rpx(20),
-    paddingVertical: rpx(16),
-  },
-  dateTouchText: { fontSize: rpx(28), color: Theme.textPrimary },
-  dateTouchArrow: { fontSize: rpx(28), color: Theme.textPlaceholder },
-  selectWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: rpx(16) },
-  selectOpt: {
-    paddingHorizontal: rpx(28),
-    paddingVertical: rpx(16),
-    borderRadius: rpx(8),
+    backgroundColor: ApprovalTheme.bgPage,
     borderWidth: 1,
     borderColor: Theme.border,
+    borderRadius: rpx(12),
+    paddingHorizontal: rpx(24),
+    paddingVertical: rpx(18),
   },
-  selectOptActive: { borderColor: Theme.primary, backgroundColor: Theme.primary + '15' },
+  dateTouchText: { fontSize: rpx(28), color: Theme.textPrimary },
+  dateTouchPlaceholder: { color: Theme.textPlaceholder },
+  selectWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: rpx(8) },
+  selectOpt: {
+    width: '23%',
+    paddingHorizontal: rpx(12),
+    paddingVertical: rpx(18),
+    borderRadius: rpx(24),
+    borderWidth: 1,
+    borderColor: Theme.border,
+    backgroundColor: ApprovalTheme.bgPage,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectOptWide: {
+    width: undefined,
+    minWidth: '45%',
+    flex: 1,
+  },
+  selectOptActive: {
+    borderWidth: 1,
+    borderColor: ApprovalTheme.inputFocus,
+    backgroundColor: ApprovalTheme.primaryLight,
+  },
   selectOptText: { fontSize: rpx(28), color: Theme.textPrimary },
-  selectOptTextActive: { color: Theme.primary, fontWeight: '600' },
+  selectOptTextActive: { color: ApprovalTheme.primary, fontWeight: '600' },
   footer: {
     flexDirection: 'row',
     paddingHorizontal: rpx(24),
-    paddingVertical: rpx(20),
+    paddingVertical: rpx(24),
+    paddingTop: rpx(20),
     backgroundColor: Theme.bgWhite,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Theme.border,
+    borderTopColor: ApprovalTheme.border,
+    ...Platform.select({
+      ios: { shadowColor: '#000', shadowOffset: { width: 0, height: -2 }, shadowOpacity: 0.04, shadowRadius: 8 },
+      android: { elevation: 8 },
+      default: {},
+    }),
   },
   btn: {
     flex: 1,
     paddingVertical: rpx(24),
-    borderRadius: rpx(8),
+    borderRadius: rpx(12),
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: rpx(88),
   },
-  draftBtn: { backgroundColor: '#f5f5f5', marginRight: rpx(16) },
-  draftBtnText: { fontSize: rpx(30), color: Theme.textPrimary },
-  submitBtn: { backgroundColor: Theme.primary },
+  draftBtn: {
+    backgroundColor: ApprovalTheme.primaryLight,
+    borderWidth: 1,
+    borderColor: Theme.border,
+    marginRight: rpx(20),
+  },
+  draftBtnText: { fontSize: rpx(30), color: ApprovalTheme.primary, fontWeight: '600' },
+  submitBtn: {
+    backgroundColor: ApprovalTheme.primary,
+    ...BTN_SHADOW,
+  },
   submitBtnText: { fontSize: rpx(30), color: '#fff', fontWeight: '600' },
-  emptyForm: { paddingVertical: rpx(24), alignItems: 'center' },
+  emptyForm: { paddingVertical: rpx(40), alignItems: 'center' },
   emptyFormText: { fontSize: rpx(28), color: Theme.textSecondary },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary, marginBottom: 16 },
-  backBtn: { paddingHorizontal: 20, paddingVertical: 10, backgroundColor: Theme.primary, borderRadius: 8 },
-  backBtnText: { color: '#fff', fontSize: 14 },
+  backBtn: { paddingHorizontal: 24, paddingVertical: 12, backgroundColor: ApprovalTheme.primary, borderRadius: rpx(12) },
+  backBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 });

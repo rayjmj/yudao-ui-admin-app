@@ -3,8 +3,12 @@
   "compilerOptions": {
     "strict": true,
     "paths": { "@/*": ["./*"] },
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "jsx": "react-native",
+    "esModuleInterop": true,
+    "downlevelIteration": true,
+    "target": "ESNext"
   },
-  "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules"]
+  "include": ["**/*.ts", "**/*.tsx", "**/*.d.ts"],
+  "exclude": ["node_modules", "harmony/**/oh_modules"]
 }

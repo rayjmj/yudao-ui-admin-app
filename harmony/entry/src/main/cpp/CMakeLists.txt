@@ -30,6 +30,8 @@ add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/react-native-safe-area-c
 add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/react-native-webview/src/main/cpp" ./webview)
 # TPL: DateTimePicker
 add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/datetimepicker/src/main/cpp" ./datetimepicker)
+# TPL: ImagePicker
+add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/react-native-image-picker/src/main/cpp" ./image-picker)
 
 add_library(rnoh_app SHARED
   "./PackageProvider.cpp"
@@ -42,3 +44,4 @@ target_link_libraries(rnoh_app PUBLIC rnoh_netinfo)
 target_link_libraries(rnoh_app PUBLIC rnoh_safe_area)
 target_link_libraries(rnoh_app PUBLIC rnoh_webview)
 target_link_libraries(rnoh_app PUBLIC rnoh_datetime_picker)
+target_link_libraries(rnoh_app PUBLIC rnoh_image_picker)

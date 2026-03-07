@@ -11,11 +11,11 @@ import {
   Pressable,
   ActivityIndicator,
   Alert,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
   Image,
 } from 'react-native';
+import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -153,7 +153,7 @@ export default function CreateGroupScreen() {
       </View>
       <View style={styles.groupNameWrap}>
         <Text style={styles.groupNameLabel}>群名称</Text>
-        <TextInput
+        <SafeTextInput
           style={styles.groupNameInput}
           placeholder="选填，默认「群聊」"
           placeholderTextColor={Theme.textPlaceholder}
@@ -164,7 +164,7 @@ export default function CreateGroupScreen() {
       </View>
       <View style={styles.searchWrap}>
         <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
-        <TextInput
+        <SafeTextInput
           style={styles.searchInput}
           placeholder="搜索成员"
           placeholderTextColor={Theme.textPlaceholder}

@@ -2,11 +2,12 @@
  * 鸿蒙端主栈：与 app/_layout Stack 对应，全部 1:1 复用 app/ 页面组件（经 platform 抽象层）。
  */
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Keyboard } from 'react-native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme } from '../../constants/theme';
 import { useAppRouter } from '../../src/platform/useAppRouter';
+import { ApprovalSelectProvider } from '../../src/contexts/ApprovalSelectContext';
 import { ApprovalApplicantFilterProvider } from '../../src/contexts/ApprovalApplicantFilterContext';
 import { TabNavigator } from './TabNavigator';
 import { PlaceholderScreen } from '../screens/PlaceholderScreen';
@@ -100,8 +101,12 @@ const hStyles = StyleSheet.create({
 
 export function MainStack() {
   return (
+    <ApprovalSelectProvider>
     <ApprovalApplicantFilterProvider>
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator
+      screenOptions={{ headerShown: false }}
+      screenListeners={{ focus: () => Keyboard.dismiss() }}
+    >
       <Stack.Screen name="(tabs)" component={TabNavigator} />
       <Stack.Screen name="approval" component={ApprovalScreen} />
       <Stack.Screen name="approval-detail" component={ApprovalDetailScreen} />
@@ -140,5 +145,6 @@ export function MainStack() {
       <Stack.Screen name="modal" component={ModalScreen} />
     </Stack.Navigator>
     </ApprovalApplicantFilterProvider>
+    </ApprovalSelectProvider>
   );
 }

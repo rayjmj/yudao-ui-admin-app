@@ -1,11 +1,29 @@
 /**
  * expo-location shim for HarmonyOS RNOH builds.
  *
- * 鸿蒙端权限由系统在调用 geolocation API 时自动弹窗（前提：module.json5 已声明权限）。
- * PermissionsAndroid 是 Android 专属，鸿蒙不可用，此处跳过。
+ * Directly accesses the RNCGeolocation TurboModule/NativeModule
+ * registered by @react-native-oh-tpl/geolocation, bypassing the
+ * library's .native/.web resolution which may fail on Harmony.
+ *
+ * Permissions: module.json5 must declare ohos.permission.APPROXIMATELY_LOCATION
+ * and ohos.permission.LOCATION.
  */
 
-const Accuracy = {
+var NativeModules = require('react-native').NativeModules;
+var NativeEventEmitter = require('react-native').NativeEventEmitter;
+
+// Resolve native module: TurboModule first, then NativeModules fallback
+var RNCGeolocation = null;
+try {
+  if (global.__turboModuleProxy) {
+    RNCGeolocation = global.__turboModuleProxy('RNCGeolocation');
+  }
+} catch (_) {}
+if (!RNCGeolocation) {
+  RNCGeolocation = NativeModules ? NativeModules.RNCGeolocation : null;
+}
+
+var Accuracy = {
   Lowest: 1,
   Low: 2,
   Balanced: 3,
@@ -14,65 +32,98 @@ const Accuracy = {
   BestForNavigation: 6,
 };
 
-async function requestForegroundPermissionsAsync() {
-  // 鸿蒙端：module.json5 声明了 APPROXIMATELY_LOCATION + LOCATION，
-  // 系统会在首次调用 geolocation API 时自动弹授权框。
-  // 这里先尝试获取一次位置来触发系统权限弹窗。
-  try {
-    await new Promise((resolve, reject) => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        reject(new Error('Geolocation not available'));
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        () => resolve(true),
-        (err) => reject(err),
-        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
-      );
-    });
-    return { status: 'granted', granted: true };
-  } catch (e) {
-    // PERMISSION_DENIED (code 1) 表示用户拒绝了
-    if (e && e.code === 1) {
-      return { status: 'denied', granted: false };
-    }
-    // 鸿蒙 Hermes 没有 navigator.geolocation，属于预期情况，静默返回
-    return { status: 'granted', granted: true };
+var subscriptions = [];
+var watchId = 0;
+var eventEmitter = null;
+
+function getEmitter() {
+  if (!eventEmitter && RNCGeolocation) {
+    try { eventEmitter = new NativeEventEmitter(RNCGeolocation); } catch (_) {}
   }
+  return eventEmitter;
+}
+
+async function requestForegroundPermissionsAsync() {
+  if (!RNCGeolocation) {
+    return { status: 'undetermined', granted: false };
+  }
+  return new Promise(function (resolve) {
+    try {
+      RNCGeolocation.requestAuthorization(
+        function () { resolve({ status: 'granted', granted: true }); },
+        function (err) {
+          // PERMISSION_DENIED
+          if (err && (err.code === 1 || err.PERMISSION_DENIED === 1)) {
+            resolve({ status: 'denied', granted: false });
+          } else {
+            // Other error (timeout, unavailable) — permission might still be OK
+            resolve({ status: 'granted', granted: true });
+          }
+        },
+      );
+    } catch (_e) {
+      // requestAuthorization may not exist on this platform version
+      resolve({ status: 'granted', granted: true });
+    }
+  });
 }
 
 function getCurrentPositionAsync(options) {
   var highAccuracy =
     options && options.accuracy != null ? options.accuracy >= Accuracy.High : true;
+
+  if (!RNCGeolocation) {
+    return Promise.reject(new Error('Geolocation native module not available'));
+  }
+
   return new Promise(function (resolve, reject) {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('Geolocation not available'));
-      return;
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Geolocation request timed out'));
+      }
+    }, 20000);
+
+    try {
+      // Native module signature: getCurrentPosition(options, success, error)
+      RNCGeolocation.getCurrentPosition(
+        {
+          enableHighAccuracy: highAccuracy,
+          timeout: 15000,
+          maximumAge: 5000,
+        },
+        function (pos) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve({
+            coords: {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              altitude: pos.coords.altitude || 0,
+              accuracy: pos.coords.accuracy || 0,
+              altitudeAccuracy: pos.coords.altitudeAccuracy || 0,
+              heading: pos.coords.heading || 0,
+              speed: pos.coords.speed || 0,
+            },
+            timestamp: pos.timestamp || Date.now(),
+          });
+        },
+        function (err) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          reject(err || new Error('Position unavailable'));
+        },
+      );
+    } catch (e) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(e);
+      }
     }
-    navigator.geolocation.getCurrentPosition(
-      function (pos) {
-        resolve({
-          coords: {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            altitude: pos.coords.altitude || 0,
-            accuracy: pos.coords.accuracy || 0,
-            altitudeAccuracy: pos.coords.altitudeAccuracy || 0,
-            heading: pos.coords.heading || 0,
-            speed: pos.coords.speed || 0,
-          },
-          timestamp: pos.timestamp || Date.now(),
-        });
-      },
-      function (err) {
-        reject(err);
-      },
-      {
-        enableHighAccuracy: highAccuracy,
-        timeout: 15000,
-        maximumAge: 5000,
-      },
-    );
   });
 }
 
@@ -89,9 +140,9 @@ async function reverseGeocodeAsync(_location) {
 }
 
 module.exports = {
-  requestForegroundPermissionsAsync,
-  getCurrentPositionAsync,
-  getLastKnownPositionAsync,
-  reverseGeocodeAsync,
-  Accuracy,
+  requestForegroundPermissionsAsync: requestForegroundPermissionsAsync,
+  getCurrentPositionAsync: getCurrentPositionAsync,
+  getLastKnownPositionAsync: getLastKnownPositionAsync,
+  reverseGeocodeAsync: reverseGeocodeAsync,
+  Accuracy: Accuracy,
 };
