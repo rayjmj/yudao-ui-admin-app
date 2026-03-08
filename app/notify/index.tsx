@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
     paddingBottom: rpx(40),
   },
   card: {
-    marginBottom: 12,
+    marginBottom: 8,
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: Theme.bgWhite,
