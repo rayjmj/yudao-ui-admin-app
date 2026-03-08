@@ -13,7 +13,7 @@ const rawBaseUrl =
 
 function getApiBaseUrl(): string {
   let url = rawBaseUrl;
-  if (Platform.OS === "android" || Platform.OS === "harmony") {
+  if (Platform.OS === "android" || (Platform.OS as string) === "harmony") {
     url = url
       .replace(/http:\/\/localhost(:\d+)?/i, "http://10.0.2.2$1")
       .replace(/http:\/\/127\.0\.0\.1(:\d+)?/i, "http://10.0.2.2$1");

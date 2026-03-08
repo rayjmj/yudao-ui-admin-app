@@ -5,6 +5,6 @@ import { Platform } from 'react-native';
 
 /** 鸿蒙端统一禁用自动聚焦，避免页面进入时键盘自动弹出 */
 export function resolveAutoFocus(wantAutoFocus?: boolean): boolean {
-  if (Platform.OS === 'harmony') return false;
+  if ((Platform.OS as string) === 'harmony') return false;
   return !!wantAutoFocus;
 }

@@ -15,6 +15,7 @@ import {
   Modal,
   Platform,
   Keyboard,
+  Dimensions,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
@@ -1183,7 +1184,7 @@ export default function CloudScreen() {
       {topTab === 'shares' && (
         <ScrollView
           style={styles.list}
-          contentContainerStyle={sharesEmpty ? styles.listEmpty : undefined}
+          contentContainerStyle={sharesEmpty ? styles.listEmpty : styles.shareListContent}
           refreshControl={<RefreshControl refreshing={sharesRefreshing} onRefresh={onRefreshShares} />}
         >
           {sharesLoading ? (
@@ -1194,44 +1195,50 @@ export default function CloudScreen() {
               <Text style={styles.emptyText}>{t('cloud.noShares')}</Text>
             </View>
           ) : (
-            shares.map((s) => (
-              <View key={s.id} style={styles.shareRow}>
-                <View style={styles.shareContent}>
-                  <View style={styles.shareHeader}>
-                    <IconFA name={s.resourceType === 2 ? 'folder' : getFileIcon(s.resourceName).icon} size={rpx(36)} color={s.resourceType === 2 ? '#8B7355' : getFileIcon(s.resourceName).color} style={styles.shareIcon} />
-                    <Text style={styles.shareName} numberOfLines={1}>{s.resourceName}</Text>
+            <View style={styles.shareListWrap}>
+              {shares.map((s) => (
+                <View key={s.id}>
+                  <View style={styles.shareCard}>
+                    <View style={styles.shareCardLeft}>
+                    <View style={styles.shareCardTop}>
+                      <IconFA name={s.resourceType === 2 ? 'folder' : getFileIcon(s.resourceName).icon} size={rpx(40)} color={s.resourceType === 2 ? '#8B7355' : getFileIcon(s.resourceName).color} style={styles.shareCardIcon} />
+                      <Text style={styles.shareCardName} numberOfLines={1}>{s.resourceName}</Text>
+                    </View>
+                    <View style={styles.shareCardMeta}>
+                      <Text style={styles.shareCardMetaLine} numberOfLines={1}>
+                        {t(RESOURCE_TYPE_KEYS[s.resourceType] || 'common.unknown')}
+                        {' · '}
+                        {t('cloud.viewCount', { n: s.viewCount })}
+                        {' '}
+                        {t('cloud.downloadCount', { n: s.downloadCount })}
+                      </Text>
+                      <Text style={styles.shareCardMetaLine} numberOfLines={1}>
+                        {s.createTime ? fmtDate(s.createTime) : '—'}
+                        {s.expireTime ? ` · ${t('cloud.expireAt', { date: fmtDate(s.expireTime) })}` : ` · ${t('cloud.validForever')}`}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.shareMeta}>
-                    <Text style={styles.shareMetaText}>
-                      {t(RESOURCE_TYPE_KEYS[s.resourceType] || 'common.unknown')}
-                      {' · '}
-                      {t('cloud.viewCount', { n: s.viewCount })}{'  '}{t('cloud.downloadCount', { n: s.downloadCount })}
-                    </Text>
-                    <Text style={styles.shareMetaText}>
-                      {s.createTime ? fmtDate(s.createTime) : ''}
-                      {s.expireTime ? ` · ${t('cloud.expireAt', { date: fmtDate(s.expireTime) })}` : ` · ${t('cloud.validForever')}`}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.shareRight}>
-                  <View style={styles.shareRightCol}>
-                    <View style={[styles.shareBadge, { backgroundColor: SHARE_STATUS_COLORS[s.status] || '#999' }]}>
-                      <Text style={styles.shareBadgeText}>{s.status in SHARE_STATUS_KEYS ? t(SHARE_STATUS_KEYS[s.status]) : t('common.unknown')}</Text>
+                  <View style={styles.shareCardRight}>
+                    <View style={[styles.shareCardBadge, { backgroundColor: SHARE_STATUS_COLORS[s.status] || '#999' }]}>
+                      <Text style={styles.shareCardBadgeText}>{s.status in SHARE_STATUS_KEYS ? t(SHARE_STATUS_KEYS[s.status]) : t('common.unknown')}</Text>
                     </View>
                     {s.status !== 3 && (
-                      <View style={styles.shareActionsRow}>
-                        <Pressable style={styles.shareListActionBtn} onPress={() => handleCopyShareLinkFromList(s)}>
-                          <Text style={styles.shareListActionText}>
-                            {shareListCopyId === s.id ? t('cloud.copied') : shareListCopyId === -s.id ? t('cloud.copyFailed') : t('cloud.copyLink')}
-                          </Text>
+                      <View style={styles.shareCardActions}>
+                        <Pressable
+                          style={styles.shareCardActionBtn}
+                          onPress={() => handleCopyShareLinkFromList(s)}
+                          accessibilityLabel={shareListCopyId === s.id ? t('cloud.copied') : shareListCopyId === -s.id ? t('cloud.copyFailed') : t('cloud.copyLink')}
+                          accessibilityRole="button"
+                        >
+                          <IconFA name={shareListCopyId === s.id ? 'check' : 'copy'} size={rpx(36)} color={shareListCopyId === s.id ? Theme.primary : '#1890ff'} />
                         </Pressable>
                         {s.status === 1 && (
                           <>
-                            <Pressable style={styles.shareListActionBtn} onPress={() => openShareEdit(s)}>
-                              <Text style={styles.shareListActionText}>{t('cloud.edit')}</Text>
+                            <Pressable style={styles.shareCardActionBtn} onPress={() => openShareEdit(s)} accessibilityLabel={t('cloud.edit')} accessibilityRole="button">
+                              <IconFA name="pencil" size={rpx(36)} color="#1890ff" />
                             </Pressable>
-                            <Pressable style={styles.shareListActionBtn} onPress={() => handleCancelShare(s)}>
-                              <Text style={styles.shareCancelText}>{t('cloud.cancelShare')}</Text>
+                            <Pressable style={styles.shareCardActionBtn} onPress={() => handleCancelShare(s)} accessibilityLabel={t('cloud.cancelShare')} accessibilityRole="button">
+                              <IconFA name="trash-o" size={rpx(36)} color="#ff4d4f" />
                             </Pressable>
                           </>
                         )}
@@ -1239,8 +1246,9 @@ export default function CloudScreen() {
                     )}
                   </View>
                 </View>
-              </View>
-            ))
+                </View>
+              ))}
+            </View>
           )}
         </ScrollView>
       )}
@@ -1677,57 +1685,67 @@ export default function CloudScreen() {
       {/* =============== 编辑分享弹窗 =============== */}
       {shareEditVisible && shareEditTarget && (
         <Pressable style={styles.modalMask} onPress={closeShareEdit}>
-          <Pressable style={[styles.modal, styles.shareModal]} onPress={(e) => e.stopPropagation()}>
+          <Pressable
+            style={[styles.modal, styles.shareModal, { maxHeight: Dimensions.get('window').height * 0.88 }]}
+            onPress={(e) => e.stopPropagation()}
+          >
             <View style={styles.shareModalHeader}>
               <Text style={styles.shareModalTitle}>{t('cloud.editShare')}</Text>
               <Pressable onPress={closeShareEdit} hitSlop={12} style={styles.shareModalClose}>
                 <Text style={styles.shareModalCloseText}>×</Text>
               </Pressable>
             </View>
-            <View style={styles.shareFileCard}>
-              <View style={styles.shareFileIconWrap}>
-                <IconFA name={shareEditTarget.resourceType === 2 ? 'folder' : getFileIcon(shareEditTarget.resourceName).icon} size={rpx(44)} color={shareEditTarget.resourceType === 2 ? '#8B7355' : getFileIcon(shareEditTarget.resourceName).color} />
+            <ScrollView
+              style={{ maxHeight: Dimensions.get('window').height * 0.7 }}
+              contentContainerStyle={styles.shareModalScrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.shareFileCard}>
+                <View style={styles.shareFileIconWrap}>
+                  <IconFA name={shareEditTarget.resourceType === 2 ? 'folder' : getFileIcon(shareEditTarget.resourceName).icon} size={rpx(44)} color={shareEditTarget.resourceType === 2 ? '#8B7355' : getFileIcon(shareEditTarget.resourceName).color} />
+                </View>
+                <Text style={styles.shareFileName} numberOfLines={2}>{shareEditTarget.resourceName}</Text>
               </View>
-              <Text style={styles.shareFileName} numberOfLines={2}>{shareEditTarget.resourceName}</Text>
-            </View>
-            <Text style={styles.shareSectionLabel}>{t('cloud.extractCode')}</Text>
-            <View style={styles.shareOptionGroup}>
-              <Pressable style={[styles.shareOptionChip, shareEditPasswordMode === 'none' && styles.shareOptionChipActive]} onPress={() => setShareEditPasswordMode('none')}>
-                <Text style={[styles.shareOptionChipText, shareEditPasswordMode === 'none' && styles.shareOptionChipTextActive]}>{t('cloud.noExtractCode')}</Text>
-              </Pressable>
-              <Pressable style={[styles.shareOptionChip, shareEditPasswordMode === 'random' && styles.shareOptionChipActive]} onPress={() => setShareEditPasswordMode('random')}>
-                <Text style={[styles.shareOptionChipText, shareEditPasswordMode === 'random' && styles.shareOptionChipTextActive]}>{t('cloud.randomExtractCode')}</Text>
-              </Pressable>
-              <Pressable style={[styles.shareOptionChip, shareEditPasswordMode === 'custom' && styles.shareOptionChipActive]} onPress={() => setShareEditPasswordMode('custom')}>
-                <Text style={[styles.shareOptionChipText, shareEditPasswordMode === 'custom' && styles.shareOptionChipTextActive]}>{t('cloud.custom')}</Text>
-              </Pressable>
-            </View>
-            {shareEditPasswordMode === 'custom' && (
-              <SafeTextInput
-                style={styles.sharePasswordInput}
-                placeholder={t('cloud.extractCodePlaceholder')}
-                placeholderTextColor={Theme.textPlaceholder}
-                value={shareEditPasswordCustom}
-                onChangeText={setShareEditPasswordCustom}
-                maxLength={6}
-                keyboardType="default"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            )}
-            <Text style={styles.shareSectionLabel}>{t('cloud.validity')}</Text>
-            <View style={styles.shareOptionGroup}>
-              {(['forever', '7', '30'] as const).map((k) => (
-                <Pressable key={k} style={[styles.shareOptionChip, shareEditExpire === k && styles.shareOptionChipActive]} onPress={() => setShareEditExpire(k)}>
-                  <Text style={[styles.shareOptionChipText, shareEditExpire === k && styles.shareOptionChipTextActive]}>
-                    {k === 'forever' ? t('cloud.validityForever') : k === '7' ? t('cloud.validity7Days') : t('cloud.validity30Days')}
-                  </Text>
+              <Text style={styles.shareSectionLabel}>{t('cloud.extractCode')}</Text>
+              <View style={styles.shareOptionGroup}>
+                <Pressable style={[styles.shareOptionChip, shareEditPasswordMode === 'none' && styles.shareOptionChipActive]} onPress={() => setShareEditPasswordMode('none')}>
+                  <Text style={[styles.shareOptionChipText, shareEditPasswordMode === 'none' && styles.shareOptionChipTextActive]}>{t('cloud.noExtractCode')}</Text>
                 </Pressable>
-              ))}
-            </View>
-            <Pressable style={[styles.shareCreateBtn, shareUpdating && styles.shareCreateBtnDisabled]} onPress={handleShareUpdate} disabled={shareUpdating}>
-              <Text style={styles.shareCreateBtnText}>{shareUpdating ? t('cloud.saving') : t('cloud.save')}</Text>
-            </Pressable>
+                <Pressable style={[styles.shareOptionChip, shareEditPasswordMode === 'random' && styles.shareOptionChipActive]} onPress={() => setShareEditPasswordMode('random')}>
+                  <Text style={[styles.shareOptionChipText, shareEditPasswordMode === 'random' && styles.shareOptionChipTextActive]}>{t('cloud.randomExtractCode')}</Text>
+                </Pressable>
+                <Pressable style={[styles.shareOptionChip, shareEditPasswordMode === 'custom' && styles.shareOptionChipActive]} onPress={() => setShareEditPasswordMode('custom')}>
+                  <Text style={[styles.shareOptionChipText, shareEditPasswordMode === 'custom' && styles.shareOptionChipTextActive]}>{t('cloud.custom')}</Text>
+                </Pressable>
+              </View>
+              {shareEditPasswordMode === 'custom' && (
+                <SafeTextInput
+                  style={styles.sharePasswordInput}
+                  placeholder={t('cloud.extractCodePlaceholder')}
+                  placeholderTextColor={Theme.textPlaceholder}
+                  value={shareEditPasswordCustom}
+                  onChangeText={setShareEditPasswordCustom}
+                  maxLength={6}
+                  keyboardType="default"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              )}
+              <Text style={styles.shareSectionLabel}>{t('cloud.validity')}</Text>
+              <View style={styles.shareOptionGroup}>
+                {(['forever', '7', '30'] as const).map((k) => (
+                  <Pressable key={k} style={[styles.shareOptionChip, shareEditExpire === k && styles.shareOptionChipActive]} onPress={() => setShareEditExpire(k)}>
+                    <Text style={[styles.shareOptionChipText, shareEditExpire === k && styles.shareOptionChipTextActive]}>
+                      {k === 'forever' ? t('cloud.validityForever') : k === '7' ? t('cloud.validity7Days') : t('cloud.validity30Days')}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable style={[styles.shareCreateBtn, shareUpdating && styles.shareCreateBtnDisabled]} onPress={handleShareUpdate} disabled={shareUpdating}>
+                <Text style={styles.shareCreateBtnText}>{shareUpdating ? t('cloud.saving') : t('cloud.save')}</Text>
+              </Pressable>
+            </ScrollView>
           </Pressable>
         </Pressable>
       )}
@@ -2072,43 +2090,57 @@ const styles = StyleSheet.create({
   rowName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '400' },
   rowMeta: { fontSize: rpx(22), color: Theme.textSecondary, marginLeft: rpx(8) },
 
-  /* 分享行 */
-  shareRow: {
+  /* 分享列表（卡片式，多语言友好） */
+  shareListContent: { paddingHorizontal: rpx(24), paddingTop: rpx(16), paddingBottom: rpx(32) },
+  shareListWrap: { gap: rpx(16) },
+  shareCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: Theme.bgWhite,
+    borderRadius: rpx(16),
+    padding: rpx(24),
+    ...Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4 }, android: { elevation: 2 } }),
+  },
+  shareCardLeft: { flex: 1, minWidth: 0, marginRight: rpx(20) },
+  shareCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: rpx(20),
-    paddingHorizontal: rpx(32),
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+    marginBottom: rpx(10),
   },
-  shareContent: { flex: 1, minWidth: 0 },
-  shareHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: rpx(8) },
-  shareIcon: { marginRight: rpx(12) },
-  shareName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary },
-  shareMeta: { paddingLeft: rpx(48) },
-  shareMetaText: { fontSize: rpx(22), color: Theme.textSecondary, lineHeight: rpx(36) },
-  shareRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginLeft: rpx(20),
+  shareCardIcon: { marginRight: rpx(12) },
+  shareCardName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500' },
+  shareCardMeta: {},
+  shareCardMetaLine: {
+    fontSize: rpx(24),
+    color: Theme.textSecondary,
+    lineHeight: rpx(36),
+    marginBottom: rpx(4),
   },
-  shareRightCol: {
-    flexDirection: 'column',
+  shareCardRight: {
     alignItems: 'flex-end',
-    gap: rpx(8),
+    flexShrink: 0,
   },
-  shareActionsRow: {
+  shareCardBadge: {
+    paddingHorizontal: rpx(12),
+    paddingVertical: rpx(6),
+    borderRadius: rpx(20),
+    minWidth: rpx(64),
+    alignItems: 'center',
+    marginBottom: rpx(10),
+  },
+  shareCardBadgeText: { fontSize: rpx(22), color: '#fff', fontWeight: '500' },
+  shareCardActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: rpx(4),
+    gap: rpx(16),
   },
-  shareBadge: { paddingHorizontal: rpx(10), paddingVertical: rpx(4), borderRadius: rpx(6), margin: 0 },
-  shareBadgeText: { fontSize: rpx(20), color: '#fff' },
-  shareListActionBtn: { paddingVertical: rpx(4), paddingHorizontal: rpx(6), margin: 0 },
-  shareListActionText: { fontSize: rpx(26), color: '#1890ff' },
-  shareCancelText: { fontSize: rpx(26), color: '#1890ff' },
+  shareCardActionBtn: {
+    padding: rpx(8),
+    minWidth: rpx(44),
+    minHeight: rpx(44),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   /* 回收站行 */
   recycleRow: {
@@ -2260,64 +2292,88 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.bgWhite,
     ...(Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 24 }, android: { elevation: 12 } })),
   },
-  shareModalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: rpx(24) },
-  shareModalTitle: { fontSize: rpx(34), fontWeight: '700', color: Theme.textPrimary },
-  shareModalClose: { width: rpx(56), height: rpx(56), alignItems: 'center', justifyContent: 'center', marginRight: rpx(-12) },
-  shareModalCloseText: { fontSize: rpx(40), color: Theme.textPlaceholder, lineHeight: rpx(48) },
+  shareModalScrollable: { flex: 1, minHeight: 0 },
+  shareModalScroll: { flex: 1, minHeight: 0 },
+  shareModalScrollContent: { paddingBottom: rpx(20) },
+  shareModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: rpx(20),
+    paddingBottom: rpx(16),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+  },
+  shareModalTitle: { fontSize: rpx(32), fontWeight: '600', color: Theme.textPrimary },
+  shareModalClose: { width: rpx(48), height: rpx(48), alignItems: 'center', justifyContent: 'center', marginRight: rpx(-8) },
+  shareModalCloseText: { fontSize: rpx(36), color: Theme.textSecondary, lineHeight: rpx(44) },
   shareFileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: rpx(18),
-    paddingVertical: rpx(18),
-    paddingHorizontal: rpx(24),
-    backgroundColor: '#fafafa',
-    borderRadius: rpx(16),
-    marginBottom: rpx(22),
+    gap: rpx(14),
+    paddingVertical: rpx(14),
+    paddingHorizontal: rpx(20),
+    backgroundColor: '#f8f9fa',
+    borderRadius: rpx(12),
+    marginBottom: rpx(20),
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
   },
-  shareFileIconWrap: { width: rpx(60), height: rpx(60), borderRadius: rpx(14), backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  shareFileName: { flex: 1, fontSize: rpx(30), fontWeight: '600', color: Theme.textPrimary },
+  shareFileIconWrap: {
+    width: rpx(52),
+    height: rpx(52),
+    borderRadius: rpx(10),
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 3 }, android: { elevation: 1 } }),
+  },
+  shareFileName: { flex: 1, fontSize: rpx(28), fontWeight: '600', color: Theme.textPrimary },
   shareInfoBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: rpx(12),
-    padding: rpx(18),
-    backgroundColor: '#e8f4ff',
-    borderRadius: rpx(14),
-    marginBottom: rpx(24),
+    padding: rpx(16),
+    backgroundColor: '#f0f7ff',
+    borderRadius: rpx(12),
+    marginBottom: rpx(20),
   },
   shareInfoIconWrap: { height: rpx(38), justifyContent: 'center' },
-  shareInfoText: { flex: 1, fontSize: rpx(25), color: '#595959', lineHeight: rpx(38) },
-  shareSectionLabel: { fontSize: rpx(26), fontWeight: '500', color: Theme.textPrimary, marginBottom: rpx(12) },
-  shareOptionGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: rpx(12), marginBottom: rpx(24) },
+  shareInfoText: { flex: 1, fontSize: rpx(24), color: '#595959', lineHeight: rpx(36) },
+  shareSectionLabel: { fontSize: rpx(24), fontWeight: '500', color: Theme.textSecondary, marginBottom: rpx(10) },
+  shareOptionGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: rpx(10), marginBottom: rpx(18) },
   shareOptionChip: {
-    paddingVertical: rpx(14),
-    paddingHorizontal: rpx(26),
-    borderRadius: rpx(20),
+    paddingVertical: rpx(10),
+    paddingHorizontal: rpx(20),
+    borderRadius: rpx(8),
     backgroundColor: '#f5f5f5',
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
-  shareOptionChipActive: { backgroundColor: '#1890ff' },
-  shareOptionChipText: { fontSize: rpx(26), color: Theme.textSecondary },
+  shareOptionChipActive: { backgroundColor: '#1890ff', borderColor: '#1890ff' },
+  shareOptionChipText: { fontSize: rpx(24), color: Theme.textSecondary },
   shareOptionChipTextActive: { color: '#fff', fontWeight: '600' },
   sharePasswordInput: {
-    height: rpx(88),
-    marginBottom: rpx(20),
-    paddingHorizontal: rpx(24),
-    fontSize: rpx(28),
+    height: rpx(80),
+    marginBottom: rpx(16),
+    paddingHorizontal: rpx(20),
+    fontSize: rpx(26),
     color: Theme.textPrimary,
-    backgroundColor: Theme.bgPage,
-    borderRadius: rpx(12),
+    backgroundColor: '#fafafa',
+    borderRadius: rpx(10),
     borderWidth: 1,
-    borderColor: Theme.border,
+    borderColor: '#e8e8e8',
   },
   shareCreateBtn: {
-    marginTop: rpx(12),
-    paddingVertical: rpx(20),
-    borderRadius: rpx(14),
+    marginTop: rpx(8),
+    paddingVertical: rpx(16),
+    borderRadius: rpx(10),
     backgroundColor: Theme.primary,
     alignItems: 'center',
+    ...Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6 }, android: { elevation: 3 } }),
   },
   shareCreateBtnDisabled: { opacity: 0.65 },
-  shareCreateBtnText: { fontSize: rpx(32), fontWeight: '700', color: '#fff' },
+  shareCreateBtnText: { fontSize: rpx(28), fontWeight: '600', color: '#fff' },
   /* 分享结果弹窗 */
   shareResultModal: { alignItems: 'center' },
   shareSuccessIconWrap: { marginBottom: rpx(16) },

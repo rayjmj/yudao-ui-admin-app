@@ -16,6 +16,6 @@ function StatusBarExpo(props: StatusBarProps) {
 }
 
 export function StatusBar(props: StatusBarProps) {
-  if (Platform.OS === 'harmony') return null;
+  if ((Platform.OS as string) === 'harmony') return null;
   return <StatusBarExpo {...props} />;
 }

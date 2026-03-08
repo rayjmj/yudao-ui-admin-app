@@ -151,15 +151,19 @@ export default function SavedGroupsScreen() {
       .finally(() => loadingAvatarRidsRef.current.delete(rid));
   }, [groupAvatarListMap]);
 
+  const loadGroupAvatarLazyRef = useRef(loadGroupAvatarLazy);
+  loadGroupAvatarLazyRef.current = loadGroupAvatarLazy;
+
+  /** 引用稳定，否则 FlatList 会报 "Changing onViewableItemsChanged on the fly is not supported" */
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: Array<{ item: RcSubscription }> }) => {
       viewableItems.forEach(({ item }) => {
         if (item.rid && (item.t === 'p' || item.t === 'c')) {
-          loadGroupAvatarLazy(item.rid, item.t as 'p' | 'c');
+          loadGroupAvatarLazyRef.current(item.rid, item.t as 'p' | 'c');
         }
       });
     },
-    [loadGroupAvatarLazy]
+    []
   );
 
   const viewabilityConfig = useRef({

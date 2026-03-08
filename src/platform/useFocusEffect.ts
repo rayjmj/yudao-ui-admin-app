@@ -4,7 +4,7 @@
 import { Platform } from 'react-native';
 
 export function useAppFocusEffect(callback: () => void | (() => void)) {
-  if (Platform.OS === 'harmony') {
+  if ((Platform.OS as string) === 'harmony') {
     const { useFocusEffect } = require('@react-navigation/native');
     return useFocusEffect(callback);
   }

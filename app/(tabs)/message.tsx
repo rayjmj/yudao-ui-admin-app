@@ -18,6 +18,7 @@ import {
   Easing,
   Image,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PopoverOrModal } from '@/src/platform/PopoverOrModal';
@@ -357,9 +358,13 @@ function SwipeableRow({
 const TAB_BAR_HEIGHT = 49;
 
 export default function MessageScreen() {
-  const { t } = useTranslation();
+  const navigation = useNavigation<any>();
+  const { t, i18n } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
+  useEffect(() => {
+    navigation.setOptions({ title: t('tabs.message'), tabBarLabel: t('tabs.message') });
+  }, [navigation, t, i18n.language]);
   const { client, isConnected } = useRcRealtime();
   const { width: screenWidth } = useWindowDimensions();
   const listContentPaddingBottom = 0;

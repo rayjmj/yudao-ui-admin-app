@@ -11,14 +11,20 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
+import { ReportStackHeader } from '@/components/ReportStackHeader';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getMyReportPage, ReportVO } from '@/src/services/report/report';
 
 export default function MyReportsScreen() {
-  const { t } = useTranslation();
+  const navigation = useNavigation<any>();
+  const { t, i18n } = useTranslation();
   const router = useAppRouter();
+  useEffect(() => {
+    navigation.setOptions({ header: () => <ReportStackHeader title={t('report.submitted')} /> });
+  }, [navigation, t, i18n.language]);
   const [list, setList] = useState<ReportVO[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

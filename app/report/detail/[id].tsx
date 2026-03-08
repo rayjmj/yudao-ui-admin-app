@@ -13,7 +13,9 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
+import { ReportStackHeader } from '@/components/ReportStackHeader';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
@@ -24,10 +26,14 @@ import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/rep
 import { getCommentList, createComment, ReportCommentVO } from '@/src/services/report/comment';
 
 export default function ReportDetailScreen() {
+  const navigation = useNavigation<any>();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { id } = useAppLocalSearchParams<{ id: string }>();
   const router = useAppRouter();
+  useEffect(() => {
+    navigation.setOptions({ header: () => <ReportStackHeader title={t('report.detailTitle')} /> });
+  }, [navigation, t, i18n.language]);
   const [report, setReport] = useState<ReportVO | null>(null);
   const [template, setTemplate] = useState<ReportTemplateVO | null>(null);
   const [comments, setComments] = useState<ReportCommentVO[]>([]);

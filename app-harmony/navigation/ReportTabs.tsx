@@ -1,13 +1,13 @@
 /**
  * 汇报模块 - 底部 Tab 导航 + 外层 Stack（对应 Expo 端 app/report/_layout.tsx + (tabs)/_layout.tsx）
- * Tab：写汇报 / 我的汇报
- * Stack 子页面：写汇报详情、选择汇报对象、汇报详情、我提交的、我收到的
+ * Tab：写汇报 / 我的汇报；Stack 子页面标题均走 i18n，切换语言后同步更新
  */
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { IconFA } from '../../src/platform/IconFA';
 import { useAppRouter } from '../../src/platform/useAppRouter';
 import { ReportReceiverProvider } from '../../src/contexts/ReportReceiverContext';
@@ -19,6 +19,7 @@ import ReportDetailScreen from '../../app/report/detail/[id]';
 import ReportSelectReceivers from '../../app/report/select-receivers';
 import ReportMyScreen from '../../app/report/my';
 import ReportReceivedScreen from '../../app/report/received';
+import { ReportStackHeader } from '../../components/ReportStackHeader';
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -39,30 +40,11 @@ function BackButton() {
   );
 }
 
-function CustomHeader({ title }: { title: string }) {
-  const insets = useSafeAreaInsets();
-  const router = useAppRouter();
-  return (
-    <View style={[styles.header, { paddingTop: insets.top }]}>
-      <View style={styles.headerInner}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          activeOpacity={0.5}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          style={styles.backBtn}
-        >
-          <Text style={styles.backArrow}>{'‹'}</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{title}</Text>
-        <View style={styles.backBtn} />
-      </View>
-    </View>
-  );
-}
-
 function ReportTabNavigator() {
+  const { t, i18n } = useTranslation();
   return (
     <Tab.Navigator
+      key={i18n.language}
       screenOptions={{
         headerStyle: { backgroundColor: Theme.bgWhite },
         headerTitleStyle: { fontSize: 17, fontWeight: '600', color: Theme.textPrimary },
@@ -87,18 +69,18 @@ function ReportTabNavigator() {
         name="write"
         component={WriteReportTab}
         options={{
-          title: '写汇报',
+          title: t('report.write'),
           tabBarIcon: ({ color }) => <IconFA name="pencil-square-o" size={20} color={color} />,
-          headerTitle: '汇报',
+          headerTitle: t('report.title'),
         }}
       />
       <Tab.Screen
         name="mine"
         component={MineReportTab}
         options={{
-          title: '我的汇报',
+          title: t('report.mine'),
           tabBarIcon: ({ color }) => <IconFA name="list-alt" size={20} color={color} />,
-          headerTitle: '我的汇报',
+          headerTitle: t('report.mine'),
         }}
       />
     </Tab.Navigator>
@@ -106,6 +88,7 @@ function ReportTabNavigator() {
 }
 
 export default function ReportModule() {
+  const { t, i18n } = useTranslation();
   return (
     <ReportReceiverProvider>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -113,27 +96,27 @@ export default function ReportModule() {
         <Stack.Screen
           name="report-create"
           component={ReportCreateScreen}
-          options={{ headerShown: true, header: () => <CustomHeader title="写汇报" /> }}
+          options={{ headerShown: true, header: () => <ReportStackHeader title={t('report.write')} /> }}
         />
         <Stack.Screen
           name="report-detail"
           component={ReportDetailScreen}
-          options={{ headerShown: true, header: () => <CustomHeader title="汇报详情" /> }}
+          options={{ headerShown: true, header: () => <ReportStackHeader title={t('report.detailTitle')} /> }}
         />
         <Stack.Screen
           name="select-receivers"
           component={ReportSelectReceivers}
-          options={{ headerShown: true, header: () => <CustomHeader title="选择汇报对象" /> }}
+          options={{ headerShown: true, header: () => <ReportStackHeader title={t('report.selectReceivers')} /> }}
         />
         <Stack.Screen
           name="report-my"
           component={ReportMyScreen}
-          options={{ headerShown: true, header: () => <CustomHeader title="我提交的" /> }}
+          options={{ headerShown: true, header: () => <ReportStackHeader title={t('report.submitted')} /> }}
         />
         <Stack.Screen
           name="report-received"
           component={ReportReceivedScreen}
-          options={{ headerShown: true, header: () => <CustomHeader title="我收到的" /> }}
+          options={{ headerShown: true, header: () => <ReportStackHeader title={t('report.received')} /> }}
         />
       </Stack.Navigator>
     </ReportReceiverProvider>
@@ -141,20 +124,5 @@ export default function ReportModule() {
 }
 
 const styles = StyleSheet.create({
-  header: { backgroundColor: Theme.bgWhite },
-  headerInner: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-  },
-  backBtn: { width: 32, alignItems: 'flex-start', justifyContent: 'center' },
   backArrow: { fontSize: 32, lineHeight: 34, color: Theme.textPrimary, fontWeight: '300' },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 17,
-    fontWeight: '600',
-    color: Theme.textPrimary,
-  },
 });

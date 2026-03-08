@@ -27,10 +27,17 @@ const headerStyle = {
 };
 
 export default function TabLayout() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const colorScheme = useColorScheme();
   const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
   const canAccessDataEase = hasDataEaseAccess();
+  /** 显式订阅语言切换，鸿蒙端有时 useTranslation 不触发 Tab 重渲染，用此 state 强制 Tabs remount */
+  const [localeKey, setLocaleKey] = useState(() => i18n.language);
+  useEffect(() => {
+    const handler = () => setLocaleKey(i18n.language);
+    i18n.on('languageChanged', handler);
+    return () => i18n.off('languageChanged', handler);
+  }, [i18n]);
 
   useEffect(() => {
     const unsub = subscribeAuth(() => setLoggedIn(isLoggedIn()));
@@ -53,6 +60,7 @@ export default function TabLayout() {
       <SwipeMenuProvider>
         <View style={{ flex: 1 }}>
           <Tabs
+          key={localeKey}
           screenOptions={{
             ...headerStyle,
             tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,

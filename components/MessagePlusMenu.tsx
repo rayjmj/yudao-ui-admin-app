@@ -55,11 +55,11 @@ export default function MessagePlusMenu() {
       trigger={trigger}
       placement="bottom"
       arrowSize={{ width: 0, height: 0 }}
-      offset={Platform.OS === 'harmony' ? -4 : -2}
+      offset={(Platform.OS as string) === 'harmony' ? -4 : -2}
       animationConfig={{ duration: 0 }}
     >
       <View style={styles.menuWrap}>
-        <View style={[styles.menuArrow, Platform.OS === 'harmony' && styles.menuArrowHarmony]} />
+        <View style={[styles.menuArrow, (Platform.OS as string) === 'harmony' && styles.menuArrowHarmony]} />
         <View style={styles.menu}>
           <Pressable style={styles.menuItem} onPress={onScan}>
             <IconIon name="qr-code-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />

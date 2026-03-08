@@ -84,6 +84,6 @@ const styles = StyleSheet.create({
 });
 
 export default function DateRangePickerModal(props: DateRangePickerModalProps) {
-  if (Platform.OS === 'harmony') return <DateRangePickerModalHarmony {...props} />;
+  if ((Platform.OS as string) === 'harmony') return <DateRangePickerModalHarmony {...props} />;
   return <DateRangePickerModalExpo {...props} />;
 }

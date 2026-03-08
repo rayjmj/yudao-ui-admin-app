@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { Theme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -138,8 +139,12 @@ function GridSection({
 }
 
 export default function WorkbenchScreen() {
-  const { t } = useTranslation();
+  const navigation = useNavigation<any>();
+  const { t, i18n } = useTranslation();
   const router = useAppRouter();
+  useEffect(() => {
+    navigation.setOptions({ title: t('tabs.workbench'), tabBarLabel: t('tabs.workbench') });
+  }, [navigation, t, i18n.language]);
   const [announcements, setAnnouncements] = useState<AnnouncementVO[]>([]);
   const [newsList, setNewsList] = useState<NewsVO[]>([]);
   const [annLoading, setAnnLoading] = useState(true);

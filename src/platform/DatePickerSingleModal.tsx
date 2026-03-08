@@ -83,6 +83,6 @@ const styles = StyleSheet.create({
 });
 
 export default function DatePickerSingleModal(p: DatePickerSingleModalProps) {
-  if (Platform.OS === 'harmony') return <DatePickerSingleModalHarmony {...p} />;
+  if ((Platform.OS as string) === 'harmony') return <DatePickerSingleModalHarmony {...p} />;
   return <DatePickerSingleModalExpo {...p} />;
 }

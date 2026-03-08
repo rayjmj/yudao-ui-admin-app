@@ -4,7 +4,7 @@
 import { Platform, Linking } from 'react-native';
 
 export async function openURL(url: string): Promise<void> {
-  if (Platform.OS === 'harmony') {
+  if ((Platform.OS as string) === 'harmony') {
     try {
       await Linking.openURL(url);
     } catch {

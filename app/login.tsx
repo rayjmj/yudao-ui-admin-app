@@ -19,6 +19,7 @@ import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
+import { IconFA } from '@/src/platform/IconFA';
 import {
   login,
   getSocialAuthRedirectUrl,
@@ -458,7 +459,12 @@ export default function LoginScreen() {
         <View style={styles.langDropdownWrap}>
           <Pressable onPress={toggleLangDropdown} style={styles.langBtn} hitSlop={12}>
             <Text style={styles.langBtnText}>{currentLocale}</Text>
-            <Text style={styles.langBtnArrow}>{langDropdownOpen ? '∧' : '∨'}</Text>
+            <IconFA
+              name={langDropdownOpen ? 'chevron-up' : 'chevron-down'}
+              size={rpx(18)}
+              color={LOGIN_BLUE}
+              style={styles.langBtnArrow}
+            />
           </Pressable>
           {langDropdownOpen && (
             <View style={styles.langDropdownList}>
@@ -581,8 +587,7 @@ const styles = StyleSheet.create({
     color: LOGIN_BLUE,
   },
   langBtnArrow: {
-    fontSize: rpx(20),
-    color: LOGIN_BLUE,
+    marginTop: -3,
   },
   langDropdownList: {
     position: 'absolute',

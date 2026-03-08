@@ -157,7 +157,7 @@ function RootLayoutNav() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      {Platform.OS === 'harmony' ? stackContent : <PaperProvider>{stackContent}</PaperProvider>}
+      {(Platform.OS as string) === 'harmony' ? stackContent : <PaperProvider>{stackContent}</PaperProvider>}
     </ThemeProvider>
   );
 }

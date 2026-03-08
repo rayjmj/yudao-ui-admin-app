@@ -11,6 +11,15 @@
     "deliveryWithInstall": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
+    "definePermissions": [
+      {
+        "name": "ohos.permission.PUSH_SERVICE",
+        "grantMode": "system_grant",
+        "availableLevel": "normal",
+        "label": "$string:push_permission_label",
+        "description": "$string:push_reason"
+      }
+    ],
     "requestPermissions": [
       { "name": "ohos.permission.INTERNET" },
       { "name": "ohos.permission.GET_NETWORK_INFO" },

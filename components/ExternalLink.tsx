@@ -8,7 +8,7 @@ export function ExternalLink(
 ) {
   const href = props.href as string;
 
-  if (Platform.OS === 'harmony') {
+  if ((Platform.OS as string) === 'harmony') {
     return (
       <Pressable onPress={() => openURL(href)}>
         {typeof props.children === 'string' ? <Text style={[{ color: '#1E6FFF' }]}>{props.children}</Text> : props.children}

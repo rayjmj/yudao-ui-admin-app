@@ -21,6 +21,7 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { pinyin } from 'pinyin-pro';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -90,8 +91,12 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function ContactsScreen() {
-  const { t } = useTranslation();
+  const navigation = useNavigation<any>();
+  const { t, i18n } = useTranslation();
   const router = useAppRouter();
+  useEffect(() => {
+    navigation.setOptions({ title: t('tabs.contacts'), tabBarLabel: t('tabs.contacts') });
+  }, [navigation, t, i18n.language]);
   const [allUsers, setAllUsers] = useState<SystemUserVO[]>([]);
   const [postMap, setPostMap] = useState<Map<number | string, string>>(new Map());
   const [loading, setLoading] = useState(true);

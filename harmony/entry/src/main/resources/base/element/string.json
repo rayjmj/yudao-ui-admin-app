@@ -5,6 +5,7 @@
     { "name": "EntryAbility_label", "value": "芋道 App" },
     { "name": "location_reason", "value": "打卡功能需要获取您的位置信息，用于考勤定位打卡" },
     { "name": "microphone_reason", "value": "发送语音消息需要使用麦克风录音" },
-    { "name": "push_reason", "value": "用于接收审批、站内信、考勤等消息推送通知" }
+    { "name": "push_reason", "value": "用于接收审批、站内信、考勤等消息推送通知" },
+    { "name": "push_permission_label", "value": "消息推送服务" }
   ]
 }

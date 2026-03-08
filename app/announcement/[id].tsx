@@ -310,8 +310,8 @@ export default function AnnouncementDetailScreen() {
               userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
               injectedJavaScript: INJECT_VIDEO_FIX,
             })}
-            {...((Platform.OS === 'harmony' || Platform.OS === 'android') && { injectedJavaScript: INJECT_VIDEO_UNMUTE })}
-            {...(Platform.OS === 'harmony' && { ignoreSilentHardwareSwitch: true })}
+            {...(((Platform.OS as string) === 'harmony' || Platform.OS === 'android') && { injectedJavaScript: INJECT_VIDEO_UNMUTE })}
+            {...((Platform.OS as string) === 'harmony' && { ignoreSilentHardwareSwitch: true })}
             onLoadEnd={handleLoadEnd}
             onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
           />

@@ -12,7 +12,9 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
+import { ReportStackHeader } from '@/components/ReportStackHeader';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
@@ -48,7 +50,11 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function SelectReceiversScreen() {
-  const { t } = useTranslation();
+  const navigation = useNavigation<any>();
+  const { t, i18n } = useTranslation();
+  useEffect(() => {
+    navigation.setOptions({ header: () => <ReportStackHeader title={t('report.selectReceivers')} /> });
+  }, [navigation, t, i18n.language]);
   const insets = useSafeAreaInsets();
   const router = useAppRouter();
   const { receiverList, setReceiverList } = useReportReceivers();

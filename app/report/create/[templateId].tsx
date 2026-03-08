@@ -14,7 +14,9 @@ import {
   Platform,
   Image,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
+import { ReportStackHeader } from '@/components/ReportStackHeader';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,12 +30,16 @@ import { useReportReceivers } from '@/src/contexts/ReportReceiverContext';
 import { getSimpleUserList } from '@/src/services/systemUser';
 
 export default function ReportCreateScreen() {
+  const navigation = useNavigation<any>();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { templateId } = useAppLocalSearchParams<{ templateId: string }>();
   const router = useAppRouter();
   const { receiverList, setReceiverList } = useReportReceivers();
   const initedReceiversForTemplate = useRef<string | null>(null);
+  useEffect(() => {
+    navigation.setOptions({ header: () => <ReportStackHeader title={t('report.write')} /> });
+  }, [navigation, t, i18n.language]);
 
   const [template, setTemplate] = useState<ReportTemplateVO | null>(null);
   const [loading, setLoading] = useState(true);

@@ -13,6 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { WebView } from 'react-native-webview';
@@ -205,8 +206,12 @@ html,body{width:100%;height:100%;min-height:500px;background:#0d1b2a;overflow:hi
 const BI_AVAILABLE = true;
 
 export default function BiTabScreen() {
-  const { t } = useTranslation();
+  const navigation = useNavigation<any>();
+  const { t, i18n } = useTranslation();
   const { height: winHeight } = useWindowDimensions();
+  useEffect(() => {
+    navigation.setOptions({ title: t('tabs.bi'), tabBarLabel: t('tabs.bi') });
+  }, [navigation, t, i18n.language]);
   const sheetHeight = Math.round(winHeight * 0.65);
 
   const [entryList, setEntryList] = useState<DataEaseEntryItem[]>([]);

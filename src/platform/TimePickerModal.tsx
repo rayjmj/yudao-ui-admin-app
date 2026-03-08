@@ -80,6 +80,6 @@ const styles = StyleSheet.create({
 });
 
 export default function TimePickerModalPlatform(p: TimePickerModalProps) {
-  if (Platform.OS === 'harmony') return <TimePickerModalHarmony {...p} />;
+  if ((Platform.OS as string) === 'harmony') return <TimePickerModalHarmony {...p} />;
   return <TimePickerModalExpo {...p} />;
 }
