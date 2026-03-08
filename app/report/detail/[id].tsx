@@ -13,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
@@ -23,6 +24,7 @@ import { getTemplate, ReportTemplateVO, TemplateField } from '@/src/services/rep
 import { getCommentList, createComment, ReportCommentVO } from '@/src/services/report/comment';
 
 export default function ReportDetailScreen() {
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { id } = useAppLocalSearchParams<{ id: string }>();
   const router = useAppRouter();
@@ -33,25 +35,27 @@ export default function ReportDetailScreen() {
   const [commentText, setCommentText] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
 
+  const lang = i18n.language?.startsWith('zh') ? 'zh' : i18n.language?.startsWith('ja') ? 'ja' : i18n.language?.startsWith('en') ? 'en' : undefined;
+
   useEffect(() => {
     if (!id) return;
     loadDetail();
-  }, [id]);
+  }, [id, lang]);
 
   const loadDetail = async () => {
     try {
       const data = await getReport(Number(id));
       setReport(data);
-      // 加载模板（获取 fields 定义）
+      // 加载模板（获取 fields 定义；传 lang 与审批一致，后端按语言返回 label）
       if (data?.templateId) {
-        const tmpl = await getTemplate(data.templateId);
+        const tmpl = await getTemplate(data.templateId, lang ? { lang } : undefined);
         setTemplate(tmpl);
       }
       // 加载评论
       const commentList = await getCommentList(Number(id));
       setComments(commentList || []);
     } catch (e: any) {
-      Alert.alert('加载失败', e?.message || '无法获取汇报详情');
+      Alert.alert(t('report.loadFailed'), e?.message || t('report.getDetailFailed'));
     } finally {
       setLoading(false);
     }
@@ -69,7 +73,7 @@ export default function ReportDetailScreen() {
       const commentList = await getCommentList(Number(id));
       setComments(commentList || []);
     } catch (e: any) {
-      Alert.alert('评论失败', e?.message || '请稍后重试');
+      Alert.alert(t('report.commentFailed'), e?.message || t('common.retryLater'));
     } finally {
       setSubmittingComment(false);
     }
@@ -85,7 +89,7 @@ export default function ReportDetailScreen() {
         <Text style={styles.fieldLabel}>{field.label}</Text>
         {field.type === 'images' ? (
           <Text style={styles.fieldValue}>
-            {Array.isArray(value) ? `${value.length} 张图片` : '-'}
+            {Array.isArray(value) ? t('report.imagesCount', { count: value.length }) : '-'}
           </Text>
         ) : field.type === 'number' ? (
           <Text style={styles.fieldValue}>
@@ -109,7 +113,7 @@ export default function ReportDetailScreen() {
           </Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.commentUser}>{comment.userNickname || '匿名'}</Text>
+          <Text style={styles.commentUser}>{comment.userNickname || t('common.anonymous')}</Text>
           <Text style={styles.commentTime}>{comment.createTime}</Text>
         </View>
       </View>
@@ -129,7 +133,7 @@ export default function ReportDetailScreen() {
   if (!report) {
     return (
       <View style={styles.center}>
-        <Text style={styles.emptyText}>汇报不存在</Text>
+        <Text style={styles.emptyText}>{t('report.reportNotFound')}</Text>
       </View>
     );
   }
@@ -148,14 +152,14 @@ export default function ReportDetailScreen() {
             </Text>
           </View>
           <View style={styles.headerMeta}>
-            <Text style={styles.headerName}>{report.userNickname || '未知'}</Text>
+            <Text style={styles.headerName}>{report.userNickname || t('report.unknown')}</Text>
             <Text style={styles.headerSub}>
               {report.deptName ? `${report.deptName} · ` : ''}
               {report.reportDate}
             </Text>
           </View>
           <Text style={[styles.statusTag, report.status === 0 ? styles.draftTag : styles.submittedTag]}>
-            {report.status === 0 ? '草稿' : '已提交'}
+            {report.status === 0 ? t('report.draft') : t('report.submittedStatus')}
           </Text>
         </View>
 
@@ -174,7 +178,7 @@ export default function ReportDetailScreen() {
         {report.receivers && report.receivers.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              接收人 ({report.readCount || 0}/{report.receivers.length} 已读)
+              {t('report.receiversRead', { read: report.readCount || 0, total: report.receivers.length })}
             </Text>
             <View style={styles.receiverList}>
               {report.receivers.map((r) => (
@@ -190,7 +194,7 @@ export default function ReportDetailScreen() {
                     </Text>
                   </View>
                   <Text style={styles.receiverName} numberOfLines={1}>
-                    {r.userNickname || '未知'}
+                    {r.userNickname || t('report.unknown')}
                   </Text>
                 </View>
               ))}
@@ -200,9 +204,9 @@ export default function ReportDetailScreen() {
 
         {/* 评论区 */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>评论 ({comments.length})</Text>
+          <Text style={styles.sectionTitle}>{t('report.commentsCount', { count: comments.length })}</Text>
           {comments.length === 0 ? (
-            <Text style={styles.noComment}>暂无评论，快来抢沙发吧</Text>
+            <Text style={styles.noComment}>{t('report.noComment')}</Text>
           ) : (
             comments.map((c) => renderComment(c))
           )}
@@ -213,7 +217,7 @@ export default function ReportDetailScreen() {
       <View style={[styles.commentInputBar, { paddingBottom: Math.max(insets.bottom, rpx(16)) }]}>
         <SafeTextInput
           style={styles.commentInput}
-          placeholder="写评论..."
+          placeholder={t('report.writeComment')}
           placeholderTextColor={Theme.textPlaceholder}
           value={commentText}
           onChangeText={setCommentText}
@@ -226,7 +230,7 @@ export default function ReportDetailScreen() {
           {submittingComment ? (
             <ActivityIndicator size="small" color="#fff" />
           ) : (
-            <Text style={styles.sendBtnText}>发送</Text>
+            <Text style={styles.sendBtnText}>{t('report.send')}</Text>
           )}
         </Pressable>
       </View>

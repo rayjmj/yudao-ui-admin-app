@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
@@ -47,6 +48,7 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function SelectReceiversScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useAppRouter();
   const { receiverList, setReceiverList } = useReportReceivers();
@@ -80,7 +82,7 @@ export default function SelectReceiversScreen() {
       setAllUsers(list);
     } catch (e) {
       if (isUnauthorizedError(e)) return;
-      Alert.alert('提示', e instanceof Error ? e.message : '加载失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('report.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -124,7 +126,7 @@ export default function SelectReceiversScreen() {
       if (list.length > 0) {
         result.push({
           deptId,
-          deptName: '未分配部门',
+          deptName: t('common.unassignedDept'),
           users: list.sort((a, b) =>
             (a.nickname || a.username || '').localeCompare(b.nickname || b.username || '', 'zh-Hans')
           ),
@@ -147,15 +149,15 @@ export default function SelectReceiversScreen() {
   const onConfirm = () => {
     const list = allUsers
       .filter((u) => selectedIds.has(u.id))
-      .map((u) => ({ id: u.id, name: u.nickname || u.username || '未知' }));
+      .map((u) => ({ id: u.id, name: u.nickname || u.username || t('report.unknown') }));
     setReceiverList(list);
     router.back();
   };
 
   const getPostName = (postIds?: number[] | string[]) => {
-    if (!postIds || postIds.length === 0) return '员工';
+    if (!postIds || postIds.length === 0) return t('common.employee');
     const first = postIds[0];
-    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? t('common.employee');
   };
 
   if (loading) {
@@ -175,7 +177,7 @@ export default function SelectReceiversScreen() {
         <IconFA name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
         <SafeTextInput
           style={styles.searchInput}
-          placeholder="搜索姓名"
+          placeholder={t('common.searchByName')}
           placeholderTextColor={Theme.textPlaceholder}
           value={searchKeyword}
           onChangeText={setSearchKeyword}
@@ -192,7 +194,7 @@ export default function SelectReceiversScreen() {
         {sections.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyText}>
-              {searchKeyword.trim() ? '未找到匹配的联系人' : '暂无人员'}
+              {searchKeyword.trim() ? t('common.noMatch') : t('common.noMembers')}
             </Text>
           </View>
         ) : (
@@ -233,7 +235,7 @@ export default function SelectReceiversScreen() {
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, rpx(24)) }]}>
         <Pressable style={styles.confirmBtn} onPress={onConfirm}>
-          <Text style={styles.confirmBtnText}>确定（已选 {selectedIds.size} 人）</Text>
+          <Text style={styles.confirmBtnText}>{t('common.confirmSelect', { count: selectedIds.size })}</Text>
         </Pressable>
       </View>
     </View>

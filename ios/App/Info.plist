@@ -55,6 +55,8 @@
     <string>需要获取您的位置信息用于考勤打卡</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Allow $(PRODUCT_NAME) to access your microphone</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Allow $(PRODUCT_NAME) to save photos</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>需要访问相册用于上传打卡照片</string>
     <key>RCTNewArchEnabled</key>

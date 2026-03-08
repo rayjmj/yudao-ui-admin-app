@@ -21,10 +21,10 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { pinyin } from 'pinyin-pro';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
-import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import { isUnauthorizedError } from '@/src/services/api';
 import { getUserPage, type SystemUserVO } from '@/src/services/systemUser';
@@ -39,6 +39,9 @@ interface LetterSection {
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '#'];
 
 const ACCENT = '#1890ff'; // 商业蓝
+
+/** 拼音检索条整体下移距离，避免压住顶部列表内容 */
+const LETTER_INDEX_TOP_OFFSET = rpx(180);
 
 /** 取姓名首字母：英文取首字，数字为 #，中文取拼音首字母（含零声母如 阿→A、欧→O） */
 function getInitial(name: string): string {
@@ -87,6 +90,7 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function ContactsScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const [allUsers, setAllUsers] = useState<SystemUserVO[]>([]);
   const [postMap, setPostMap] = useState<Map<number | string, string>>(new Map());
@@ -118,7 +122,7 @@ export default function ContactsScreen() {
       setAllUsers(list);
     } catch (e) {
       if (isUnauthorizedError(e)) return;
-      Alert.alert('提示', e instanceof Error ? e.message : '加载失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('contacts.loadFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -158,9 +162,9 @@ export default function ContactsScreen() {
   };
 
   const getPostName = (postIds?: number[] | string[]) => {
-    if (!postIds || postIds.length === 0) return '员工';
+    if (!postIds || postIds.length === 0) return t('common.employee');
     const first = postIds[0];
-    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? t('common.employee');
   };
 
   /* 首字母 -> section 索引（按字母分组后一一对应） */
@@ -219,7 +223,7 @@ export default function ContactsScreen() {
     requestAnimationFrame(() => requestAnimationFrame(doMeasure));
   }, []);
 
-  /* 根据触摸位置计算当前字母索引 */
+  /* 根据触摸位置计算当前字母索引（27 个字母等分区域，兼容 iOS/Android/鸿蒙） */
   const getLetterFromTouch = useCallback(
     (evt: GestureResponderEvent | { nativeEvent: NativeTouchEvent }) => {
       const nativeEvt = evt.nativeEvent as NativeTouchEvent & { pageY?: number; locationY?: number };
@@ -229,8 +233,7 @@ export default function ContactsScreen() {
       let relativeYInBlock: number;
       const platformOS = (Platform as any).OS as string;
 
-      // locationY 是相对于 responder（letterIndex）的 Y 坐标
-      // letterBlock 在 letterIndex 中有 justifyContent:center 产生偏移，需要减去
+      // locationY：相对于 responder（letterIndex）的 Y，需减去 letterBlock 在父容器中的偏移
       const locationY = nativeEvt.locationY;
       if (typeof locationY === 'number') {
         relativeYInBlock = locationY - letterBlockLayoutY.current;
@@ -244,10 +247,12 @@ export default function ContactsScreen() {
         relativeYInBlock = 0;
       }
 
-      const rawIndex = (relativeYInBlock / height) * (LETTERS.length - 1);
-      const index = Math.round(rawIndex);
-      const clamped = Math.max(0, Math.min(LETTERS.length - 1, index));
-      return LETTERS[clamped];
+      // 夹到 [0, height]，避免越界
+      relativeYInBlock = Math.max(0, Math.min(height, relativeYInBlock));
+      // 27 个字母等分：每格 height/27，用 floor 得到 0..26，边界处取 min 保证 # 可点到
+      const rawIndex = (relativeYInBlock / height) * LETTERS.length;
+      const index = Math.min(LETTERS.length - 1, Math.floor(rawIndex));
+      return LETTERS[index];
     },
     []
   );
@@ -286,16 +291,26 @@ export default function ContactsScreen() {
           sections={sections.map((s) => ({ title: s.letter, data: s.data }))}
           keyExtractor={(u) => String(u.id)}
           ListHeaderComponent={
-            <Pressable style={styles.orgRow} onPress={() => router.push('/org-structure')}>
-              <View style={styles.orgIconWrapColored}>
-                <IconFA name="sitemap" size={rpx(40)} color={ACCENT} />
-              </View>
-              <View style={styles.userInfo}>
-                <Text style={styles.userName}>组织架构</Text>
-                <Text style={styles.userMeta}>按部门查看人员</Text>
-              </View>
-              <IconIon name="chevron-forward" size={rpx(28)} color={Theme.textPlaceholder} />
-            </Pressable>
+            <View>
+              <Pressable style={styles.orgRow} onPress={() => router.push('/saved-groups')}>
+                <View style={styles.orgIconWrapColored}>
+                  <IconFA name="comments" size={rpx(40)} color={ACCENT} />
+                </View>
+                <View style={styles.userInfo}>
+                  <Text style={styles.userName}>{t('contacts.savedGroups')}</Text>
+                  <Text style={styles.userMeta}>{t('contacts.savedGroupsHint')}</Text>
+                </View>
+              </Pressable>
+              <Pressable style={styles.orgRow} onPress={() => router.push('/org-structure')}>
+                <View style={styles.orgIconWrapColored}>
+                  <IconFA name="sitemap" size={rpx(40)} color={ACCENT} />
+                </View>
+                <View style={styles.userInfo}>
+                  <Text style={styles.userName}>{t('contacts.orgStructure')}</Text>
+                  <Text style={styles.userMeta}>{t('contacts.orgStructureHint')}</Text>
+                </View>
+              </Pressable>
+            </View>
           }
           renderItem={({ item: u }) => (
             <Pressable style={styles.userRow} onPress={() => handleUserPress(u)}>
@@ -324,12 +339,12 @@ export default function ContactsScreen() {
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
-              <Text style={styles.emptyText}>暂无人员</Text>
+              <Text style={styles.emptyText}>{t('contacts.noMembers')}</Text>
             </View>
           }
         />
 
-        {/* 右侧首字母检索条（整条响应触摸与滑动，点击/滑动联动列表） */}
+        {/* 右侧首字母检索条（整体下移一些） */}
         {sections.length > 0 && (
           <View
             style={styles.letterIndex}
@@ -372,7 +387,7 @@ const styles = StyleSheet.create({
   letterIndex: {
     position: 'absolute',
     right: 0,
-    top: 0,
+    top: LETTER_INDEX_TOP_OFFSET,
     bottom: 0,
     justifyContent: 'center',
     paddingVertical: rpx(20),
@@ -413,9 +428,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    paddingVertical: rpx(20),
+    paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
-    marginBottom: rpx(16),
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.border,
   },
@@ -442,7 +456,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    paddingVertical: rpx(20),
+    paddingVertical: rpx(12),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.border,

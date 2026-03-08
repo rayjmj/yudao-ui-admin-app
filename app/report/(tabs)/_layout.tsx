@@ -4,6 +4,7 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { Text, TouchableOpacity, Platform, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, ReportTheme } from '@/constants/theme';
@@ -39,6 +40,7 @@ const styles = StyleSheet.create({
 });
 
 export default function ReportTabsLayout() {
+  const { t } = useTranslation();
   return (
     <Tabs
       screenOptions={{
@@ -67,17 +69,17 @@ export default function ReportTabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: '写汇报',
+          title: t('report.write'),
           tabBarIcon: ({ color }) => <TabIcon name="pencil-square-o" color={color} />,
-          headerTitle: '汇报',
+          headerTitle: t('report.title'),
         }}
       />
       <Tabs.Screen
         name="mine"
         options={{
-          title: '我的汇报',
+          title: t('report.mine'),
           tabBarIcon: ({ color }) => <TabIcon name="list-alt" color={color} />,
-          headerTitle: '我的汇报',
+          headerTitle: t('report.mine'),
         }}
       />
     </Tabs>

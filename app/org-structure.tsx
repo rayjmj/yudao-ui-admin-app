@@ -13,6 +13,7 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -40,12 +41,13 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 function getPostName(postMap: Map<number | string, string>, postIds?: number[] | string[]): string {
-  if (!postIds || postIds.length === 0) return '员工';
+  if (!postIds || postIds.length === 0) return ''; // caller should pass t('common.employee') when empty
   const first = postIds[0];
-  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '';
 }
 
 export default function OrgStructureScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [tree, setTree] = useState<DeptTreeNode[]>([]);
@@ -86,7 +88,7 @@ export default function OrgStructureScreen() {
       setExpanded(new Set());
     } catch (e) {
       if (isUnauthorizedError(e)) return;
-      Alert.alert('提示', e instanceof Error ? e.message : '加载失败');
+      Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('contacts.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -141,7 +143,7 @@ export default function OrgStructureScreen() {
           </View>
           <Text style={styles.deptName} numberOfLines={1}>{node.name}</Text>
           {totalCount > 0 && (
-            <Text style={styles.deptCount}>{totalCount}人</Text>
+            <Text style={styles.deptCount}>{t('contacts.countPeople', { n: totalCount })}</Text>
           )}
         </Pressable>
         {isExpanded && hasUsers && (
@@ -165,7 +167,7 @@ export default function OrgStructureScreen() {
                   )}
                   <View style={styles.userInfo}>
                     <Text style={styles.userName}>{u.nickname || u.username}</Text>
-                    <Text style={styles.userMeta}>{getPostName(postMap, u.postIds)}</Text>
+                    <Text style={styles.userMeta}>{getPostName(postMap, u.postIds) || t('common.employee')}</Text>
                   </View>
                   <IconIon name="chevron-forward" size={rpx(20)} color={Theme.textPlaceholder} />
                 </Pressable>
@@ -188,7 +190,7 @@ export default function OrgStructureScreen() {
         >
           <Text style={styles.backArrow}>{'‹'}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>组织架构</Text>
+        <Text style={styles.headerTitle}>{t('contacts.orgStructure')}</Text>
         <View style={styles.backBtn} />
       </View>
     </View>
@@ -215,7 +217,7 @@ export default function OrgStructureScreen() {
       >
         {tree.length === 0 ? (
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyText}>暂无部门数据</Text>
+            <Text style={styles.emptyText}>{t('contacts.noDeptData')}</Text>
           </View>
         ) : (
           tree.map((node) => renderDept(node, 0))

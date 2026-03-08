@@ -11,11 +11,13 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getMyReportPage, ReportVO } from '@/src/services/report/report';
 
 export default function MyReportsScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const [list, setList] = useState<ReportVO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,10 +67,10 @@ export default function MyReportsScreen() {
     >
       <View style={styles.cardHeader}>
         <Text style={styles.cardTitle} numberOfLines={1}>
-          {item.title || `${item.reportDate} 汇报`}
+          {item.title || `${item.reportDate} ${t('report.title')}`}
         </Text>
         <Text style={[styles.statusTag, item.status === 0 ? styles.draftTag : styles.submittedTag]}>
-          {item.status === 0 ? '草稿' : '已提交'}
+          {item.status === 0 ? t('report.draft') : t('report.submittedStatus')}
         </Text>
       </View>
       <Text style={styles.cardDate}>{item.reportDate}</Text>
@@ -100,7 +102,7 @@ export default function MyReportsScreen() {
         onEndReachedThreshold={0.3}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>暂无汇报记录</Text>
+            <Text style={styles.emptyText}>{t('report.noMyRecords')}</Text>
           </View>
         }
       />

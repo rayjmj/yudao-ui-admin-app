@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { Stack } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,6 +60,7 @@ const styles = StyleSheet.create({
 });
 
 export default function ContactDetailLayout() {
+  const { t } = useTranslation();
   return (
     <Stack
       screenOptions={{ headerShown: false }}
@@ -67,7 +69,7 @@ export default function ContactDetailLayout() {
         name="[id]"
         options={{
           headerShown: true,
-          header: () => <CustomHeader title="人员详情" />,
+          header: () => <CustomHeader title={t('contacts.contactDetailTitle')} />,
         }}
       />
     </Stack>

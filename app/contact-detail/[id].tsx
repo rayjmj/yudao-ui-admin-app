@@ -17,6 +17,7 @@ import {
   Linking,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Theme, rpx } from '@/constants/theme';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -29,6 +30,7 @@ import { getSimplePostList, type PostVO } from '@/src/services/post';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ContactDetailScreen() {
+  const { t } = useTranslation();
   const { id, fromRoomId, fromRoomType, fromRoomName } = useAppLocalSearchParams<{
     id: string;
     fromRoomId?: string;
@@ -60,13 +62,13 @@ export default function ContactDetailScreen() {
           const names = userData.postIds
             .map((pid) => posts.find((p) => p.id === pid)?.name)
             .filter(Boolean);
-          setPostName(names.join('、') || '员工');
+          setPostName(names.join('、') || '');
         } else {
-          setPostName('员工');
+          setPostName('');
         }
       } catch (e) {
         if (isUnauthorizedError(e)) return;
-        Alert.alert('提示', e instanceof Error ? e.message : '加载失败');
+        Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('contacts.loadFailed'));
       } finally {
         setLoading(false);
       }
@@ -75,7 +77,7 @@ export default function ContactDetailScreen() {
 
   const handleCall = async () => {
     if (!user?.mobile) {
-      Alert.alert('提示', '该用户未设置手机号');
+      Alert.alert(t('common.tip'), t('contacts.noMobile'));
       return;
     }
     const url = `tel:${user.mobile}`;
@@ -85,13 +87,13 @@ export default function ContactDetailScreen() {
         await Linking.openURL(url);
       } else {
         // 模拟器或设备不支持拨号时，提示用户手动拨打
-        Alert.alert('拨打电话', user.mobile, [
-          { text: '取消', style: 'cancel' },
-          { text: '复制号码', onPress: () => copyToClipboard(user.mobile!) },
+        Alert.alert(t('contacts.callTitle'), user.mobile, [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('contacts.copyNumber'), onPress: () => copyToClipboard(user.mobile!) },
         ]);
       }
     } catch {
-      Alert.alert('拨打电话', `无法拨打 ${user.mobile}，请手动拨打`);
+      Alert.alert(t('contacts.callTitle'), t('contacts.cannotCall', { mobile: user.mobile }));
     }
   };
 
@@ -126,7 +128,7 @@ export default function ContactDetailScreen() {
       const { setStringAsync } = await import('@/src/platform/clipboard');
       await setStringAsync(text);
     } catch {
-      Alert.alert('号码', text);
+      Alert.alert(t('contacts.number'), text);
     }
   };
 
@@ -160,7 +162,7 @@ export default function ContactDetailScreen() {
     return (
       <>
         <View style={styles.loadingWrap}>
-          <Text style={styles.emptyText}>未找到该人员</Text>
+          <Text style={styles.emptyText}>{t('contacts.contactNotFound')}</Text>
         </View>
       </>
     );
@@ -184,30 +186,30 @@ export default function ContactDetailScreen() {
               </View>
             )}
             <Text style={styles.name}>{user.nickname || user.username}</Text>
-            <Text style={styles.role}>{postName}</Text>
+            <Text style={styles.role}>{postName || t('common.employee')}</Text>
           </View>
 
           {/* ======== 联系方式卡片 ======== */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>联系方式</Text>
-            <InfoRow iconName="phone" iconColor="#4A90D9" label="手机" value={user.mobile || '未设置'} />
-            <InfoRow iconName="envelope-o" iconColor="#4ECDC4" label="邮箱" value={user.email || '未设置'} last />
+            <Text style={styles.cardTitle}>{t('contacts.cardContact')}</Text>
+            <InfoRow iconName="phone" iconColor="#4A90D9" label={t('contacts.labelMobile')} value={user.mobile || t('contacts.notSet')} />
+            <InfoRow iconName="envelope-o" iconColor="#4ECDC4" label={t('contacts.labelEmail')} value={user.email || t('contacts.notSet')} last />
           </View>
 
           {/* ======== 组织信息卡片 ======== */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>组织信息</Text>
-            <InfoRow iconName="building-o" iconColor="#7B68EE" label="部门" value={deptName || '未分配'} />
-            <InfoRow iconName="briefcase" iconColor="#F5A623" label="职位" value={postName} />
-            <InfoRow iconName="sort-numeric-asc" iconColor="#6C5CE7" label="工号" value={getEmployeeNo(user.id)} />
-            <InfoRow iconName="calendar-o" iconColor="#26A69A" label="入职时间" value={formatDate(user.createTime)} last />
+            <Text style={styles.cardTitle}>{t('contacts.cardOrg')}</Text>
+            <InfoRow iconName="building-o" iconColor="#7B68EE" label={t('contacts.labelDept')} value={deptName || t('contacts.unassigned')} />
+            <InfoRow iconName="briefcase" iconColor="#F5A623" label={t('contacts.labelPost')} value={postName || t('common.employee')} />
+            <InfoRow iconName="sort-numeric-asc" iconColor="#6C5CE7" label={t('contacts.labelEmployeeNo')} value={getEmployeeNo(user.id)} />
+            <InfoRow iconName="calendar-o" iconColor="#26A69A" label={t('contacts.labelEntryTime')} value={formatDate(user.createTime)} last />
           </View>
 
           {/* ======== 账号信息卡片 ======== */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>其他信息</Text>
-            <InfoRow iconName="user-o" iconColor="#5C6BC0" label="账号" value={user.username} />
-            <InfoRow iconName="clock-o" iconColor="#4ECDC4" label="最近登录" value={formatDate(user.loginDate)} last />
+            <Text style={styles.cardTitle}>{t('contacts.cardOther')}</Text>
+            <InfoRow iconName="user-o" iconColor="#5C6BC0" label={t('contacts.labelAccount')} value={user.username} />
+            <InfoRow iconName="clock-o" iconColor="#4ECDC4" label={t('contacts.labelLoginDate')} value={formatDate(user.loginDate)} last />
           </View>
         </ScrollView>
 
@@ -216,12 +218,12 @@ export default function ContactDetailScreen() {
           <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, rpx(16)) }]}>
             <Pressable style={styles.actionBtn} onPress={handleMessage}>
               <IconFA name="comment-o" size={rpx(40)} color="#4A90D9" style={styles.actionIconWrap} />
-              <Text style={styles.actionLabel}>发消息</Text>
+              <Text style={styles.actionLabel}>{t('contacts.sendMessage')}</Text>
             </Pressable>
             <View style={styles.actionDivider} />
             <Pressable style={styles.actionBtn} onPress={handleCall}>
               <IconFA name="phone" size={rpx(40)} color="#4ECDC4" style={styles.actionIconWrap} />
-              <Text style={styles.actionLabel}>拨打电话</Text>
+              <Text style={styles.actionLabel}>{t('contacts.call')}</Text>
             </Pressable>
           </View>
         )}

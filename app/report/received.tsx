@@ -11,11 +11,13 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getReceivedReportPage, ReportVO } from '@/src/services/report/report';
 
 export default function ReceivedReportsScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const [list, setList] = useState<ReportVO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,7 @@ export default function ReceivedReportsScreen() {
             </Text>
           </View>
           <View style={styles.userMeta}>
-            <Text style={styles.userName}>{item.userNickname || '未知'}</Text>
+            <Text style={styles.userName}>{item.userNickname || t('report.unknown')}</Text>
             {item.deptName ? (
               <Text style={styles.deptName}>{item.deptName}</Text>
             ) : null}
@@ -80,7 +82,7 @@ export default function ReceivedReportsScreen() {
         <Text style={styles.dateText}>{item.reportDate}</Text>
       </View>
       <Text style={styles.cardTitle} numberOfLines={1}>
-        {item.title || `${item.reportDate} 汇报`}
+        {item.title || `${item.reportDate} ${t('report.title')}`}
       </Text>
       <View style={styles.cardFooter}>
         <Text style={styles.cardMeta}>
@@ -110,7 +112,7 @@ export default function ReceivedReportsScreen() {
         onEndReachedThreshold={0.3}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>暂无收到的汇报</Text>
+            <Text style={styles.emptyText}>{t('report.noReceived')}</Text>
           </View>
         }
       />

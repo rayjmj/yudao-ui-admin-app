@@ -3,12 +3,14 @@
  * 点击跳转到全局搜索页 /search
  */
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
 import { Theme, rpx } from '@/constants/theme';
 
 export default function HeaderSearchBar() {
+  const { t } = useTranslation();
   const router = useAppRouter();
 
   return (
@@ -18,7 +20,7 @@ export default function HeaderSearchBar() {
       hitSlop={8}
     >
       <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.icon} />
-      <Text style={styles.placeholder}>搜索</Text>
+      <Text style={styles.placeholder}>{t('search.placeholder')}</Text>
     </Pressable>
   );
 }

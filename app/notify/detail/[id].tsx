@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { Theme, rpx } from '@/constants/theme';
 
@@ -15,6 +16,7 @@ function formatTime(s?: string): string {
 }
 
 export default function NotifyDetailScreen() {
+  const { t } = useTranslation();
   const { id, title, content, time } = useAppLocalSearchParams<{
     id: string;
     title?: string;
@@ -39,7 +41,7 @@ export default function NotifyDetailScreen() {
         {content ? (
           <Text style={styles.body}>{content}</Text>
         ) : (
-          <Text style={styles.empty}>暂无详细内容</Text>
+          <Text style={styles.empty}>{t('notify.noDetail')}</Text>
         )}
       </View>
     </ScrollView>

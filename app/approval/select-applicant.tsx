@@ -13,6 +13,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
@@ -48,6 +49,7 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function SelectApplicantScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { applicants, setApplicants } = useApprovalApplicantFilter();
@@ -81,7 +83,7 @@ export default function SelectApplicantScreen() {
       setAllUsers(list);
     } catch (e) {
       if (isUnauthorizedError(e)) return;
-      Alert.alert('提示', e instanceof Error ? e.message : '加载失败');
+      Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('approval.create.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -133,7 +135,7 @@ export default function SelectApplicantScreen() {
       if (list.length > 0) {
         result.push({
           deptId,
-          deptName: '未分配部门',
+          deptName: t('common.unassignedDept'),
           users: list.sort((a, b) =>
             (a.nickname || a.username || '').localeCompare(b.nickname || b.username || '', 'zh-Hans')
           ),
@@ -142,7 +144,7 @@ export default function SelectApplicantScreen() {
     });
 
     return result;
-  }, [depts, allUsers, searchKeyword]);
+  }, [depts, allUsers, searchKeyword, t]);
 
   const toggleUser = (user: SystemUserVO) => {
     setSelectedIds((prev) => {
@@ -171,9 +173,9 @@ export default function SelectApplicantScreen() {
   };
 
   const getPostName = (postIds?: number[] | string[]) => {
-    if (!postIds || postIds.length === 0) return '员工';
+    if (!postIds || postIds.length === 0) return '';
     const first = postIds[0];
-    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '';
   };
 
   if (loading) {
@@ -192,7 +194,7 @@ export default function SelectApplicantScreen() {
         <IconFA name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
         <SafeTextInput
           style={styles.searchInput}
-          placeholder="搜索联系人"
+          placeholder={t('approval.selectApplicant.searchPlaceholder')}
           placeholderTextColor={Theme.textPlaceholder}
           value={searchKeyword}
           onChangeText={setSearchKeyword}
@@ -213,7 +215,7 @@ export default function SelectApplicantScreen() {
         {sections.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyText}>
-              {searchKeyword.trim() ? '未找到匹配的联系人' : '暂无人员'}
+              {searchKeyword.trim() ? t('common.noMatch') : t('common.noMembers')}
             </Text>
           </View>
         ) : (
@@ -237,7 +239,7 @@ export default function SelectApplicantScreen() {
                     )}
                     <View style={styles.userInfo}>
                       <Text style={styles.userName}>{u.nickname || u.username}</Text>
-                      <Text style={styles.userMeta}>{getPostName(u.postIds)}</Text>
+                      <Text style={styles.userMeta}>{getPostName(u.postIds) || t('common.employee')}</Text>
                     </View>
                     <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
                       {checked ? (
@@ -254,11 +256,11 @@ export default function SelectApplicantScreen() {
 
       <View style={[styles.footer, { paddingBottom: Math.max(rpx(24), insets.bottom) + rpx(24) }]}>
         <Pressable style={styles.clearBtn} onPress={onClear}>
-          <Text style={styles.clearBtnText}>清空</Text>
+          <Text style={styles.clearBtnText}>{t('approval.selectApplicant.clear')}</Text>
         </Pressable>
         <Pressable style={styles.confirmBtn} onPress={onConfirm}>
           <Text style={styles.confirmBtnText}>
-            {selectedIds.size > 0 ? `确定（已选 ${selectedIds.size} 人）` : '确定'}
+            {selectedIds.size > 0 ? t('common.confirmSelect', { count: selectedIds.size }) : t('common.confirm')}
           </Text>
         </Pressable>
       </View>
@@ -281,7 +283,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: rpx(8),
     borderWidth: 1,
-    borderColor: ApprovalTheme.border,
+    borderColor: Theme.border,
   },
   searchIcon: { marginRight: rpx(12) },
   searchInput: {
@@ -309,7 +311,7 @@ const styles = StyleSheet.create({
     paddingVertical: rpx(20),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: ApprovalTheme.border,
+    borderBottomColor: 'rgba(0,0,0,0.06)',
   },
   userAvatar: {
     width: rpx(80),
@@ -364,8 +366,6 @@ const styles = StyleSheet.create({
     borderRadius: rpx(8),
     alignItems: 'center',
     backgroundColor: ApprovalTheme.primaryLight,
-    borderWidth: 1,
-    borderColor: ApprovalTheme.border,
   },
   clearBtnText: { fontSize: rpx(30), color: ApprovalTheme.primary, fontWeight: '500' },
   confirmBtn: {

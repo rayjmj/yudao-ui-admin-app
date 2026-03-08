@@ -3,19 +3,21 @@
  */
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ManageScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.page, { paddingTop: insets.top }]}>
       <View style={s.header}>
-        <Text style={s.title}>管理</Text>
+        <Text style={s.title}>{t('attendance.manage')}</Text>
       </View>
       <View style={s.body}>
         <Text style={s.icon}>⚙️</Text>
-        <Text style={s.text}>考勤管理</Text>
-        <Text style={s.sub}>考勤规则配置、排班管理、团队考勤查看等功能即将上线</Text>
+        <Text style={s.text}>{t('attendance.manageTitle')}</Text>
+        <Text style={s.sub}>{t('attendance.manageSub')}</Text>
       </View>
     </View>
   );

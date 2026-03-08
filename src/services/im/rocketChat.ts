@@ -620,10 +620,15 @@ export async function saveGroupUserSettings(roomId: string, data: GroupUserSetti
   }
 }
 
-/** 批量获取当前用户在多个房间的设置（置顶、免打扰），用于消息列表排序与免打扰图标 */
+/** 批量接口返回的房间设置（与后端一致时可含 saveToContacts，用于「保存到通讯录」列表） */
+export type BatchRoomSettings = Partial<
+  Pick<GroupUserSettings, 'mute' | 'pin' | 'remind' | 'saveToContacts'>
+>;
+
+/** 批量获取当前用户在多个房间的设置（置顶、免打扰、保存到通讯录等），用于消息列表排序、免打扰图标、通讯录群聊区块 */
 export async function getBatchUserSettings(
   roomIds: string[]
-): Promise<Record<string, { mute?: boolean; pin?: boolean; remind?: boolean }>> {
+): Promise<Record<string, BatchRoomSettings>> {
   if (!roomIds?.length) return {};
   try {
     const res = await get<Record<string, GroupUserSettings>>('/system/rocket-chat/user-room-settings-batch', {
@@ -634,6 +639,26 @@ export async function getBatchUserSettings(
     // 接口未实现或网络错误
   }
   return {};
+}
+
+/** 仅群聊类型（私聊 d 排除） */
+const GROUP_ROOM_TYPES = ['p', 'c'];
+
+/**
+ * 获取「已保存到通讯录」的群聊列表，用于通讯录「群聊」区块。
+ * 依赖后端 user-room-settings-batch 返回 saveToContacts 字段；未返回时列表为空。
+ */
+export async function getSavedGroupRooms(): Promise<RcSubscription[]> {
+  try {
+    const subs = await getSubscriptions();
+    const groupSubs = subs.filter((s) => s.rid && GROUP_ROOM_TYPES.includes(s.t));
+    if (groupSubs.length === 0) return [];
+    const rids = groupSubs.map((s) => s.rid);
+    const settings = await getBatchUserSettings(rids);
+    return groupSubs.filter((s) => settings[s.rid]?.saveToContacts === true);
+  } catch {
+    return [];
+  }
 }
 
 /** 本地覆盖：用户刚保存的置顶/免打扰，消息列表优先用此排序与展示，不依赖批量接口 */

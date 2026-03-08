@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { Tabs } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
 import { Platform } from 'react-native';
 
@@ -15,6 +16,7 @@ function TabIcon({ name, color }: { name: string; color: string }) {
 }
 
 export default function AttendanceLayout() {
+  const { t } = useTranslation();
   return (
     <Tabs
       screenOptions={{
@@ -38,21 +40,21 @@ export default function AttendanceLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: '打卡',
+          title: t('attendance.tabCheckIn'),
           tabBarIcon: ({ focused }) => <TabIcon name="map-marker" color={focused ? TAB_ACTIVE : TAB_INACTIVE} />,
         }}
       />
       <Tabs.Screen
         name="apply"
         options={{
-          title: '申请',
+          title: t('attendance.tabApply'),
           tabBarIcon: ({ focused }) => <TabIcon name="plus-square-o" color={focused ? TAB_ACTIVE : TAB_INACTIVE} />,
         }}
       />
       <Tabs.Screen
         name="stats"
         options={{
-          title: '统计',
+          title: t('attendance.tabStats'),
           tabBarIcon: ({ focused }) => <TabIcon name="bar-chart" color={focused ? TAB_ACTIVE : TAB_INACTIVE} />,
         }}
       />

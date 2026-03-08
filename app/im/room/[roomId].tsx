@@ -23,6 +23,7 @@ import {
   InteractionManager,
   type TextInput,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -145,8 +146,11 @@ function avatarColor(name: string) {
   return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
 }
 
-/** 微信风格时间分割 */
-function formatTimeDivider(ts: string): string {
+/** 微信风格时间分割，需传入 t 以支持多语言 */
+function formatTimeDivider(
+  ts: string,
+  t: (key: string, opts?: { [k: string]: number | string }) => string
+): string {
   try {
     const d = new Date(ts);
     const now = new Date();
@@ -155,11 +159,14 @@ function formatTimeDivider(ts: string): string {
     const msgD = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     const hh = d.getHours();
     const mm = d.getMinutes();
-    const t = (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
-    if (msgD.getTime() === today.getTime()) return t;
-    if (msgD.getTime() === yest.getTime()) return `昨天 ${t}`;
-    if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日 ${t}`;
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${t}`;
+    const timeStr = (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
+    if (msgD.getTime() === today.getTime()) return timeStr;
+    if (msgD.getTime() === yest.getTime()) return `${t('im.yesterday')} ${timeStr}`;
+    const month = d.getMonth() + 1;
+    const day = d.getDate();
+    const year = d.getFullYear();
+    if (d.getFullYear() === now.getFullYear()) return `${t('im.monthDay', { month, day })} ${timeStr}`;
+    return `${t('im.yearMonthDay', { year, month, day })} ${timeStr}`;
   } catch {
     return '';
   }
@@ -193,6 +200,7 @@ export default function ImRoomScreen() {
 }
 
 function ImRoomContent() {
+  const { t } = useTranslation();
   const { client, isConnected } = useRcRealtime();
   const { roomId, roomType, name, otherUserId } = useAppLocalSearchParams<{
     roomId: string;
@@ -211,7 +219,7 @@ function ImRoomContent() {
   // 内存缓存：有则点开即显（微信风格），无则空数组 + loading
   const memMessages = effectiveRoomId && effectiveRoomId !== 'new' ? getRoomMessagesMemory(effectiveRoomId, type) : null;
   // 群聊时从后端拉取最新展示名，改完群名返回会刷新
-  const [headerName, setHeaderName] = useState(name || (type === 'p' ? '群聊' : '会话'));
+  const [headerName, setHeaderName] = useState(name || (type === 'p' ? t('im.defaultGroupName') : t('im.defaultChatName')));
 
   useAppFocusEffect(
     useCallback(() => {
@@ -676,7 +684,7 @@ function ImRoomContent() {
     const text = input.trim();
     if (!text || sending) return;
     if (!isOnline) {
-      Alert.alert('提示', '网络不可用，请检查网络连接后重试');
+      Alert.alert(t('common.tip'), t('im.networkUnavailable'));
       return;
     }
     setSending(true);
@@ -684,7 +692,7 @@ function ImRoomContent() {
     try {
       const rid = await ensureRoomId();
       if (!rid) {
-        Alert.alert('提示', 'IM 未就绪或无法创建会话，请稍后重试');
+        Alert.alert(t('common.tip'), t('im.imNotReady'));
         setInput(text);
         return;
       }
@@ -707,7 +715,7 @@ function ImRoomContent() {
       } else {
         addToSendQueue(rid, textToSend).catch(() => {});
         setInput('');
-        Alert.alert('提示', '网络异常，已加入待发送队列，联网后将自动重试');
+        Alert.alert(t('common.tip'), t('im.addedToQueue'));
       }
     } finally {
       setSending(false);
@@ -720,7 +728,7 @@ function ImRoomContent() {
       setMessages((p) => [msg, ...p]);
       const roomRid = rid ?? (effectiveRoomId !== 'new' ? effectiveRoomId : null);
       if (roomRid) {
-        const preview = msg.msg?.trim() || (msg.attachments?.some((a) => a.image_url) ? '[图片]' : '[文件]');
+        const preview = msg.msg?.trim() || (msg.attachments?.some((a) => a.image_url) ? t('im.imageLabel') : t('im.fileLabel'));
         saveRecentSent(roomRid, preview, msg.ts);
         if (isNewChat) {
           setRoomMessagesMemory(roomRid, 'd', [msg]);
@@ -743,7 +751,7 @@ function ImRoomContent() {
     setShowPanel(false);
     const rid = await ensureRoomId();
     if (!rid) {
-      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -758,7 +766,7 @@ function ImRoomContent() {
       const msg = await uploadFile(rid, a.uri, a.fileName || 'image.jpg', a.mimeType || 'image/jpeg', undefined, onUploadProgress);
       appendUploaded(msg, rid);
     } catch {
-      Alert.alert('提示', '图片上传失败');
+      Alert.alert(t('common.tip'), t('im.imageUploadFailed'));
     } finally {
       setSending(false);
       setUploadProgress(0);
@@ -770,12 +778,12 @@ function ImRoomContent() {
     setShowPanel(false);
     const rid = await ensureRoomId();
     if (!rid) {
-      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
       return;
     }
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('提示', '需要相机权限');
+      Alert.alert(t('common.tip'), t('im.cameraPermission'));
       return;
     }
     const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
@@ -787,7 +795,7 @@ function ImRoomContent() {
       const msg = await uploadFile(rid, a.uri, a.fileName || `photo_${Date.now()}.jpg`, a.mimeType || 'image/jpeg', undefined, onUploadProgress);
       appendUploaded(msg, rid);
     } catch {
-      Alert.alert('提示', '拍摄上传失败');
+      Alert.alert(t('common.tip'), t('im.captureFailed'));
     } finally {
       setSending(false);
       setUploadProgress(0);
@@ -799,7 +807,7 @@ function ImRoomContent() {
     setShowPanel(false);
     const rid = await ensureRoomId();
     if (!rid) {
-      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
       return;
     }
     try {
@@ -811,7 +819,7 @@ function ImRoomContent() {
       const msg = await uploadFile(rid, a.uri, a.name || 'file', a.mimeType || 'application/octet-stream', undefined, onUploadProgress);
       appendUploaded(msg, rid);
     } catch {
-      Alert.alert('提示', '文件上传失败');
+      Alert.alert(t('common.tip'), t('im.fileUploadFailed'));
     } finally {
       setSending(false);
       setUploadProgress(0);
@@ -835,7 +843,7 @@ function ImRoomContent() {
     }
     const perm = await requestRecordingPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('提示', '需要麦克风权限才能录音');
+      Alert.alert(t('common.tip'), t('im.micPermissionForRecord'));
       return;
     }
     Keyboard.dismiss();
@@ -864,7 +872,7 @@ function ImRoomContent() {
     setIsRecording(false);
     const rid = await ensureRoomId();
     if (!rid) {
-      Alert.alert('提示', 'IM 未就绪或无法创建会话，请先发送一条消息');
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
       return;
     }
     try {
@@ -873,11 +881,11 @@ function ImRoomContent() {
       if (!uri) return;
       const dur = Math.round((recorderState.durationMillis || 0) / 1000);
       if (dur < 1) {
-        Alert.alert('提示', '录音时间过短');
+        Alert.alert(t('common.tip'), t('im.recordTooShort'));
         return;
       }
       if (dur > 60) {
-        Alert.alert('提示', '单条语音最长 60 秒，请分段发送');
+        Alert.alert(t('common.tip'), t('im.voiceMax60'));
         return;
       }
       setSending(true);
@@ -892,7 +900,7 @@ function ImRoomContent() {
       }
       appendUploaded(msg, rid);
     } catch {
-      Alert.alert('提示', '语音发送失败');
+      Alert.alert(t('common.tip'), t('im.voiceSendFailed'));
     } finally {
       setSending(false);
       setUploadProgress(0);
@@ -911,21 +919,21 @@ function ImRoomContent() {
     if (!msg) return;
     let text = msg.msg || '';
     if (msg.attachments?.length) {
-      const parts = msg.attachments.map((a) => a.description || a.title || '[附件]');
+      const parts = msg.attachments.map((a) => a.description || a.title || t('im.attachmentLabel'));
       if (text) text += '\n' + parts.join('\n');
       else text = parts.join('\n');
     }
     if (!text.trim()) {
-      Alert.alert('提示', '该消息无文本内容，无法复制');
+      Alert.alert(t('common.tip'), t('im.noTextToCopy'));
       return;
     }
     try {
       const { setStringAsync } = await import('@/src/platform/clipboard');
       await setStringAsync(text.trim());
     } catch {
-      Alert.alert('提示', '复制失败，请重试');
+      Alert.alert(t('common.tip'), t('im.copyFailed'));
     }
-  }, [longPressMsg, closeMenu]);
+  }, [longPressMsg, closeMenu, t]);
 
   const handleForward = useCallback(() => {
     const msg = longPressMsg;
@@ -950,7 +958,7 @@ function ImRoomContent() {
     const self = msg.u?._id === currentRcUserId;
     const canRecall = self && canRecallOrEdit(msg);
     if (canRecall && !isOnline) {
-      Alert.alert('提示', '网络不可用，请检查网络连接');
+      Alert.alert(t('common.tip'), t('im.networkUnavailable'));
       return;
     }
     if (canRecall) {
@@ -959,10 +967,10 @@ function ImRoomContent() {
         if (ok) {
           setMessages((p) => p.filter((m) => m._id !== msg._id));
         } else {
-          Alert.alert('提示', '删除失败，请重试');
+          Alert.alert(t('common.tip'), t('im.deleteFailed'));
         }
       } catch {
-        Alert.alert('提示', '删除失败，请重试');
+        Alert.alert(t('common.tip'), t('im.deleteFailed'));
       }
     } else {
       setMessages((p) => p.filter((m) => m._id !== msg._id));
@@ -1056,7 +1064,7 @@ function ImRoomContent() {
       setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: text?.trim() || '' }));
     } catch (e) {
       setVoiceTranscriptionMap((p) => ({ ...p, [msgId]: '' }));
-      Alert.alert('提示', e instanceof Error ? e.message : '语音转文字失败');
+      Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.voiceToTextFailed'));
     }
   }, [longPressMsg, closeMenu]);
 
@@ -1076,19 +1084,19 @@ function ImRoomContent() {
   const getMessageEditableText = useCallback((m: RcMessage): string => {
     let text = m.msg || '';
     if (m.attachments?.length) {
-      const parts = m.attachments.map((a) => a.description || a.title || '[附件]');
+      const parts = m.attachments.map((a) => a.description || a.title || t('im.attachmentLabel'));
       if (text) text += '\n' + parts.join('\n');
       else text = parts.join('\n');
     }
     return text;
-  }, []);
+  }, [t]);
 
   const handleRecall = useCallback(async () => {
     const msg = longPressMsg;
     closeMenu();
     if (!msg || !roomId || roomId === 'new') return;
     if (!isOnline) {
-      Alert.alert('提示', '网络不可用，请检查网络连接');
+      Alert.alert(t('common.tip'), t('im.networkUnavailable'));
       return;
     }
     const originalText = getMessageEditableText(msg);
@@ -1110,10 +1118,10 @@ function ImRoomContent() {
         const { notifyMessageRecalled } = await import('@/src/utils/imRecallNotify');
         notifyMessageRecalled(roomId);
       } else {
-        Alert.alert('提示', '撤回失败，请重试');
+        Alert.alert(t('common.tip'), t('im.recallFailed'));
       }
     } catch {
-      Alert.alert('提示', '撤回失败，请重试');
+      Alert.alert(t('common.tip'), t('im.recallFailed'));
     }
   }, [longPressMsg, closeMenu, roomId, isOnline, getMessageEditableText]);
 
@@ -1128,7 +1136,7 @@ function ImRoomContent() {
     if (!msg || !roomId || roomId === 'new') return;
     const text = editText.trim();
     if (!text) {
-      Alert.alert('提示', '请输入修改后的内容');
+      Alert.alert(t('common.tip'), t('im.enterEditContent'));
       return;
     }
     if (text === (msg.msg || '')) {
@@ -1137,7 +1145,7 @@ function ImRoomContent() {
       return;
     }
     if (!isOnline) {
-      Alert.alert('提示', '网络不可用，请检查网络连接');
+      Alert.alert(t('common.tip'), t('im.networkUnavailable'));
       return;
     }
     try {
@@ -1149,10 +1157,10 @@ function ImRoomContent() {
           p.map((m) => (m._id === msg._id ? { ...m, msg: text, editedAt: updated.editedAt ?? m.editedAt } : m))
         );
       } else {
-        Alert.alert('提示', '编辑失败，请重试');
+        Alert.alert(t('common.tip'), t('im.editFailed'));
       }
     } catch {
-      Alert.alert('提示', '编辑失败，请重试');
+      Alert.alert(t('common.tip'), t('im.editFailed'));
     }
   }, [editMsg, editText, roomId, isOnline]);
 
@@ -1332,13 +1340,13 @@ function ImRoomContent() {
       if (item.t === 'room_created') {
         const systemText =
           groupMemberNames.length > 0
-            ? `群聊参与人：${groupMemberNames.join('、')}`
-            : '群聊已创建';
+            ? t('im.groupMembersFormat', { names: groupMemberNames.join('、') })
+            : t('im.groupCreated');
         return (
           <View>
             {showTime && (
               <View style={s.timeDivider}>
-                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts)}</Text>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
               </View>
             )}
             <View style={s.systemMsgWrap}>
@@ -1354,16 +1362,16 @@ function ImRoomContent() {
           <View>
             {showTime && (
               <View style={s.timeDivider}>
-                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts)}</Text>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
               </View>
             )}
             <View style={[s.systemMsgWrap, { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }]}>
-              <Text style={s.systemMsgText}>你撤回了一条消息</Text>
+              <Text style={s.systemMsgText}>{t('im.recallMessage')}</Text>
               {within3Min && (
                 <>
                   <Text style={s.systemMsgText}> </Text>
                   <Pressable onPress={() => handleReEdit(item.msg || '')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Text style={s.recallReEditText}>重新编辑</Text>
+                    <Text style={s.recallReEditText}>{t('im.reEdit')}</Text>
                   </Pressable>
                 </>
               )}
@@ -1453,7 +1461,7 @@ function ImRoomContent() {
         {/* 时间分割线 */}
         {showTime && (
           <View style={s.timeDivider}>
-            <Text style={s.timeDividerText}>{formatTimeDivider(item.ts)}</Text>
+            <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
           </View>
         )}
 
@@ -1568,7 +1576,7 @@ function ImRoomContent() {
                     <Text style={s.voiceTranscription}>{transcription}</Text>
                   )}
                   {transcription === 'loading' && (
-                    <Text style={s.voiceTranscriptionLoading}>转写中...</Text>
+                    <Text style={s.voiceTranscriptionLoading}>{t('im.transcribing')}</Text>
                   )}
                 </View>
               );
@@ -1589,7 +1597,7 @@ function ImRoomContent() {
               >
                 <IconIon name="document-outline" size={20} color="#666" />
                 <Text style={s.fileText} numberOfLines={2}>
-                  {att.title || '文件'}
+                  {att.title || t('im.file')}
                 </Text>
               </Pressable>
             );})}
@@ -1601,7 +1609,7 @@ function ImRoomContent() {
                   readReceiptMap[item._id] ? s.readReceiptRead : s.readReceiptUnread,
                 ]}
               >
-                {readReceiptMap[item._id] ? '已读' : '未读'}
+                {readReceiptMap[item._id] ? t('common.read') : t('common.unread')}
               </Text>
             )}
           </Pressable>
@@ -1626,9 +1634,9 @@ function ImRoomContent() {
   // ═══════════════════════════════════════════════════
 
   const actionItems: { icon: string; label: string; onPress: () => void }[] = [
-    { icon: 'image-outline', label: '照片', onPress: handlePickImage },
-    { icon: 'camera-outline', label: '拍摄', onPress: handleCamera },
-    { icon: 'folder-outline', label: '文件', onPress: handlePickFile },
+    { icon: 'image-outline', label: t('im.photo'), onPress: handlePickImage },
+    { icon: 'camera-outline', label: t('im.camera'), onPress: handleCamera },
+    { icon: 'folder-outline', label: t('im.file'), onPress: handlePickFile },
   ];
 
   // ═══════════════════════════════════════════════════
@@ -1638,7 +1646,7 @@ function ImRoomContent() {
   if (!roomId) {
     return (
       <View style={s.centered}>
-        <Text style={s.emptyText}>无效房间</Text>
+        <Text style={s.emptyText}>{t('im.invalidRoom')}</Text>
       </View>
     );
   }
@@ -1694,7 +1702,7 @@ function ImRoomContent() {
       {/* ========== 群聊参与人（固定顶部） ========== */}
       {!loading && type === 'p' && groupMemberNames.length > 0 && (
         <View style={s.membersBlockTop}>
-          <Text style={s.systemMsgText}>群聊参与人：{groupMemberNames.join('、')}</Text>
+          <Text style={s.systemMsgText}>{t('im.groupMembersFormat', { names: groupMemberNames.join('、') })}</Text>
         </View>
       )}
       {/* ========== 消息列表 ========== */}
@@ -1717,7 +1725,7 @@ function ImRoomContent() {
               disabled={selectedMsgIds.size === 0}
             >
               <IconIon name="arrow-up" size={16} color="#fff" style={{ marginRight: 4 }} />
-              <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>选择到这里</Text>
+              <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>{t('im.selectToHere')}</Text>
             </TouchableOpacity>
           )}
           <FlatList
@@ -1743,7 +1751,7 @@ function ImRoomContent() {
               loadingMore ? (
                 <View style={s.loadMoreWrap}>
                   <ActivityIndicator size="small" color="#999" />
-                  <Text style={s.loadMoreText}>加载更多...</Text>
+                  <Text style={s.loadMoreText}>{t('im.loadMore')}</Text>
                 </View>
               ) : null
             }
@@ -1751,11 +1759,11 @@ function ImRoomContent() {
               <View style={s.centered}>
                 {loadFailed ? (
                   <TouchableOpacity onPress={() => loadHistory()} style={{ padding: 12 }}>
-                    <Text style={s.emptyText}>加载失败</Text>
-                    <Text style={[s.emptyText, { marginTop: 4, fontSize: 13, color: '#1890ff' }]}>点击重试</Text>
+                    <Text style={s.emptyText}>{t('im.loadFailed')}</Text>
+                    <Text style={[s.emptyText, { marginTop: 4, fontSize: 13, color: '#1890ff' }]}>{t('im.tapRetry')}</Text>
                   </TouchableOpacity>
                 ) : (
-                  <Text style={s.emptyText}>暂无消息</Text>
+                  <Text style={s.emptyText}>{t('im.noMessages')}</Text>
                 )}
               </View>
             }
@@ -1787,7 +1795,7 @@ function ImRoomContent() {
               <IconIon name="mic" size={36} color="#fff" />
             </View>
             <Text style={s.recordTimer}>{recordDurationSec}″</Text>
-            <Text style={s.recordHint}>松开发送</Text>
+            <Text style={s.recordHint}>{t('im.recordHint')}</Text>
           </View>
         </View>
       )}
@@ -1801,7 +1809,7 @@ function ImRoomContent() {
               style={s.previewImage}
               resizeMode="contain"
             />
-            <Text style={s.previewHint}>点击任意区域关闭</Text>
+            <Text style={s.previewHint}>{t('im.previewHint')}</Text>
           </Pressable>
         </Modal>
       )}
@@ -1809,7 +1817,7 @@ function ImRoomContent() {
       {/* ========== 对方正在输入 ========== */}
       {typingUsername && (
         <View style={s.typingWrap}>
-          <Text style={s.typingText}>{typingUsername}正在输入...</Text>
+          <Text style={s.typingText}>{t('im.typingFormat', { name: typingUsername })}</Text>
         </View>
       )}
       {/* ========== 上传进度条 ========== */}
@@ -1825,9 +1833,9 @@ function ImRoomContent() {
       {multiSelectMode && (
         <View style={[s.multiSelectBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <TouchableOpacity style={s.multiSelectBtn} onPress={() => setMultiSelectMode(false)}>
-            <Text style={s.multiSelectBtnText}>取消</Text>
+            <Text style={s.multiSelectBtnText}>{t('common.cancel')}</Text>
           </TouchableOpacity>
-          <Text style={s.multiSelectCount}>已选 {selectedMsgIds.size} 条</Text>
+          <Text style={s.multiSelectCount}>{t('im.selectedCount', { n: selectedMsgIds.size })}</Text>
           <TouchableOpacity
             style={[s.multiSelectBtn, s.multiSelectBtnPrimary]}
             onPress={async () => {
@@ -1853,7 +1861,7 @@ function ImRoomContent() {
               setSelectedMsgIds(new Set());
             }}
           >
-            <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>删除</Text>
+            <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>{t('im.delete')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[s.multiSelectBtn, s.multiSelectBtnPrimary]}
@@ -1876,7 +1884,7 @@ function ImRoomContent() {
               router.push('/im/forward');
             }}
           >
-            <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>转发</Text>
+            <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>{t('im.forward')}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -1884,7 +1892,7 @@ function ImRoomContent() {
       {quotedMsg && !multiSelectMode && (
         <View style={s.quotedBar}>
           <View style={s.quotedContent}>
-            <Text style={s.quotedLabel}>引用</Text>
+            <Text style={s.quotedLabel}>{t('im.quote')}</Text>
             <Text style={s.quotedText} numberOfLines={1}>
               {quotedMsg.msg || (quotedMsg.attachments?.length ? '[图片/文件]' : '')}
             </Text>
@@ -1915,14 +1923,14 @@ function ImRoomContent() {
             onPressOut={handleVoicePressOut}
           >
             <Text style={s.holdToTalkText}>
-              {isRecording ? '松开 发送' : '按住 说话'}
+              {isRecording ? t('im.releaseToSend') : t('im.holdToTalk')}
             </Text>
           </Pressable>
         ) : (
           <SafeTextInput
             ref={inputRef}
             style={s.textInput}
-            placeholder="输入消息..."
+            placeholder={t('im.inputPlaceholder')}
             placeholderTextColor="#bbb"
             value={input}
             onChangeText={setInput}
@@ -1954,7 +1962,7 @@ function ImRoomContent() {
             onPress={handleSend}
             disabled={sending}
           >
-            <Text style={s.sendBtnText}>发送</Text>
+            <Text style={s.sendBtnText}>{t('im.send')}</Text>
           </Pressable>
         ) : (
           <Pressable style={s.inputIcon} onPress={handlePlusPress}>
@@ -2034,40 +2042,40 @@ function ImRoomContent() {
                   <View style={s.msgActionRow}>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleCopy} activeOpacity={0.6}>
                       <IconIon name="copy-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>复制</Text>
+                      <Text style={s.msgActionLabel}>{t('im.copy')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleForward} activeOpacity={0.6}>
                       <IconIon name="arrow-redo-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>转发</Text>
+                      <Text style={s.msgActionLabel}>{t('im.forward')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleDelete} activeOpacity={0.6}>
                       <IconIon name="trash-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>删除</Text>
+                      <Text style={s.msgActionLabel}>{t('im.delete')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleQuote} activeOpacity={0.6}>
                       <IconIon name="chatbubble-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>引用</Text>
+                      <Text style={s.msgActionLabel}>{t('im.quote')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleMultiSelect} activeOpacity={0.6}>
                       <IconIon name="checkbox-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>多选</Text>
+                      <Text style={s.msgActionLabel}>{t('im.multiSelect')}</Text>
                     </TouchableOpacity>
                     {longPressMsg && longPressMsg.u?._id === currentRcUserId && canRecallOrEdit(longPressMsg) && (
                       <TouchableOpacity style={s.msgActionItem} onPress={handleRecall} activeOpacity={0.6}>
                         <IconIon name="arrow-undo-outline" size={20} color="#fff" />
-                        <Text style={s.msgActionLabel}>撤回</Text>
+                        <Text style={s.msgActionLabel}>{t('im.recall')}</Text>
                       </TouchableOpacity>
                     )}
                     {longPressMsg?.attachments?.some((a) => a.audio_url) && (
                       <>
                         <TouchableOpacity style={s.msgActionItem} onPress={handleVoiceToText} activeOpacity={0.6}>
                           <IconIon name="text-outline" size={20} color="#fff" />
-                          <Text style={s.msgActionLabel}>转文字</Text>
+                          <Text style={s.msgActionLabel}>{t('im.toText')}</Text>
                         </TouchableOpacity>
                         {longPressMsg?._id && voiceTranscriptionMap[longPressMsg._id] && voiceTranscriptionMap[longPressMsg._id] !== 'loading' && (
                           <TouchableOpacity style={s.msgActionItem} onPress={handleCancelVoiceToText} activeOpacity={0.6}>
                             <IconIon name="close-circle-outline" size={20} color="#fff" />
-                            <Text style={s.msgActionLabel}>取消转文字</Text>
+                            <Text style={s.msgActionLabel}>{t('im.cancelToText')}</Text>
                           </TouchableOpacity>
                         )}
                       </>
@@ -2083,40 +2091,40 @@ function ImRoomContent() {
                   <View style={s.msgActionRow}>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleCopy} activeOpacity={0.6}>
                       <IconIon name="copy-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>复制</Text>
+                      <Text style={s.msgActionLabel}>{t('im.copy')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleForward} activeOpacity={0.6}>
                       <IconIon name="arrow-redo-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>转发</Text>
+                      <Text style={s.msgActionLabel}>{t('im.forward')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleDelete} activeOpacity={0.6}>
                       <IconIon name="trash-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>删除</Text>
+                      <Text style={s.msgActionLabel}>{t('im.delete')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleQuote} activeOpacity={0.6}>
                       <IconIon name="chatbubble-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>引用</Text>
+                      <Text style={s.msgActionLabel}>{t('im.quote')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.msgActionItem} onPress={handleMultiSelect} activeOpacity={0.6}>
                       <IconIon name="checkbox-outline" size={20} color="#fff" />
-                      <Text style={s.msgActionLabel}>多选</Text>
+                      <Text style={s.msgActionLabel}>{t('im.multiSelect')}</Text>
                     </TouchableOpacity>
                     {longPressMsg && longPressMsg.u?._id === currentRcUserId && canRecallOrEdit(longPressMsg) && (
                       <TouchableOpacity style={s.msgActionItem} onPress={handleRecall} activeOpacity={0.6}>
                         <IconIon name="arrow-undo-outline" size={20} color="#fff" />
-                        <Text style={s.msgActionLabel}>撤回</Text>
+                        <Text style={s.msgActionLabel}>{t('im.recall')}</Text>
                       </TouchableOpacity>
                     )}
                     {longPressMsg?.attachments?.some((a) => a.audio_url) && (
                       <>
                         <TouchableOpacity style={s.msgActionItem} onPress={handleVoiceToText} activeOpacity={0.6}>
                           <IconIon name="text-outline" size={20} color="#fff" />
-                          <Text style={s.msgActionLabel}>转文字</Text>
+                          <Text style={s.msgActionLabel}>{t('im.toText')}</Text>
                         </TouchableOpacity>
                         {longPressMsg?._id && voiceTranscriptionMap[longPressMsg._id] && voiceTranscriptionMap[longPressMsg._id] !== 'loading' && (
                           <TouchableOpacity style={s.msgActionItem} onPress={handleCancelVoiceToText} activeOpacity={0.6}>
                             <IconIon name="close-circle-outline" size={20} color="#fff" />
-                            <Text style={s.msgActionLabel}>取消转文字</Text>
+                            <Text style={s.msgActionLabel}>{t('im.cancelToText')}</Text>
                           </TouchableOpacity>
                         )}
                       </>
@@ -2143,27 +2151,27 @@ function ImRoomContent() {
           <View style={s.editOverlay}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => { setEditMsg(null); setEditText(''); }} />
             <Pressable style={[s.editBox, { paddingBottom: insets.bottom + 16 }]} onPress={() => {}}>
-              <Text style={s.editTitle}>编辑消息</Text>
+              <Text style={s.editTitle}>{t('im.editMessage')}</Text>
               <SafeTextInput
                 style={s.editInput}
                 value={editText}
                 onChangeText={setEditText}
                 multiline
                 maxLength={2000}
-                placeholder="请输入修改后的内容"
+                placeholder={t('im.editPlaceholder')}
                 placeholderTextColor="#999"
                 autoFocus={resolveAutoFocus(true)}
               />
               <View style={s.editActions}>
                 <TouchableOpacity style={s.editBtnCancel} onPress={() => { setEditMsg(null); setEditText(''); }}>
-                  <Text style={s.editBtnCancelText}>取消</Text>
+                  <Text style={s.editBtnCancelText}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[s.editBtnOk, !editText.trim() && s.editBtnDisabled]}
                   onPress={handleEditConfirm}
                   disabled={!editText.trim()}
                 >
-                  <Text style={s.editBtnOkText}>确定</Text>
+                  <Text style={s.editBtnOkText}>{t('common.confirm')}</Text>
                 </TouchableOpacity>
               </View>
             </Pressable>

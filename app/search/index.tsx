@@ -14,6 +14,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
@@ -28,6 +29,7 @@ import { isUnauthorizedError } from '@/src/services/api';
 const HEADER_BG = '#c2d6ed';
 
 export default function SearchScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const params = useAppLocalSearchParams<{ q?: string }>();
@@ -51,12 +53,12 @@ export default function SearchScreen() {
       setItems(res.items);
     } catch (e) {
       if (isUnauthorizedError(e)) return;
-      setError(e instanceof Error ? e.message : '搜索失败');
+      setError(e instanceof Error ? e.message : t('search.searchFailed'));
       setItems([]);
     } finally {
       setLoading(false);
     }
-  }, [keyword, scope]);
+  }, [keyword, scope, t]);
 
   useEffect(() => {
     const t = setTimeout(search, 300);
@@ -74,9 +76,9 @@ export default function SearchScreen() {
   };
 
   const categories = React.useMemo(() => {
-    const list = getSearchCategories();
-    return Array.isArray(list) && list.length > 0 ? list : [{ key: 'all', label: '全部', searchable: true }];
-  }, []);
+    const list = getSearchCategories(t);
+    return Array.isArray(list) && list.length > 0 ? list : [{ key: 'all', labelKey: 'search.categoryAll', searchable: true, label: t('search.categoryAll') }];
+  }, [t]);
   const categoryKeys = React.useMemo(() => new Set(categories.map((c) => c.key)), [categories]);
   useEffect(() => {
     if (!categoryKeys.has(scope)) setScope('all');
@@ -95,7 +97,7 @@ export default function SearchScreen() {
           <IconFA name="search" size={18} color={Theme.textPlaceholder} style={styles.searchIcon} />
           <SafeTextInput
             style={styles.searchInput}
-            placeholder="搜索"
+            placeholder={t('search.placeholder')}
             placeholderTextColor={Theme.textPlaceholder}
             value={keyword}
             onChangeText={setKeyword}
@@ -105,7 +107,7 @@ export default function SearchScreen() {
           />
         </View>
         <Pressable onPress={handleCancel} style={styles.cancelBtn} hitSlop={8}>
-          <Text style={styles.cancelText}>取消</Text>
+          <Text style={styles.cancelText}>{t('search.cancel')}</Text>
         </Pressable>
       </View>
 
@@ -134,7 +136,7 @@ export default function SearchScreen() {
         {showQuickEntry && quickRoute ? (
           <View style={styles.quickEntry}>
             <Pressable style={styles.quickBtn} onPress={() => handleQuickEntry(quickRoute)}>
-              <Text style={styles.quickBtnText}>进入{cat?.label}</Text>
+              <Text style={styles.quickBtnText}>{t('search.enterCategory', { label: cat?.label ?? t('search.all') })}</Text>
             </Pressable>
             {cat?.quickEntryHint ? (
               <Text style={styles.quickEntryHint}>{cat.quickEntryHint}</Text>
@@ -150,18 +152,18 @@ export default function SearchScreen() {
           </View>
         ) : !kw ? (
           <View style={styles.centered}>
-            <Text style={styles.emptyText}>输入关键词搜索</Text>
+            <Text style={styles.emptyText}>{t('search.inputHint')}</Text>
           </View>
         ) : items.length === 0 ? (
           <View style={styles.centered}>
             <Text style={styles.emptyText}>
               {isNonSearchableScope && cat?.quickEntryHint
-                ? `该模块暂不支持关键词搜索。${cat.quickEntryHint}`
+                ? t('search.moduleNoSearch', { hint: cat.quickEntryHint })
                 : scope === 'report'
-                  ? '未找到匹配的汇报（可搜日报、周报、模板名、标题）'
+                  ? t('search.reportEmpty')
                   : scope === 'meeting'
-                    ? '未找到匹配的会议室或预约（可搜名称、位置、会议主题）'
-                    : '未找到相关结果'}
+                    ? t('search.meetingEmpty')
+                    : t('search.noResult')}
             </Text>
           </View>
         ) : (

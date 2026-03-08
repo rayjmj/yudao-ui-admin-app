@@ -13,6 +13,7 @@ import {
   FlatList,
   TouchableOpacity,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
@@ -25,11 +26,11 @@ import {
 
 const MEETING_TEAL = '#0d9488';
 
-const STATUS_MAP: Record<number, string> = {
-  0: '已取消',
-  1: '已预约',
-  2: '已签到',
-  3: '已结束',
+const STATUS_KEYS: Record<number, string> = {
+  0: 'meeting.statusCancelled',
+  1: 'meeting.statusBooked',
+  2: 'meeting.statusSigned',
+  3: 'meeting.statusEnded',
 };
 
 function formatDateTime(s: string): string {
@@ -67,6 +68,7 @@ function canSignIn(item: MeetingBookingVO): boolean {
 }
 
 export default function MyBookingsScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<MeetingBookingVO[]>([]);
@@ -98,14 +100,14 @@ export default function MyBookingsScreen() {
         }
         setTotal(tot);
       } catch (e: any) {
-        Alert.alert('加载失败', e?.message || '无法获取预约列表');
+        Alert.alert(t('meeting.loadFailed'), e?.message || t('meeting.retryLater'));
       } finally {
         setLoading(false);
         setRefreshing(false);
         setLoadingMore(false);
       }
     },
-    [pageNo]
+    [pageNo, t]
   );
 
   useEffect(() => {
@@ -123,17 +125,17 @@ export default function MyBookingsScreen() {
 
   const handleCancel = (item: MeetingBookingVO) => {
     if (!canCancel(item)) return;
-    Alert.alert('取消预约', `确定取消「${item.title}」吗？`, [
-      { text: '不了', style: 'cancel' },
+    Alert.alert(t('meeting.cancelBooking'), t('meeting.cancelConfirm', { title: item.title || t('meeting.noTitle') }), [
+      { text: t('meeting.cancelNo'), style: 'cancel' },
       {
-        text: '确定取消',
+        text: t('meeting.confirmCancel'),
         style: 'destructive',
         onPress: async () => {
           try {
             await cancelBooking(item.id);
             setList((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 0 } : x)));
           } catch (e: any) {
-            Alert.alert('取消失败', e?.message || '请稍后重试');
+            Alert.alert(t('meeting.cancelFailed'), e?.message || t('meeting.retryLater'));
           }
         },
       },
@@ -146,7 +148,7 @@ export default function MyBookingsScreen() {
       await signInBooking(item.id);
       setList((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 2 } : x)));
     } catch (e: any) {
-      Alert.alert('签到失败', e?.message || '请稍后重试');
+      Alert.alert(t('meeting.signInFailed'), e?.message || t('meeting.retryLater'));
     }
   };
 
@@ -163,7 +165,7 @@ export default function MyBookingsScreen() {
           >
             <Text style={styles.backArrow}>{'‹'}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>我的预约</Text>
+          <Text style={styles.headerTitle}>{t('meeting.myBookings')}</Text>
           {/* 右侧占位，保持标题居中 */}
           <View style={styles.backBtn} />
         </View>
@@ -183,7 +185,7 @@ export default function MyBookingsScreen() {
           onEndReachedThreshold={0.3}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Text style={styles.emptyText}>暂无预约</Text>
+              <Text style={styles.emptyText}>{t('meeting.noBookings')}</Text>
             </View>
           }
           ListFooterComponent={
@@ -201,24 +203,24 @@ export default function MyBookingsScreen() {
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>{item.title}</Text>
                 {item.roomName && (
-                  <Text style={styles.cardRoom}>会议室：{item.roomName}</Text>
+                  <Text style={styles.cardRoom}>{t('meeting.roomLabel')}{item.roomName}</Text>
                 )}
                 <Text style={styles.cardTime}>
                   {formatDateTime(item.startTime)} — {formatDateTime(item.endTime)}
                 </Text>
                 <View style={styles.cardRow}>
                   <Text style={[styles.status, effectiveStatus === 1 || effectiveStatus === 2 ? styles.statusBooked : styles.statusOther]}>
-                    {STATUS_MAP[effectiveStatus] ?? '未知'}
+                    {t(STATUS_KEYS[effectiveStatus] ?? 'common.unknown')}
                   </Text>
                   <View style={styles.actionRow}>
                     {showSignIn && (
                       <Pressable onPress={() => handleSignIn(item)} style={styles.signInBtn}>
-                        <Text style={styles.signInBtnText}>签到</Text>
+                        <Text style={styles.signInBtnText}>{t('meeting.signIn')}</Text>
                       </Pressable>
                     )}
                     {showCancel && (
                       <Pressable onPress={() => handleCancel(item)} style={styles.cancelBtn}>
-                        <Text style={styles.cancelBtnText}>取消预约</Text>
+                        <Text style={styles.cancelBtnText}>{t('meeting.cancelBooking')}</Text>
                       </Pressable>
                     )}
                   </View>

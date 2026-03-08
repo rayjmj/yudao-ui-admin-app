@@ -2,9 +2,20 @@
  * App 初始化时的三项授权：推送通知、位置、使用无线数据
  * 按顺序依次弹出，其他权限（相机、相册、麦克风等）在各自模块打开时再请求
  */
+import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { config } from '@/src/config';
-import { registerForPushNotificationsAsync } from './notificationSetup';
+
+const isHarmony = (Platform as { OS: string }).OS === 'harmony';
+
+async function registerForPush(): Promise<string | null> {
+  if (isHarmony) {
+    const { registerForPushNotificationsAsync } = await import('./notificationSetup.harmony');
+    return registerForPushNotificationsAsync();
+  }
+  const { registerForPushNotificationsAsync } = await import('./notificationSetup');
+  return registerForPushNotificationsAsync();
+}
 
 /** 触发网络访问，以唤起 iOS 国行「是否允许使用无线局域网与蜂窝数据」系统弹窗（需在 App 内尽早调用） */
 export async function triggerNetworkPermissionPrompt(): Promise<void> {
@@ -39,7 +50,7 @@ const DELAY_AFTER_LOCATION_MS = 1000;
  */
 export async function requestInitPermissions(): Promise<void> {
   try {
-    await registerForPushNotificationsAsync();
+    await registerForPush();
   } catch {
     // 忽略
   }

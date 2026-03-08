@@ -8,6 +8,7 @@ import { SafeAreaViewPackage } from '@react-native-oh-tpl/react-native-safe-area
 import { WebViewPackage } from '@react-native-oh-tpl/react-native-webview/ts';
 import { ImagePickerViewPackage } from '@react-native-oh-tpl/react-native-image-picker/ts';
 import { AudioPackage } from './audio/AudioPackage';
+import { HuaweiPushPackage } from './huaweiPush/HuaweiPushPackage';
 
 export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
   return [
@@ -17,5 +18,6 @@ export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
     new WebViewPackage(ctx),
     new ImagePickerViewPackage(ctx),
     new AudioPackage(ctx),
+    new HuaweiPushPackage(ctx),
   ];
 }

@@ -20,10 +20,13 @@ function toArray<T>(x: T[] | { list?: T[]; records?: T[] } | null | undefined): 
   return [];
 }
 
-/** 获取流程分类精简列表 */
-export async function getCategorySimpleList(): Promise<CategorySimple[]> {
+/** 获取流程分类精简列表（传 lang 时后端返回多语言 name） */
+export async function getCategorySimpleList(params?: { lang?: string }): Promise<CategorySimple[]> {
+  const q: Record<string, string | undefined> = {};
+  if (params?.lang) q.lang = params.lang;
   const res = await get<CategorySimple[] | { list?: CategorySimple[]; records?: CategorySimple[] }>(
-    '/bpm/category/simple-list'
+    '/bpm/category/simple-list',
+    q
   );
   return toArray(res);
 }

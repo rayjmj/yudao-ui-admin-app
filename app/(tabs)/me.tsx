@@ -1,19 +1,21 @@
 import { StyleSheet, Pressable, Alert } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Text, View } from '@/components/Themed';
 import { Theme } from '@/constants/theme';
 import { clearAuth, isLoggedIn } from '@/src/store/auth';
 
 export default function MeScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
 
   const handleLogout = () => {
-    Alert.alert('确认退出', '确定要退出登录吗？', [
-      { text: '取消', style: 'cancel' },
+    Alert.alert(t('settings.logoutConfirm'), t('settings.logoutMessage'), [
+      { text: t('settings.cancel'), style: 'cancel' },
       {
-        text: '退出',
+        text: t('me.logoutBtn'),
         style: 'destructive',
-          onPress: async () => {
+        onPress: async () => {
           await clearAuth();
           if (typeof router.replace === 'function') router.replace('/login');
         },
@@ -23,15 +25,15 @@ export default function MeScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>我</Text>
-      <Text style={styles.subtitle}>个人设置与账号</Text>
+      <Text style={styles.title}>{t('me.title')}</Text>
+      <Text style={styles.subtitle}>{t('me.subtitle')}</Text>
       {isLoggedIn() && (
         <>
           <Pressable style={styles.menuBtn} onPress={() => router.push('/notify')}>
-            <Text style={styles.menuText}>站内信</Text>
+            <Text style={styles.menuText}>{t('me.inbox')}</Text>
           </Pressable>
           <Pressable style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={styles.logoutText}>退出登录</Text>
+            <Text style={styles.logoutText}>{t('me.logout')}</Text>
           </Pressable>
         </>
       )}

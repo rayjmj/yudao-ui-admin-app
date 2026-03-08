@@ -1,6 +1,7 @@
 /**
- * 纯瓦片拼接地图组件（使用高德瓦片，国内 CDN 快速）
- * 直接用 <img> 拼接瓦片，不依赖任何外部 JS 库或 WebGL
+ * 纯瓦片拼接地图组件
+ * 国内：高德瓦片 + GCJ02（CDN 快速）
+ * 海外 / iOS：OpenStreetMap 瓦片 + WGS84（全球可用，解决 iOS 空白）
  */
 import React, { useMemo } from 'react';
 import { StyleSheet, View, Dimensions } from 'react-native';
@@ -13,6 +14,11 @@ type Props = {
   width?: number;
   height?: number;
 };
+
+/** 粗略判断是否在中国境内（高德瓦片覆盖范围） */
+function isInChina(lat: number, lng: number): boolean {
+  return lat >= 18 && lat <= 54 && lng >= 73 && lng <= 135;
+}
 
 function wgs84ToGcj02(lat: number, lng: number): [number, number] {
   const a = 6378245.0;
@@ -45,7 +51,8 @@ function transformLng(x: number, y: number): number {
 }
 
 function buildTileHTML(wgsLat: number, wgsLng: number, zoom: number, w: number, h: number): string {
-  const [lat, lng] = wgs84ToGcj02(wgsLat, wgsLng);
+  const inChina = isInChina(wgsLat, wgsLng);
+  const [lat, lng] = inChina ? wgs84ToGcj02(wgsLat, wgsLng) : [wgsLat, wgsLng];
 
   const n = Math.pow(2, zoom);
   const xExact = ((lng + 180) / 360) * n;
@@ -68,8 +75,6 @@ function buildTileHTML(wgsLat: number, wgsLng: number, zoom: number, w: number, 
   const originX = w / 2 - (tileX - startCol) * TILE - offsetX;
   const originY = h / 2 - (tileY - startRow) * TILE - offsetY;
 
-  const servers = ['wprd01', 'wprd02', 'wprd03', 'wprd04'];
-
   let imgs = '';
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -78,8 +83,9 @@ function buildTileHTML(wgsLat: number, wgsLng: number, zoom: number, w: number, 
       if (ty < 0 || ty >= n) continue;
       const left = originX + c * TILE;
       const top = originY + r * TILE;
-      const srv = servers[(tx + ty) % servers.length];
-      const url = `https://${srv}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=${tx}&y=${ty}&z=${zoom}`;
+      const url = inChina
+        ? `https://wprd0${((tx + ty) % 4) + 1}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=${tx}&y=${ty}&z=${zoom}`
+        : `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
       imgs += `<img src="${url}" style="position:absolute;left:${left}px;top:${top}px;width:${TILE}px;height:${TILE}px;" onerror="this.style.background='#E8EDF2'">`;
     }
   }
@@ -87,7 +93,7 @@ function buildTileHTML(wgsLat: number, wgsLng: number, zoom: number, w: number, 
   const cx = w / 2;
   const cy = h / 2;
 
-  return `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -105,6 +111,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#E8EDF2;-webkit-user
 </style>
 </head>
 <body><div id="m">${imgs}<div class="pin-ring"></div><div class="pin"><div class="pin-pulse"></div><div class="pin-dot"></div></div><div class="grad"></div></div></body></html>`;
+  return html;
 }
 
 export function StaticTileMap({
@@ -117,10 +124,13 @@ export function StaticTileMap({
   const w = width ?? Dimensions.get('window').width;
   const h = height ?? 200;
 
-  const html = useMemo(
-    () => buildTileHTML(latitude, longitude, zoom, w, h),
-    [latitude, longitude, zoom, w, h],
-  );
+  const { html, baseUrl } = useMemo(() => {
+    const inChina = isInChina(latitude, longitude);
+    return {
+      html: buildTileHTML(latitude, longitude, zoom, w, h),
+      baseUrl: inChina ? 'https://is.autonavi.com/' : 'https://tile.openstreetmap.org/',
+    };
+  }, [latitude, longitude, zoom, w, h]);
 
   const containerStyle = useMemo(
     () => [styles.container, { width: w, height: h }],
@@ -130,7 +140,7 @@ export function StaticTileMap({
   return (
     <View style={containerStyle}>
       <WebView
-        source={{ html, baseUrl: 'https://is.autonavi.com/' }}
+        source={{ html, baseUrl }}
         style={StyleSheet.absoluteFill}
         scrollEnabled={false}
         bounces={false}

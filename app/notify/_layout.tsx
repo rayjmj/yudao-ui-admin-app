@@ -1,10 +1,11 @@
 import { Stack } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** 与聊天页 room/[roomId] 一致的自定义 Header（无系统白底） */
-function NotifyHeader({ title = '工作通知' }: { title?: string }) {
+function NotifyHeader({ title }: { title?: string }) {
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
@@ -20,7 +21,7 @@ function NotifyHeader({ title = '工作通知' }: { title?: string }) {
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>
-          {title}
+          {title ?? ''}
         </Text>
         <View style={styles.headerBack} />
       </View>
@@ -61,20 +62,21 @@ const styles = StyleSheet.create({
 });
 
 export default function NotifyLayout() {
+  const { t } = useTranslation();
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen
         name="index"
         options={{
           headerShown: true,
-          header: () => <NotifyHeader />,
+          header: () => <NotifyHeader title={t('notify.title')} />,
         }}
       />
       <Stack.Screen
         name="detail/[id]"
         options={{
           headerShown: true,
-          header: () => <NotifyHeader title="通知详情" />,
+          header: () => <NotifyHeader title={t('notify.detailTitle')} />,
         }}
       />
     </Stack>

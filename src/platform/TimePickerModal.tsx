@@ -1,8 +1,9 @@
 /**
- * 时间选择弹层：iOS/Android 用 react-native-paper-dates，鸿蒙用 TimePickerWheel
+ * 时间选择弹层：iOS/Android 用 react-native-paper-dates，鸿蒙用 TimePickerWheel；支持多语言
  */
 import React from 'react';
 import { Platform, Modal, View, Pressable, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import TimePickerWheel from '@/src/components/TimePickerWheel';
 
 export interface TimePickerModalProps {
@@ -14,10 +15,13 @@ export interface TimePickerModalProps {
 }
 
 function TimePickerModalExpo(props: TimePickerModalProps) {
-  const { TimePickerModal, registerTranslation, zh } = require('react-native-paper-dates');
+  const { TimePickerModal, registerTranslation, zh, ja } = require('react-native-paper-dates');
   registerTranslation('zh', zh);
+  registerTranslation('ja', ja);
+  const { t, i18n } = useTranslation();
 
-  const { visible, title = '选择时间', value, onConfirm, onClose } = props;
+  const { visible, title, value, onConfirm, onClose } = props;
+  const locale = i18n.language?.startsWith('ja') ? 'ja' : i18n.language?.startsWith('en') ? 'en' : 'zh';
 
   return (
     <TimePickerModal
@@ -29,10 +33,10 @@ function TimePickerModalExpo(props: TimePickerModalProps) {
       }}
       hours={value.hours}
       minutes={value.minutes}
-      label={title}
-      cancelLabel="取消"
-      confirmLabel="确定"
-      locale="zh"
+      label={title ?? t('common.selectTime')}
+      cancelLabel={t('common.cancel')}
+      confirmLabel={t('common.confirm')}
+      locale={locale}
       use24HourClock
       uppercase={false}
     />
@@ -40,7 +44,8 @@ function TimePickerModalExpo(props: TimePickerModalProps) {
 }
 
 function TimePickerModalHarmony(props: TimePickerModalProps) {
-  const { visible, title = '选择时间', value, onConfirm, onClose } = props;
+  const { t } = useTranslation();
+  const { visible, title, value, onConfirm, onClose } = props;
   if (!visible) return null;
 
   return (
@@ -48,9 +53,9 @@ function TimePickerModalHarmony(props: TimePickerModalProps) {
       <Pressable style={styles.overlay} onPress={onClose}>
         <View style={styles.wrapper} onStartShouldSetResponder={() => true}>
           <TimePickerWheel
-            label={title}
+            label={title ?? t('common.selectTime')}
             value={value}
-            saveLabel="确定"
+            saveLabel={t('common.confirm')}
             onConfirm={onConfirm}
             onDismiss={onClose}
           />

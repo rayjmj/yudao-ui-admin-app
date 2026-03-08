@@ -3,10 +3,15 @@
  * 预加载 FontAwesome、Ionicons 字体，使鸿蒙端图标与 iOS/Android 一致。
  */
 import React, { useEffect, useRef } from 'react';
+import { initI18n, getSavedLocale } from './src/i18n';
+import i18n from 'i18next';
 import { View } from 'react-native';
+
+initI18n();
+
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer, type LinkingOptions } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native';
 import { AuthProvider, useAuth } from './app-harmony/contexts/AuthContext.harmony';
 import { RootNavigator } from './app-harmony/navigation/RootNavigator';
 import { SwipeMenuProvider } from './src/contexts/SwipeMenuContext';
@@ -14,6 +19,12 @@ import { SidebarProvider } from './src/contexts/SidebarContext';
 import { CloudUploadProvider } from './src/contexts/CloudUploadContext';
 import Sidebar from './components/Sidebar';
 import { requestInitPermissions } from './src/utils/initPermissions';
+import { addNotificationResponseListener, checkPendingNotificationExtrasOnReady } from './src/utils/notificationSetup.harmony';
+import { setHarmonyNavigationRef } from './src/platform/harmonyNavigationRef';
+
+initI18n();
+
+const navigationRef = createNavigationContainerRef();
 
 const linking: LinkingOptions<any> = {
   prefixes: ['yudaouiadminapp://'],
@@ -45,13 +56,32 @@ function AppInner() {
   const permRequested = useRef(false);
 
   useEffect(() => {
+    getSavedLocale().then((lng) => {
+      if (lng) i18n.changeLanguage(lng);
+    });
+  }, []);
+
+  useEffect(() => {
     if (!authReady || permRequested.current) return;
     permRequested.current = true;
     requestInitPermissions();
   }, [authReady]);
 
+  useEffect(() => {
+    setHarmonyNavigationRef(navigationRef as never);
+    const remove = addNotificationResponseListener();
+    return () => {
+      setHarmonyNavigationRef(null);
+      remove();
+    };
+  }, []);
+
   return (
-    <NavigationContainer linking={linking}>
+    <NavigationContainer
+      ref={navigationRef}
+      linking={linking}
+      onReady={checkPendingNotificationExtrasOnReady}
+    >
       <CloudUploadProvider>
         <SidebarProvider>
           <SwipeMenuProvider>

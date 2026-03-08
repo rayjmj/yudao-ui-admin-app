@@ -1,22 +1,35 @@
 /**
- * 协议展示页 — 软件许可及服务协议 / 隐私政策（登录页链接打开）
+ * 协议展示页 — 支持任意 type，由 Web 协议管理维护
+ * 软件许可及服务协议、隐私政策、联系人权限、个人信息与权限、个人信息收集清单、第三方信息共享清单等
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
+  ScrollView,
   StyleSheet,
   ActivityIndicator,
   Pressable,
   Platform,
   Linking,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Theme } from '@/constants/theme';
+import { config } from '@/src/config';
 import { getAgreementByType, type AgreementVO } from '@/src/services/system/agreement';
+
+const AGREEMENT_TYPE_KEYS: Record<string, string> = {
+  privacy_policy: 'agreement.privacy_policy',
+  software_agreement: 'agreement.software_agreement',
+  privacy_contacts: 'settings.contactsPermission',
+  privacy_info: 'settings.privacyInfo',
+  privacy_collection: 'settings.privacyCollection',
+  privacy_third_party: 'settings.privacyThirdParty',
+};
 
 const PAGE_HTML_HEAD = `<!DOCTYPE html>
 <html>
@@ -46,23 +59,35 @@ const PAGE_HTML_TAIL = `
 </html>
 `;
 
-function buildFullPageHtml(title: string, content: string): string {
-  const bodyContent = content?.trim() ? content : '<p class="empty-hint">暂无协议内容</p>';
-  return PAGE_HTML_HEAD + '<div class="title">' + title + '</div>' + '<div class="body">' + bodyContent + '</div>' + PAGE_HTML_TAIL;
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildFullPageHtml(title: string, content: string, emptyHint: string): string {
+  const bodyContent = content?.trim() ? content : '<p class="empty-hint">' + escapeHtml(emptyHint) + '</p>';
+  return PAGE_HTML_HEAD + '<div class="title">' + escapeHtml(title) + '</div>' + '<div class="body">' + bodyContent + '</div>' + PAGE_HTML_TAIL;
 }
 
 export default function AgreementScreen() {
+  const { t } = useTranslation();
   const { type } = useAppLocalSearchParams<{ type?: string }>();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState<AgreementVO | null>(null);
   const [loading, setLoading] = useState(true);
-  const webViewRef = useRef<WebView>(null);
+  const [webViewError, setWebViewError] = useState(false);
 
-  const agreementType = type === 'privacy_policy' ? 'privacy_policy' : 'software_agreement';
-  const title = type === 'privacy_policy' ? '隐私政策' : '软件许可及服务协议';
+  const agreementType = type && type.trim() ? type.trim() : 'software_agreement';
+  const titleKey = AGREEMENT_TYPE_KEYS[agreementType];
+  const title = titleKey ? t(titleKey) : agreementType;
 
   useEffect(() => {
+    setWebViewError(false);
     (async () => {
       try {
         const data = await getAgreementByType(agreementType);
@@ -105,7 +130,7 @@ export default function AgreementScreen() {
           <View style={styles.headerRight} />
         </View>
         <View style={styles.centeredContent}>
-          <Text style={styles.emptyText}>协议不存在或加载失败</Text>
+          <Text style={styles.emptyText}>{t('agreement.loadFailed')}</Text>
         </View>
       </View>
     );
@@ -113,22 +138,13 @@ export default function AgreementScreen() {
 
   const contentStr = typeof detail.content === 'string' ? detail.content : '';
   const contentLen = contentStr.length;
-  const html = buildFullPageHtml(detail.title ?? title, contentStr);
+  const html = buildFullPageHtml(detail.title ?? title, contentStr, t('agreement.emptyContent'));
 
-  const BLANK_HTML =
-    '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>';
-  const webViewSource =
-    Platform.OS === 'ios'
-      ? { uri: 'data:text/html;charset=utf-8,' + encodeURIComponent(BLANK_HTML) }
-      : { html };
+  // 统一使用 html 源，避免 iOS 上 data URI + injectJavaScript 大内容导致崩溃（与公告详情一致）
+  const apiBase = config.API_BASE_URL.replace(/\/admin-api\/?$/, '') + '/';
+  const webViewSource = { html, baseUrl: apiBase };
 
-  const handleLoadEnd = () => {
-    if (Platform.OS !== 'ios' || contentLen === 0) return;
-    const script = `(function(){document.open();document.write(${JSON.stringify(html)});document.close();})();`;
-    setTimeout(() => {
-      webViewRef.current?.injectJavaScript(script);
-    }, 50);
-  };
+  const handleLoadEnd = () => { /* 加载完成 */ };
 
   const handleShouldStartLoadWithRequest = (request: {
     nativeEvent?: { url: string; navigationType?: string };
@@ -148,6 +164,8 @@ export default function AgreementScreen() {
     return true;
   };
 
+  const showOpenSettings = agreementType === 'privacy_contacts';
+
   return (
     <View style={styles.page}>
       <View style={[styles.safeTop, { height: insets.top }]} />
@@ -158,14 +176,20 @@ export default function AgreementScreen() {
         <Text style={styles.headerTitle}>{detail.title ?? title}</Text>
         <View style={styles.headerRight} />
       </View>
-      {contentLen === 0 ? (
+      {contentLen === 0 || webViewError ? (
         <View style={styles.fallback}>
           <Text style={styles.fallbackTitle}>{detail.title ?? title}</Text>
-          <Text style={styles.fallbackHint}>暂无协议内容</Text>
+          <Text style={styles.fallbackHint}>
+            {webViewError ? t('agreement.contentLoadFailed') : t('agreement.emptyContent')}
+          </Text>
+          {webViewError && contentLen > 0 ? (
+            <ScrollView style={styles.fallbackScroll}>
+              <Text style={styles.fallbackBody}>{contentStr}</Text>
+            </ScrollView>
+          ) : null}
         </View>
       ) : (
         <WebView
-          ref={webViewRef}
           key={`agreement-${agreementType}-${detail.id}`}
           source={webViewSource}
           originWhitelist={['*', 'data:']}
@@ -173,8 +197,19 @@ export default function AgreementScreen() {
           scrollEnabled
           mixedContentMode="compatibility"
           onLoadEnd={handleLoadEnd}
+          onError={() => setWebViewError(true)}
           onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
         />
+      )}
+      {showOpenSettings && (
+        <View style={[styles.openSettingsBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <Pressable
+            style={({ pressed }) => [styles.openSettingsBtn, pressed && styles.openSettingsBtnPressed]}
+            onPress={() => Linking.openSettings()}
+          >
+            <Text style={styles.openSettingsBtnText}>{t('agreement.openSettings')}</Text>
+          </Pressable>
+        </View>
       )}
     </View>
   );
@@ -202,4 +237,25 @@ const styles = StyleSheet.create({
   fallback: { flex: 1, padding: 16, backgroundColor: '#f5f8fa' },
   fallbackTitle: { fontSize: 20, fontWeight: '600', color: '#191919', marginBottom: 8 },
   fallbackHint: { fontSize: 14, color: '#999' },
+  fallbackScroll: { flex: 1, marginTop: 12 },
+  fallbackBody: { fontSize: 16, lineHeight: 24, color: '#333' },
+  openSettingsBar: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingBottom: 24,
+    backgroundColor: '#fff',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#eee',
+  },
+  openSettingsBtn: {
+    flex: 1,
+    height: 44,
+    backgroundColor: Theme.primary,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  openSettingsBtnPressed: { opacity: 0.9 },
+  openSettingsBtnText: { fontSize: 16, fontWeight: '600', color: '#fff' },
 });

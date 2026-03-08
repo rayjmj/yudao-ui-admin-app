@@ -12,6 +12,7 @@ import {
   Alert,
   Switch,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +26,7 @@ import {
 import { getUser, type SystemUserVO } from '@/src/services/systemUser';
 
 export default function RoomDetailScreen() {
+  const { t } = useTranslation();
   const { roomId, roomType, name, otherUserId } = useAppLocalSearchParams<{
     roomId: string;
     roomType?: string;
@@ -39,7 +41,7 @@ export default function RoomDetailScreen() {
   const [remind, setRemind] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const displayName = name || '会话';
+  const displayName = name || t('im.defaultChatName');
 
   useEffect(() => {
     const uid = otherUserId ? parseInt(otherUserId, 10) : null;
@@ -120,21 +122,21 @@ export default function RoomDetailScreen() {
         params: { preselectedIds: String(otherUser.id) },
       } as any);
     } else {
-      Alert.alert('提示', '暂无法发起群聊');
+      Alert.alert(t('common.tip'), t('im.cannotCreateGroup'));
     }
   };
 
   const onClearHistory = () => {
     Alert.alert(
-      '清空聊天记录',
-      '清空后无法恢复，确定清空吗？',
+      t('im.clearHistory'),
+      t('im.clearHistoryConfirm'),
       [
-        { text: '取消', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: '清空',
+          text: t('im.clear'),
           style: 'destructive',
           onPress: () => {
-            Alert.alert('提示', '已清空本地聊天记录');
+            Alert.alert(t('common.tip'), t('im.clearedLocal'));
           },
         },
       ]
@@ -148,9 +150,9 @@ export default function RoomDetailScreen() {
           <Pressable onPress={() => router.back()} style={styles.headerBack}>
             <IconIon name="chevron-back" size={26} color="#000" />
           </Pressable>
-          <Text style={styles.headerTitle}>聊天详情</Text>
+          <Text style={styles.headerTitle}>{t('im.chatDetail')}</Text>
         </View>
-        <Text style={styles.errorText}>缺少会话信息</Text>
+        <Text style={styles.errorText}>{t('im.missingRoomInfo')}</Text>
       </View>
     );
   }
@@ -164,7 +166,7 @@ export default function RoomDetailScreen() {
         <Pressable onPress={() => router.back()} style={styles.headerBack}>
           <IconIon name="chevron-back" size={26} color="#000" />
         </Pressable>
-        <Text style={styles.headerTitle}>聊天详情</Text>
+        <Text style={styles.headerTitle}>{t('im.chatDetail')}</Text>
       </View>
 
       <ScrollView
@@ -211,7 +213,7 @@ export default function RoomDetailScreen() {
         {/* 查找聊天内容 */}
         <View style={styles.section}>
           <Pressable style={styles.row} onPress={openFindInChat}>
-            <Text style={styles.rowLabel}>查找聊天内容</Text>
+            <Text style={styles.rowLabel}>{t('im.findChatContent')}</Text>
             <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
           </Pressable>
         </View>
@@ -219,15 +221,15 @@ export default function RoomDetailScreen() {
         {/* 消息免打扰、置顶、提醒 */}
         <View style={styles.section}>
           <View style={[styles.row, styles.rowBorder]}>
-            <Text style={styles.rowLabel}>消息免打扰</Text>
+            <Text style={styles.rowLabel}>{t('im.muteNotifications')}</Text>
             <Switch value={mute} onValueChange={onMuteChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
           </View>
           <View style={[styles.row, styles.rowBorder]}>
-            <Text style={styles.rowLabel}>置顶聊天</Text>
+            <Text style={styles.rowLabel}>{t('im.pinChat')}</Text>
             <Switch value={pin} onValueChange={onPinChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
           </View>
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>提醒</Text>
+            <Text style={styles.rowLabel}>{t('im.remind')}</Text>
             <Switch value={remind} onValueChange={onRemindChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
           </View>
         </View>
@@ -235,7 +237,7 @@ export default function RoomDetailScreen() {
         {/* 清空聊天记录 */}
         <View style={styles.section}>
           <Pressable style={styles.row} onPress={onClearHistory}>
-            <Text style={styles.rowLabel}>清空聊天记录</Text>
+            <Text style={styles.rowLabel}>{t('im.clearHistory')}</Text>
           </Pressable>
         </View>
 

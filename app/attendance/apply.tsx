@@ -9,6 +9,7 @@ import {
   View, Text, Pressable, ScrollView, StyleSheet,
   Alert,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getProcessDefinitionList } from '@/src/services/bpm/definition';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -18,12 +19,12 @@ import { IconFA } from '@/src/platform/IconFA';
 
 const BLUE = '#1E6FFF';
 
-const APPLY_TYPES: { key: string; iconName: string; name: string; color: string }[] = [
-  { key: 'leave', iconName: 'calendar-o', name: '请假', color: '#4A90D9' },
-  { key: 'outside', iconName: 'building-o', name: '外出', color: '#F5A623' },
-  { key: 'trip', iconName: 'plane', name: '出差', color: '#7B68EE' },
-  { key: 'overtime', iconName: 'clock-o', name: '加班', color: '#4ECDC4' },
-  { key: 'correction', iconName: 'pencil-square-o', name: '补卡申请', color: '#6C5CE7' },
+const APPLY_TYPE_KEYS: { key: string; iconName: string; i18nKey: string; color: string }[] = [
+  { key: 'leave', iconName: 'calendar-o', i18nKey: 'leave', color: '#4A90D9' },
+  { key: 'outside', iconName: 'building-o', i18nKey: 'outside', color: '#F5A623' },
+  { key: 'trip', iconName: 'plane', i18nKey: 'trip', color: '#7B68EE' },
+  { key: 'overtime', iconName: 'clock-o', i18nKey: 'overtime', color: '#4ECDC4' },
+  { key: 'correction', iconName: 'pencil-square-o', i18nKey: 'correctionApply', color: '#6C5CE7' },
 ];
 
 // 考勤申请类型与流程 key 的对应（需与 Web 端流程模型 key 一致，见 docs/ATTENDANCE_BPM_SETUP.md）
@@ -38,6 +39,7 @@ const ATTENDANCE_PROCESS_KEYS: Record<string, string> = {
 // ─── 主组件 ─────────────────────────────────────────────────────
 
 export default function ApplyScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useAppRouter();
 
@@ -75,25 +77,12 @@ export default function ApplyScreen() {
       router.push(`/approval/create/${definitionId}` as any);
       return;
     }
-    const titles: Record<string, string> = {
-      leave: '请假申请',
-      outside: '外出申请',
-      trip: '出差申请',
-      overtime: '加班申请',
-      correction: '补卡申请',
-    };
-    const messages: Record<string, string> = {
-      leave: '将跳转到审批流程创建请假单',
-      outside: '将跳转到审批流程创建外出单',
-      trip: '将跳转到审批流程创建出差单',
-      overtime: '将跳转到审批流程创建加班单',
-      correction: '将跳转到审批流程创建补卡单',
-    };
-    const title = titles[key] ?? '申请';
-    const msg = messages[key] ?? '将跳转到审批流程';
+    const titleKey: Record<string, string> = { leave: 'applyLeave', outside: 'applyOutside', trip: 'applyTrip', overtime: 'applyOvertime', correction: 'applyCorrection' };
+    const title = t('attendance.' + (titleKey[key] ?? 'applyNavConfirm'));
+    const msg = t('attendance.applyNavConfirm');
     Alert.alert(title, msg, [
-      { text: '取消' },
-      { text: '去创建', onPress: () => router.push('/approval' as any) },
+      { text: t('settings.cancel') },
+      { text: t('attendance.goCreate'), onPress: () => router.push('/approval' as any) },
     ]);
   };
 
@@ -106,7 +95,7 @@ export default function ApplyScreen() {
         <Pressable onPress={() => (router as { back?: () => void }).back?.()} style={s.headerBack} hitSlop={12}>
           <Text style={s.headerBackIcon}>{'‹'}</Text>
         </Pressable>
-        <Text style={s.headerTitle}>申请</Text>
+        <Text style={s.headerTitle}>{t('attendance.headerApply')}</Text>
         <View style={s.headerRight} />
       </View>
 
@@ -114,23 +103,23 @@ export default function ApplyScreen() {
         {/* ─── 我的申请（右上角「申请记录」跳审批-已提交） ─── */}
         <View style={s.section}>
           <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>我的申请</Text>
+            <Text style={s.sectionTitle}>{t('attendance.myApply')}</Text>
             <Pressable
               style={s.sectionRecordBtn}
               onPress={() => router.push({ pathname: '/approval', params: { tab: 'submitted' } } as any)}
               hitSlop={8}
             >
-              <Text style={s.sectionRecordText}>申请记录</Text>
+              <Text style={s.sectionRecordText}>{t('attendance.applyRecords')}</Text>
               <Text style={s.sectionRecordArrow}>›</Text>
             </Pressable>
           </View>
           <View style={s.applyGrid}>
-            {APPLY_TYPES.map(item => (
+            {APPLY_TYPE_KEYS.map(item => (
               <Pressable key={item.key} style={s.applyItem} onPress={() => handleApplyType(item.key)}>
                 <View style={[s.applyIcon, { backgroundColor: item.color + '18' }]}>
                   <IconFA name={item.iconName} size={24} color={item.color} />
                 </View>
-                <Text style={s.applyName}>{item.name}</Text>
+                <Text style={s.applyName}>{t('attendance.' + item.i18nKey)}</Text>
               </Pressable>
             ))}
           </View>

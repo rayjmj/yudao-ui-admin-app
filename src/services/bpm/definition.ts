@@ -41,12 +41,14 @@ export async function getSimpleProcessDefinitionList(): Promise<ProcessDefinitio
   return toArray(res);
 }
 
-/** 获取流程定义列表（带 category、icon 等，用于发起申请宫格） */
+/** 获取流程定义列表（带 category、icon 等，用于发起申请宫格；传 lang 时后端返回多语言 formFields） */
 export async function getProcessDefinitionList(params?: {
   suspensionState?: number;
+  lang?: string;
 }): Promise<ProcessDefinitionItem[]> {
   const q: Record<string, string | number | undefined> = {};
   if (params?.suspensionState !== undefined) q.suspensionState = params.suspensionState;
+  if (params?.lang) q.lang = params.lang;
   const res = await get<ProcessDefinitionItem[] | { list?: ProcessDefinitionItem[]; records?: ProcessDefinitionItem[] }>(
     '/bpm/process-definition/list',
     q
@@ -67,14 +69,16 @@ export type ProcessDefinitionDetail = {
   formCustomViewPath?: string;
 };
 
-/** 获取流程定义详情（支持按 id 或 key 查询，返回 formConf/formFields 用于动态表单） */
+/** 获取流程定义详情（支持按 id 或 key 查询，返回 formConf/formFields；传 lang 时后端按多语言解析 formFields） */
 export function getProcessDefinition(params: {
   id?: string;
   key?: string;
+  lang?: string;
 }): Promise<ProcessDefinitionDetail | null> {
-  const q: Record<string, string> = {};
+  const q: Record<string, string | number | undefined> = {};
   if (params.id) q.id = params.id;
   if (params.key) q.key = params.key;
+  if (params.lang) q.lang = params.lang;
   if (!q.id && !q.key) return Promise.resolve(null);
-  return get<ProcessDefinitionDetail>('/bpm/process-definition/get', q as Record<string, string | number | undefined>);
+  return get<ProcessDefinitionDetail>('/bpm/process-definition/get', q);
 }

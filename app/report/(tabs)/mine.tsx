@@ -3,11 +3,13 @@
  */
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
 
 export default function MineReportTab() {
+  const { t } = useTranslation();
   const router = useAppRouter();
 
   return (
@@ -20,7 +22,7 @@ export default function MineReportTab() {
           <View style={[styles.iconWrap, { backgroundColor: ReportTheme.primaryLight }]}>
             <IconFA name="arrow-circle-up" size={20} color={ReportTheme.primary} />
           </View>
-          <Text style={styles.menuText}>我提交的</Text>
+          <Text style={styles.menuText}>{t('report.submitted')}</Text>
           <IconFA name="angle-right" size={18} color={Theme.textSecondary} />
         </Pressable>
         <View style={styles.menuDivider} />
@@ -31,7 +33,7 @@ export default function MineReportTab() {
           <View style={[styles.iconWrap, { backgroundColor: '#BAE0FFCC' }]}>
             <IconFA name="arrow-circle-down" size={20} color={ReportTheme.primary} />
           </View>
-          <Text style={styles.menuText}>我收到的</Text>
+          <Text style={styles.menuText}>{t('report.received')}</Text>
           <IconFA name="angle-right" size={18} color={Theme.textSecondary} />
         </Pressable>
       </View>

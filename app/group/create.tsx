@@ -15,6 +15,7 @@ import {
   Platform,
   Image,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
@@ -43,13 +44,18 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
   }
 }
 
-function getPostName(postMap: Map<number | string, string>, postIds?: number[] | string[]): string {
-  if (!postIds || postIds.length === 0) return '员工';
+function getPostName(
+  postMap: Map<number | string, string>,
+  postIds: number[] | string[] | undefined,
+  employeeLabel: string
+): string {
+  if (!postIds || postIds.length === 0) return employeeLabel;
   const first = postIds[0];
-  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? employeeLabel;
 }
 
 export default function CreateGroupScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { preselectedIds } = useAppLocalSearchParams<{ preselectedIds?: string }>();
@@ -104,13 +110,13 @@ export default function CreateGroupScreen() {
 
   const onCreate = useCallback(async () => {
     if (selected.size === 0) {
-      Alert.alert('提示', '请至少选择一位成员');
+      Alert.alert(t('common.tip'), t('group.selectAtLeastOne'));
       return;
     }
     setCreating(true);
     try {
       const name = groupName.trim() || undefined;
-      const result = await createGroup(name ?? '群聊', Array.from(selected));
+      const result = await createGroup(name ?? t('group.defaultGroupName'), Array.from(selected));
       if (result) {
         router.replace({
           pathname: '/im/room/[roomId]',
@@ -118,13 +124,13 @@ export default function CreateGroupScreen() {
         });
         return;
       }
-      Alert.alert('创建失败', '群聊创建失败，请检查 IM 配置或稍后重试', [{ text: '确定' }]);
+      Alert.alert(t('group.createFailed'), t('group.createFailedMessage'), [{ text: t('common.confirm') }]);
     } catch {
-      Alert.alert('创建失败', '网络或服务异常，请稍后重试', [{ text: '确定' }]);
+      Alert.alert(t('group.createFailed'), t('group.createFailedNetwork'), [{ text: t('common.confirm') }]);
     } finally {
       setCreating(false);
     }
-  }, [selected, groupName, router]);
+  }, [selected, groupName, router, t]);
 
   if (loading) {
     return (
@@ -138,24 +144,24 @@ export default function CreateGroupScreen() {
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Pressable onPress={() => router.back()} style={styles.backBtn} disabled={creating}>
-          <Text style={styles.backText}>取消</Text>
+          <Text style={styles.backText}>{t('group.cancel')}</Text>
         </Pressable>
-        <Text style={styles.title}>选择成员</Text>
+        <Text style={styles.title}>{t('group.selectMembers')}</Text>
         <Pressable onPress={onCreate} style={styles.confirmBtn} disabled={creating || selected.size === 0}>
           {creating ? (
             <ActivityIndicator size="small" color={Theme.primaryBlue} />
           ) : (
             <Text style={[styles.confirmText, selected.size > 0 && styles.confirmTextActive]}>
-              完成{selected.size > 0 ? `(${selected.size})` : ''}
+              {selected.size > 0 ? t('group.doneCount', { n: selected.size }) : t('group.done')}
             </Text>
           )}
         </Pressable>
       </View>
       <View style={styles.groupNameWrap}>
-        <Text style={styles.groupNameLabel}>群名称</Text>
+        <Text style={styles.groupNameLabel}>{t('group.groupName')}</Text>
         <SafeTextInput
           style={styles.groupNameInput}
-          placeholder="选填，默认「群聊」"
+          placeholder={t('group.groupNamePlaceholder')}
           placeholderTextColor={Theme.textPlaceholder}
           value={groupName}
           onChangeText={setGroupName}
@@ -166,7 +172,7 @@ export default function CreateGroupScreen() {
         <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
         <SafeTextInput
           style={styles.searchInput}
-          placeholder="搜索成员"
+          placeholder={t('group.searchMembers')}
           placeholderTextColor={Theme.textPlaceholder}
           value={keyword}
           onChangeText={setKeyword}
@@ -176,22 +182,22 @@ export default function CreateGroupScreen() {
         data={filtered}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + rpx(60) }]}
-        ListEmptyComponent={<Text style={styles.emptyText}>暂无成员</Text>}
+        ListEmptyComponent={<Text style={styles.emptyText}>{t('group.emptyMembers')}</Text>}
         renderItem={({ item }) => {
           const checked = selected.has(item.id);
-          const displayName = item.nickname || item.username || '未知';
+          const displayName = item.nickname || item.username || t('common.unknown');
           return (
             <Pressable style={styles.userRow} onPress={() => toggle(item.id)} disabled={creating}>
               {item.avatar ? (
                 <Image source={{ uri: item.avatar }} style={styles.userAvatar} />
               ) : (
                 <View style={[styles.userAvatar, styles.userAvatarPlaceholder]}>
-                  <Text style={styles.userAvatarText}>{displayName[0]}</Text>
+                  <Text style={styles.userAvatarText}>{String(displayName)[0]}</Text>
                 </View>
               )}
               <View style={styles.userInfo}>
                 <Text style={styles.userName}>{displayName}</Text>
-                <Text style={styles.userMeta}>{getPostName(postMap, item.postIds)}</Text>
+                <Text style={styles.userMeta}>{getPostName(postMap, item.postIds, t('common.employee'))}</Text>
               </View>
               <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
                 {checked && <IconFA name="check" size={12} color="#fff" />}

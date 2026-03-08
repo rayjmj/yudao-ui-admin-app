@@ -14,6 +14,7 @@ import {
   Platform,
   Image,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +28,7 @@ import { useReportReceivers } from '@/src/contexts/ReportReceiverContext';
 import { getSimpleUserList } from '@/src/services/systemUser';
 
 export default function ReportCreateScreen() {
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { templateId } = useAppLocalSearchParams<{ templateId: string }>();
   const router = useAppRouter();
@@ -41,14 +43,16 @@ export default function ReportCreateScreen() {
     new Date().toISOString().split('T')[0]
   );
 
+  const lang = i18n.language?.startsWith('zh') ? 'zh' : i18n.language?.startsWith('ja') ? 'ja' : i18n.language?.startsWith('en') ? 'en' : undefined;
+
   useEffect(() => {
     if (!templateId) return;
     loadTemplate();
-  }, [templateId]);
+  }, [templateId, lang]);
 
   const loadTemplate = async () => {
     try {
-      const data = await getTemplate(Number(templateId));
+      const data = await getTemplate(Number(templateId), lang ? { lang } : undefined);
       setTemplate(data);
       const initValues: Record<string, any> = {};
       (data.fields || []).forEach((field) => {
@@ -65,16 +69,16 @@ export default function ReportCreateScreen() {
       if (initedReceiversForTemplate.current !== templateId && data.defaultReceiverIds?.length) {
         initedReceiversForTemplate.current = templateId;
         const allUsers = await getSimpleUserList();
-        const idToName = new Map(allUsers.map((u) => [u.id, u.nickname || u.username || '未知']));
+        const idToName = new Map(allUsers.map((u) => [u.id, u.nickname || u.username || t('report.unknown')]));
         setReceiverList(
-          data.defaultReceiverIds.map((id) => ({ id, name: idToName.get(id) || '未知' }))
+          data.defaultReceiverIds.map((id) => ({ id, name: idToName.get(id) || t('report.unknown') }))
         );
       } else if (initedReceiversForTemplate.current !== templateId) {
         initedReceiversForTemplate.current = templateId;
         setReceiverList([]);
       }
     } catch (e: any) {
-      Alert.alert('加载失败', e?.message || '无法获取模板');
+      Alert.alert(t('report.loadFailed'), e?.message || t('report.getTemplateFailed'));
     } finally {
       setLoading(false);
     }
@@ -90,7 +94,7 @@ export default function ReportCreateScreen() {
       try {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== 'granted') {
-          Alert.alert('提示', '需要相册权限才能添加图片');
+          Alert.alert(t('settings.tip'), t('report.needAlbumPermission'));
           return;
         }
         const current = (formValues[fieldKey] || []) as string[];
@@ -111,7 +115,7 @@ export default function ReportCreateScreen() {
         const combined = [...current, ...newUris].slice(0, maxCount);
         updateField(fieldKey, combined);
       } catch (e: any) {
-        Alert.alert('提示', e?.message || '选择图片失败');
+        Alert.alert(t('settings.tip'), e?.message || t('report.selectImageFailed'));
       }
     },
     [formValues, updateField]
@@ -131,18 +135,18 @@ export default function ReportCreateScreen() {
   const validate = (isDraft: boolean): boolean => {
     if (!template) return false;
     if (!isDraft && receiverList.length === 0) {
-      Alert.alert('提示', '请选择汇报对象');
+      Alert.alert(t('settings.tip'), t('report.selectReceiversRequired'));
       return false;
     }
     for (const field of template.fields) {
       if (field.required) {
         const val = formValues[field.key];
         if (val === undefined || val === null || val === '') {
-          Alert.alert('提示', `请填写「${field.label}」`);
+          Alert.alert(t('settings.tip'), t('report.fillField', { label: field.label }));
           return false;
         }
         if (field.type === 'images' && Array.isArray(val) && val.length === 0) {
-          Alert.alert('提示', `请添加「${field.label}」`);
+          Alert.alert(t('settings.tip'), t('report.addField', { label: field.label }));
           return false;
         }
       }
@@ -167,17 +171,17 @@ export default function ReportCreateScreen() {
 
       await createReport({
         templateId: Number(templateId),
-        title: `${reportDate} ${template?.name || '汇报'}`,
+        title: `${reportDate} ${template?.name || t('report.title')}`,
         content,
         reportDate,
         receiverIds: receiverList.map((r) => r.id),
         status: isDraft ? 0 : 20,
       });
-      Alert.alert('提示', isDraft ? '草稿已保存' : '提交成功', [
-        { text: '确定', onPress: () => router.back() },
+      Alert.alert(t('settings.tip'), isDraft ? t('report.draftSaved') : t('report.submitSuccess'), [
+        { text: t('settings.confirm'), onPress: () => router.back() },
       ]);
     } catch (e: any) {
-      Alert.alert('提交失败', e?.message || '请稍后重试');
+      Alert.alert(t('report.submitFailed'), e?.message || t('report.retryLater'));
     } finally {
       setSubmitting(false);
     }
@@ -195,7 +199,7 @@ export default function ReportCreateScreen() {
             </Text>
             <SafeTextInput
               style={[styles.input, styles.textareaInput]}
-              placeholder={field.placeholder || `请输入${field.label}`}
+              placeholder={field.placeholder || t('report.enterField', { label: field.label })}
               placeholderTextColor={Theme.textPlaceholder}
               value={value}
               onChangeText={(text) => updateField(field.key, text)}
@@ -212,7 +216,7 @@ export default function ReportCreateScreen() {
             </Text>
             <SafeTextInput
               style={styles.input}
-              placeholder={field.placeholder || `请输入${field.label}`}
+              placeholder={field.placeholder || t('report.enterField', { label: field.label })}
               placeholderTextColor={Theme.textPlaceholder}
               value={value}
               onChangeText={(text) => updateField(field.key, text)}
@@ -229,7 +233,7 @@ export default function ReportCreateScreen() {
             <View style={styles.numberRow}>
               <SafeTextInput
                 style={[styles.input, styles.numberInput]}
-                placeholder={field.placeholder || `请输入${field.label}`}
+                placeholder={field.placeholder || t('report.enterField', { label: field.label })}
                 placeholderTextColor={Theme.textPlaceholder}
                 value={value}
                 onChangeText={(text) => updateField(field.key, text)}
@@ -279,7 +283,7 @@ export default function ReportCreateScreen() {
             </Text>
             <SafeTextInput
               style={styles.input}
-              placeholder="请选择日期"
+              placeholder={t('report.selectDate')}
               placeholderTextColor={Theme.textPlaceholder}
               value={value}
               onChangeText={(text) => updateField(field.key, text)}
@@ -302,7 +306,7 @@ export default function ReportCreateScreen() {
   if (!template) {
     return (
       <View style={styles.center}>
-        <Text style={styles.emptyText}>模板不存在</Text>
+        <Text style={styles.emptyText}>{t('report.templateNotFound')}</Text>
       </View>
     );
   }
@@ -314,13 +318,13 @@ export default function ReportCreateScreen() {
     >
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         <View style={styles.dateRow}>
-          <Text style={styles.dateLabel}>汇报日期</Text>
+          <Text style={styles.dateLabel}>{t('report.reportDate')}</Text>
           <Text style={styles.dateValue}>{reportDate}</Text>
         </View>
 
         <View style={styles.fieldItem}>
           <Text style={styles.fieldLabel}>
-            汇报对象 <Text style={styles.required}>*</Text>
+            {t('report.receiverLabel')} <Text style={styles.required}>*</Text>
           </Text>
           <Pressable
             style={styles.receiverBlock}
@@ -331,7 +335,7 @@ export default function ReportCreateScreen() {
                 {receiverList.map((r) => r.name).join('、')}
               </Text>
             ) : (
-              <Text style={styles.receiverPlaceholder}>请从通讯录选择汇报对象</Text>
+              <Text style={styles.receiverPlaceholder}>{t('report.selectFromContacts')}</Text>
             )}
             <IconFA name="angle-right" size={16} color={Theme.textSecondary} />
           </Pressable>
@@ -346,7 +350,7 @@ export default function ReportCreateScreen() {
           onPress={() => handleSubmit(true)}
           disabled={submitting}
         >
-          <Text style={styles.draftBtnText}>保存草稿</Text>
+          <Text style={styles.draftBtnText}>{t('report.saveDraft')}</Text>
         </Pressable>
         <Pressable
           style={[styles.btn, styles.submitBtn]}
@@ -356,7 +360,7 @@ export default function ReportCreateScreen() {
           {submitting ? (
             <ActivityIndicator size="small" color="#fff" />
           ) : (
-            <Text style={styles.submitBtnText}>提交</Text>
+            <Text style={styles.submitBtnText}>{t('report.submit')}</Text>
           )}
         </Pressable>
       </View>

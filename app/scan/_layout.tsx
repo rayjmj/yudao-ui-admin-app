@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { Stack } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,6 +60,7 @@ const styles = StyleSheet.create({
 });
 
 export default function ScanLayout() {
+  const { t } = useTranslation();
   return (
     <Stack
       screenOptions={{
@@ -70,7 +72,7 @@ export default function ScanLayout() {
         name="index"
         options={{
           headerShown: true,
-          header: () => <CustomHeader title="扫一扫" />,
+          header: () => <CustomHeader title={t('scan.title')} />,
         }}
       />
     </Stack>

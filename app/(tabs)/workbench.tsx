@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Theme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
@@ -7,19 +8,17 @@ import { isLoggedIn } from '@/src/store/auth';
 import { getAnnouncementListLatest, type AnnouncementVO } from '@/src/services/hr/announcement';
 import { getNewsListLatest, type NewsVO } from '@/src/services/hr/news';
 
-/** 与申请页一致的商务简约图标 + 彩色圆角背景 */
-const INTERNAL_ITEMS: { iconName: string; name: string; color: string }[] = [
-  { iconName: 'map-marker', name: '打卡', color: '#1E6FFF' },
-  { iconName: 'check-square-o', name: '审批', color: '#4A90D9' },
-  { iconName: 'list-alt', name: '汇报', color: '#4ECDC4' },
-  { iconName: 'building-o', name: '会议室', color: '#7B68EE' },
-  { iconName: 'cloud', name: '企业云盘', color: '#6C5CE7' },
-];
-
-/** 工作台每块最多展示条数 */
 const MAX_DISPLAY = 5;
-/** 多请求 1 条用于判断是否显示「更多」 */
 const FETCH_FOR_MORE = MAX_DISPLAY + 1;
+
+/** Internal menu item keys for routing (labels from i18n) */
+const INTERNAL_ITEM_KEYS = [
+  { iconName: 'map-marker', key: 'attendance', color: '#1E6FFF' },
+  { iconName: 'check-square-o', key: 'approval', color: '#4A90D9' },
+  { iconName: 'list-alt', key: 'report', color: '#4ECDC4' },
+  { iconName: 'building-o', key: 'meetingRoom', color: '#7B68EE' },
+  { iconName: 'cloud', key: 'cloud', color: '#6C5CE7' },
+] as const;
 
 function formatDate(s?: string): string {
   if (!s) return '';
@@ -30,7 +29,6 @@ function formatDate(s?: string): string {
   return (m < 10 ? '0' + m : String(m)) + '-' + (day < 10 ? '0' + day : String(day));
 }
 
-/** 公告/新闻类列表区块：标题行（左侧标题 + 右侧「更多」仅当条数>5时显示）+ 最多 5 条列表 */
 function ListSection({
   title,
   iconName,
@@ -39,7 +37,8 @@ function ListSection({
   loading,
   onItemPress,
   onMore,
-  emptyText = '暂无数据',
+  emptyText,
+  moreText,
 }: {
   title: string;
   iconName?: string;
@@ -48,7 +47,8 @@ function ListSection({
   loading?: boolean;
   onItemPress: (item: { id: number; title: string }) => void;
   onMore: () => void;
-  emptyText?: string;
+  emptyText: string;
+  moreText: string;
 }) {
   const displayList = list.slice(0, MAX_DISPLAY);
   const showMore = !loading && list.length > MAX_DISPLAY;
@@ -70,7 +70,7 @@ function ListSection({
         </View>
         {showMore ? (
           <Pressable onPress={onMore} hitSlop={12} style={styles.moreBtn}>
-            <Text style={styles.moreText}>更多</Text>
+            <Text style={styles.moreText}>{moreText}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -106,8 +106,8 @@ function GridSection({
   title: string;
   iconName?: string;
   iconColor?: string;
-  items: { iconName: string; name: string; color: string }[];
-  onItemPress?: (item: { iconName: string; name: string; color: string }) => void;
+  items: { iconName: string; name: string; color: string; key?: string }[];
+  onItemPress?: (item: { iconName: string; name: string; color: string; key?: string }) => void;
 }) {
   return (
     <View style={styles.section}>
@@ -125,7 +125,7 @@ function GridSection({
       </View>
       <View style={styles.grid}>
         {items.map((item) => (
-          <Pressable key={item.name} style={styles.gridItem} onPress={() => onItemPress?.(item)}>
+          <Pressable key={item.key ?? item.name} style={styles.gridItem} onPress={() => onItemPress?.(item)}>
             <View style={[styles.gridIcon, { backgroundColor: item.color + '18' }]}>
               <IconFA name={item.iconName} size={rpx(40)} color={item.color} />
             </View>
@@ -138,6 +138,7 @@ function GridSection({
 }
 
 export default function WorkbenchScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const [announcements, setAnnouncements] = useState<AnnouncementVO[]>([]);
   const [newsList, setNewsList] = useState<NewsVO[]>([]);
@@ -175,22 +176,17 @@ export default function WorkbenchScreen() {
     }
   }, [loadAnnouncements, loadNews]);
 
-  const onInternalItemPress = (item: { iconName: FaName; name: string; color: string }) => {
+  const onInternalItemPress = (item: { iconName: FaName; name: string; color: string; key?: string }) => {
     if (!isLoggedIn()) {
       router.push('/login');
       return;
     }
-    if (item.name === '审批') {
-      router.push('/approval');
-    } else if (item.name === '打卡') {
-      router.push('/attendance' as any);
-    } else if (item.name === '汇报') {
-      router.push('/report' as any);
-    } else if (item.name === '会议室') {
-      router.push('/meeting' as any);
-    } else if (item.name === '企业云盘') {
-      router.push('/cloud' as any);
-    }
+    const k = item.key;
+    if (k === 'approval') router.push('/approval');
+    else if (k === 'attendance') router.push('/attendance' as any);
+    else if (k === 'report') router.push('/report' as any);
+    else if (k === 'meetingRoom') router.push('/meeting' as any);
+    else if (k === 'cloud') router.push('/cloud' as any);
   };
 
   const goAnnouncementDetail = (item: { id: number; title: string }) => {
@@ -225,29 +221,42 @@ export default function WorkbenchScreen() {
     router.push('/news' as any);
   };
 
+  const internalItems = React.useMemo(
+    () =>
+      INTERNAL_ITEM_KEYS.map(({ iconName, key, color }) => ({
+        iconName,
+        name: t(`workbench.${key}`),
+        color,
+        key,
+      })),
+    [t]
+  );
+
   return (
     <View style={styles.page}>
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
-        <GridSection title="内部管理" iconName="sitemap" iconColor="#7B68EE" items={INTERNAL_ITEMS} onItemPress={onInternalItemPress} />
+        <GridSection title={t('workbench.internalManage')} iconName="sitemap" iconColor="#7B68EE" items={internalItems} onItemPress={onInternalItemPress} />
         <ListSection
-          title="公告"
+          title={t('workbench.announcement')}
           iconName="bullhorn"
           iconColor="#FF9800"
           list={announcements}
           loading={annLoading}
           onItemPress={goAnnouncementDetail}
           onMore={goAnnouncementList}
-          emptyText="暂无公告"
+          emptyText={t('workbench.noAnnouncement')}
+          moreText={t('workbench.more')}
         />
         <ListSection
-          title="新闻"
+          title={t('workbench.news')}
           iconName="newspaper-o"
           iconColor="#4A90D9"
           list={newsList}
           loading={newsLoading}
           onItemPress={goNewsDetail}
           onMore={goNewsList}
-          emptyText="暂无新闻"
+          emptyText={t('workbench.noNews')}
+          moreText={t('workbench.more')}
         />
       </ScrollView>
     </View>

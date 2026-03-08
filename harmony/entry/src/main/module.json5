@@ -4,6 +4,9 @@
     "type": "entry",
     "description": "$string:module_desc",
     "mainElement": "EntryAbility",
+    "metadata": [
+      { "name": "client_id", "value": "YOUR_PUSH_CLIENT_ID" }
+    ],
     "deviceTypes": ["default", "tablet"],
     "deliveryWithInstall": true,
     "installationFree": false,
@@ -28,6 +31,11 @@
         "name": "ohos.permission.LOCATION",
         "reason": "$string:location_reason",
         "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
+        "name": "ohos.permission.PUSH_SERVICE",
+        "reason": "$string:push_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "always" }
       }
     ],
     "abilities": [
@@ -44,6 +52,9 @@
           {
             "entities": ["entity.system.home"],
             "actions": ["action.system.home"]
+          },
+          {
+            "actions": ["com.yudao.app.push.click", "action.ohos.push.listener"]
           }
         ]
       }

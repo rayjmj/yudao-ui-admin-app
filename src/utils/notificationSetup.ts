@@ -17,17 +17,53 @@ import { Platform } from 'react-native';
 import { config } from '@/src/config';
 import { savePushToken } from '@/src/services/push';
 import { isLoggedIn } from '@/src/store/auth';
+import { getPushPreferences } from '@/src/utils/pushPreferences';
+import type { PushPreferences } from '@/src/utils/pushPreferences';
 
-// 前台是否显示横幅（可选）
+// 前台通知：根据用户偏好控制声音/震动
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: async () => {
+    const prefs = await getPushPreferences();
+    return {
+      shouldShowAlert: prefs.enabled,
+      shouldPlaySound: prefs.enabled && prefs.sound,
+      shouldShowBanner: prefs.enabled,
+      shouldShowList: prefs.enabled,
+      shouldSetBadge: prefs.enabled,
+    };
+  },
 });
+
+/** Android：按偏好创建/更新通知渠道（删除后重建以应用新设置） */
+async function syncAndroidChannel(prefs: PushPreferences): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
+    const { deleteNotificationChannelAsync } = await import('expo-notifications');
+    await deleteNotificationChannelAsync('default');
+  } catch {
+    // 渠道可能不存在
+  }
+  try {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: '默认通知',
+      importance: Notifications.AndroidImportance.HIGH,
+      enableVibrate: prefs.vibration,
+      vibrationPattern: prefs.vibration ? [0, 250, 250, 250] : [],
+      enableLights: true,
+      lightColor: '#07c160',
+      sound: prefs.sound ? undefined : null,
+    });
+  } catch {
+    // 忽略
+  }
+}
+
+/** 用户修改推送偏好后调用，使 Android 渠道与偏好同步 */
+export async function syncNotificationChannelFromPreferences(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const prefs = await getPushPreferences();
+  await syncAndroidChannel(prefs);
+}
 
 /** 从扩展数据中解析并跳转审批详情 */
 function navigateToApprovalFromExtras(extras: Record<string, unknown> | undefined) {
@@ -103,14 +139,10 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     return token;
   }
 
-  // Android：先创建通知渠道，再请求通知权限
+  // Android：按用户偏好创建通知渠道
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: '默认通知',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#07c160',
-    });
+    const prefs = await getPushPreferences();
+    await syncAndroidChannel(prefs);
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== 'granted') {

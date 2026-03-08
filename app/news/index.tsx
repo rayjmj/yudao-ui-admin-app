@@ -12,6 +12,7 @@ import {
   RefreshControl,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
@@ -34,14 +35,17 @@ function parseDate(s?: string | number): Date | null {
   return new Date(str);
 }
 
-function formatDateDisplay(s?: string | number): string {
+function formatDateDisplay(
+  s?: string | number,
+  getText: (key: string, opts?: Record<string, number | string>) => string = (k, o) => (o ? `${(o as { n?: number }).n ?? ''}` : k)
+): string {
   const date = parseDate(s);
   if (!date || Number.isNaN(date.getTime())) return '';
   const now = new Date();
   const diff = (now.getTime() - date.getTime()) / 86400000;
-  if (diff < 1) return '今天';
-  if (diff < 2) return '昨天';
-  if (diff < 7) return `${Math.floor(diff)}天前`;
+  if (diff < 1) return getText('news.today');
+  if (diff < 2) return getText('news.yesterday');
+  if (diff < 7) return getText('news.daysAgo', { n: Math.floor(diff) });
   const y = date.getFullYear();
   const m = date.getMonth() + 1;
   const d = date.getDate();
@@ -55,6 +59,7 @@ function isRecent(s?: string | number, days = 3): boolean {
 }
 
 export default function NewsListScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<NewsVO[]>([]);
@@ -117,10 +122,10 @@ export default function NewsListScreen() {
             <IconFA name="angle-right" size={rpx(28)} color="#c9cdd4" />
           </View>
           <View style={styles.cardMeta}>
-            <Text style={styles.cardDate}>{formatDateDisplay(item.createTime)}</Text>
+            <Text style={styles.cardDate}>{formatDateDisplay(item.createTime, (key, opts) => t(key as any, opts))}</Text>
             {recent && (
               <View style={styles.badge}>
-                <Text style={styles.badgeText}>新</Text>
+                <Text style={styles.badgeText}>{t('news.newBadge')}</Text>
               </View>
             )}
           </View>
@@ -136,7 +141,7 @@ export default function NewsListScreen() {
         <Pressable style={styles.headerBack} onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>新闻</Text>
+        <Text style={styles.headerTitle}>{t('news.title')}</Text>
         <View style={styles.headerRight} />
       </View>
       <FlatList
@@ -150,7 +155,7 @@ export default function NewsListScreen() {
         ListEmptyComponent={
           !loading ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyText}>暂无新闻</Text>
+              <Text style={styles.emptyText}>{t('news.empty')}</Text>
             </View>
           ) : null
         }

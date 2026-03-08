@@ -14,6 +14,7 @@ import {
   Platform,
   Image,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -42,13 +43,18 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
   }
 }
 
-function getPostName(postMap: Map<number | string, string>, postIds?: number[] | string[]): string {
-  if (!postIds || postIds.length === 0) return '员工';
+function getPostName(
+  postMap: Map<number | string, string>,
+  postIds: number[] | string[] | undefined,
+  employeeLabel: string
+): string {
+  if (!postIds || postIds.length === 0) return employeeLabel;
   const first = postIds[0];
-  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? employeeLabel;
 }
 
 export default function AddGroupMembersScreen() {
+  const { t } = useTranslation();
   const { roomId } = useAppLocalSearchParams<{ roomId: string }>();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
@@ -116,7 +122,7 @@ export default function AddGroupMembersScreen() {
 
   const onConfirm = useCallback(async () => {
     if (!roomId || selected.size === 0) {
-      if (selected.size === 0) Alert.alert('提示', '请至少选择一位成员');
+      if (selected.size === 0) Alert.alert(t('common.tip'), t('group.selectAtLeastOne'));
       return;
     }
     setInviting(true);
@@ -126,18 +132,18 @@ export default function AddGroupMembersScreen() {
         router.back();
         return;
       }
-      Alert.alert('提示', '邀请失败，请稍后重试');
+      Alert.alert(t('common.tip'), t('im.inviteFailed'));
     } catch {
-      Alert.alert('提示', '网络异常，请稍后重试');
+      Alert.alert(t('common.tip'), t('im.inviteNetworkError'));
     } finally {
       setInviting(false);
     }
-  }, [roomId, selected, router]);
+  }, [roomId, selected, router, t]);
 
   if (!roomId) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.errorText}>缺少群信息</Text>
+        <Text style={styles.errorText}>{t('im.missingGroupInfo')}</Text>
       </View>
     );
   }
@@ -154,9 +160,9 @@ export default function AddGroupMembersScreen() {
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Pressable onPress={() => router.back()} style={styles.backBtn} disabled={inviting}>
-          <Text style={styles.backText}>取消</Text>
+          <Text style={styles.backText}>{t('group.cancel')}</Text>
         </Pressable>
-        <Text style={styles.title}>添加群成员</Text>
+        <Text style={styles.title}>{t('im.addGroupMembers')}</Text>
         <Pressable
           onPress={onConfirm}
           style={styles.confirmBtn}
@@ -166,7 +172,7 @@ export default function AddGroupMembersScreen() {
             <ActivityIndicator size="small" color={Theme.primaryBlue} />
           ) : (
             <Text style={[styles.confirmText, selected.size > 0 && styles.confirmTextActive]}>
-              确定{selected.size > 0 ? `(${selected.size})` : ''}
+              {selected.size > 0 ? t('im.confirmCount', { n: selected.size }) : t('common.confirm')}
             </Text>
           )}
         </Pressable>
@@ -175,7 +181,7 @@ export default function AddGroupMembersScreen() {
         <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
         <SafeTextInput
           style={styles.searchInput}
-          placeholder="搜索成员"
+          placeholder={t('group.searchMembers')}
           placeholderTextColor={Theme.textPlaceholder}
           value={keyword}
           onChangeText={setKeyword}
@@ -185,22 +191,22 @@ export default function AddGroupMembersScreen() {
         data={filtered}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
-        ListEmptyComponent={<Text style={styles.emptyText}>暂无可邀请的成员</Text>}
+        ListEmptyComponent={<Text style={styles.emptyText}>{t('im.noInvitableMembers')}</Text>}
         renderItem={({ item }) => {
           const checked = selected.has(item.id);
-          const displayName = item.nickname || item.username || '未知';
+          const displayName = item.nickname || item.username || t('common.unknown');
           return (
             <Pressable style={styles.userRow} onPress={() => toggle(item.id)} disabled={inviting}>
               {item.avatar ? (
                 <Image source={{ uri: item.avatar }} style={styles.userAvatar} />
               ) : (
                 <View style={[styles.userAvatar, styles.userAvatarPlaceholder]}>
-                  <Text style={styles.userAvatarText}>{displayName[0]}</Text>
+                  <Text style={styles.userAvatarText}>{String(displayName)[0]}</Text>
                 </View>
               )}
               <View style={styles.userInfo}>
                 <Text style={styles.userName}>{displayName}</Text>
-                <Text style={styles.userMeta}>{getPostName(postMap, item.postIds)}</Text>
+                <Text style={styles.userMeta}>{getPostName(postMap, item.postIds, t('common.employee'))}</Text>
               </View>
               <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
                 {checked && <IconFA name="check" size={12} color="#fff" />}

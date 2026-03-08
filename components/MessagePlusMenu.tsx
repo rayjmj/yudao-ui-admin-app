@@ -4,6 +4,7 @@
  * 位置：基于安全区域 + 头部高度，兼容不同尺寸屏幕
  */
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconIon } from '@/src/platform/IconIon';
@@ -16,6 +17,7 @@ const ICON_COLOR = '#000';
 const MENU_ACTIVE_COLOR = '#409eff';
 
 export default function MessagePlusMenu() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const [visible, setVisible] = useState(false);
   const closeSwipeMenu = useCloseSwipeMenu();
@@ -61,12 +63,12 @@ export default function MessagePlusMenu() {
         <View style={styles.menu}>
           <Pressable style={styles.menuItem} onPress={onScan}>
             <IconIon name="qr-code-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />
-            <Text style={[styles.menuText, { color: MENU_ACTIVE_COLOR }]}>扫一扫</Text>
+            <Text style={[styles.menuText, { color: MENU_ACTIVE_COLOR }]}>{t('scan.title')}</Text>
           </Pressable>
           <View style={styles.menuDivider} />
           <Pressable style={styles.menuItem} onPress={onGroupChat}>
             <IconIon name="people-outline" size={20} color={MENU_ACTIVE_COLOR} style={styles.menuIcon} />
-            <Text style={[styles.menuText, { color: MENU_ACTIVE_COLOR }]}>发起群聊</Text>
+            <Text style={[styles.menuText, { color: MENU_ACTIVE_COLOR }]}>{t('group.startGroupChat')}</Text>
           </Pressable>
         </View>
       </View>

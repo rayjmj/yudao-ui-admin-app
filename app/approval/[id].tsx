@@ -10,6 +10,7 @@ import {
   Modal,
   FlatList,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
@@ -17,6 +18,7 @@ import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconIon } from '@/src/platform/IconIon';
 import { getApprovalDetail, cancelProcessInstanceByStartUser, type ApprovalDetail } from '@/src/services/bpm/processInstance';
+import { getProcessDefinition } from '@/src/services/bpm/definition';
 import {
   approveTask,
   rejectTask,
@@ -38,13 +40,13 @@ function formatTime(s?: string): string {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
-// 流程实例状态：与后端 BpmProcessInstanceStatus 一致
-const PROCESS_STATUS_MAP: Record<number, string> = {
-  0: '草稿',
-  1: '审批中',
-  2: '审批通过',
-  3: '审批不通过',
-  4: '已取消',
+// 流程实例状态：与后端 BpmProcessInstanceStatus 一致；文案由 t('approval.status.*') 提供
+const PROCESS_STATUS_KEYS: Record<number, string> = {
+  0: 'draft',
+  1: 'pending',
+  2: 'approved',
+  3: 'rejected',
+  4: 'cancelled',
 };
 
 // 节点类型（与 Web NodeType 一致，用于时间线图标颜色）
@@ -75,9 +77,16 @@ function inferNodeType(node: { name?: string; nodeType?: number }): number {
   if (/审批|办理/.test(n)) return NODE_TYPE.USER_TASK;
   return NODE_TYPE.USER_TASK;
 }
-/** 节点显示名：审批 -> 审批人 */
-function getNodeDisplayName(name?: string): string {
-  return name === '审批' ? '审批人' : (name ?? '');
+/** 节点显示名：发起人/审批/结束 使用多语言文案（由调用方 t 提供） */
+function getNodeDisplayName(
+  name?: string,
+  labels?: { approver?: string; initiator?: string; end?: string }
+): string {
+  const n = (name ?? '').trim();
+  if (n === '审批') return labels?.approver ?? n;
+  if (n === '发起人' || /^发起/.test(n)) return labels?.initiator ?? n;
+  if (n === '结束' || /^结束$/i.test(n) || n === 'End') return labels?.end ?? n;
+  return n;
 }
 /** 取节点时间文案：发起人显示发起时间(startTime)，审批人等显示 endTime/startTime */
 function getNodeTimeText(node: { startTime?: string; endTime?: string; name?: string }): string {
@@ -94,22 +103,22 @@ function getDisplayNodes<T extends { name?: string }>(nodes: T[]): T[] {
   return nodes ?? [];
 }
 
-// 表单字段英文 key -> 中文标签（仅展示业务核心项，过滤流程引擎内部变量）
-const FORM_FIELD_LABELS: Record<string, string> = {
-  reason: '事由',
-  leaveType: '请假类型',
-  startTime: '开始时间',
-  endTime: '结束时间',
-  remark: '备注项目',
-  remarks: '备注项目',
-  destination: '出差目的地',
-  workDate: '加班日期',
-  workHours: '加班时长',
-  attendanceDate: '补卡日期',
-  correctionTime: '补卡时间',
-  type: '类型',
-  place: '外出地点',
-  correctionType: '补卡类型',
+// 表单字段英文 key -> i18n key（approval.formFields.*）
+const FORM_FIELD_I18N_KEYS: Record<string, string> = {
+  reason: 'reason',
+  leaveType: 'leaveType',
+  startTime: 'startTime',
+  endTime: 'endTime',
+  remark: 'remark',
+  remarks: 'remarks',
+  destination: 'destination',
+  workDate: 'workDate',
+  workHours: 'workHours',
+  attendanceDate: 'attendanceDate',
+  correctionTime: 'correctionTime',
+  type: 'type',
+  place: 'place',
+  correctionType: 'correctionType',
 };
 // 表单信息展示顺序（备注项目紧接在结束时间后）
 const FORM_FIELD_ORDER = [
@@ -117,14 +126,14 @@ const FORM_FIELD_ORDER = [
   'destination', 'workDate', 'workHours', 'attendanceDate', 'correctionTime', 'type', 'place', 'correctionType',
 ];
 
-/** 更多菜单中「操作按钮」的 key、默认文案与图标（与 Web 端流程节点操作按钮配置对应） */
-const MORE_OPERATION_DEFAULTS: Record<string, { label: string; icon: string }> = {
-  reject: { label: '拒绝', icon: 'close-circle-outline' },
-  copy: { label: '抄送', icon: 'copy-outline' },
-  transfer: { label: '转办', icon: 'swap-horizontal-outline' },
-  delegate: { label: '委派', icon: 'person-outline' },
-  sign: { label: '加签', icon: 'person-add-outline' },
-  return: { label: '退回', icon: 'arrow-undo-outline' },
+/** 更多菜单中「操作按钮」的 key、i18n key 与图标（文案由 t('approval.moreOps.*') 提供） */
+const MORE_OPERATION_DEFAULTS: Record<string, { labelKey: string; icon: string }> = {
+  reject: { labelKey: 'reject', icon: 'close-circle-outline' },
+  copy: { labelKey: 'copy', icon: 'copy-outline' },
+  transfer: { labelKey: 'transfer', icon: 'swap-horizontal-outline' },
+  delegate: { labelKey: 'delegate', icon: 'person-outline' },
+  sign: { labelKey: 'sign', icon: 'person-add-outline' },
+  return: { labelKey: 'return', icon: 'arrow-undo-outline' },
 };
 const MORE_OPERATION_ORDER: (keyof typeof MORE_OPERATION_DEFAULTS)[] = ['reject', 'copy', 'transfer', 'delegate', 'sign', 'return'];
 
@@ -144,10 +153,14 @@ function isBackendButtonsFormat(buttonsSetting: Record<string, unknown>): boolea
   return keys.every((k) => /^\d+$/.test(k));
 }
 
-/** 根据 Web 端下发的 buttonsSetting 生成更多菜单中的操作项（仅包含启用项，使用配置的显示名称或默认） */
-function buildMoreOperationItems(buttonsSetting: NonNullable<ApprovalDetail['todoTask']>['buttonsSetting']): Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> {
+/** 根据 Web 端下发的 buttonsSetting 生成更多菜单中的操作项；getLabel(labelKey) 用于默认文案 */
+function buildMoreOperationItems(
+  buttonsSetting: NonNullable<ApprovalDetail['todoTask']>['buttonsSetting'],
+  getLabel: (labelKey: string) => string
+): Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> {
+  const defaultLabel = (key: keyof typeof MORE_OPERATION_DEFAULTS) => getLabel(MORE_OPERATION_DEFAULTS[key].labelKey);
   if (!buttonsSetting) {
-    return MORE_OPERATION_ORDER.map((key) => ({ key, ...MORE_OPERATION_DEFAULTS[key] }));
+    return MORE_OPERATION_ORDER.map((key) => ({ key, label: defaultLabel(key), icon: MORE_OPERATION_DEFAULTS[key].icon }));
   }
   if (Array.isArray(buttonsSetting)) {
     return buttonsSetting
@@ -155,31 +168,29 @@ function buildMoreOperationItems(buttonsSetting: NonNullable<ApprovalDetail['tod
       .map((item) => {
         const key = item.key as keyof typeof MORE_OPERATION_DEFAULTS;
         const def = MORE_OPERATION_DEFAULTS[key];
-        return def ? { key, label: item.label ?? def.label, icon: def.icon } : null;
+        return def ? { key, label: item.label ?? defaultLabel(key), icon: def.icon } : null;
       })
       .filter((x): x is NonNullable<typeof x> => x != null);
   }
-  // 后端格式：key 为 "1"～"7"，value 为 { displayName?, enable? }
   if (isBackendButtonsFormat(buttonsSetting as Record<string, unknown>)) {
     const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> = [];
     for (const idStr of Object.keys(buttonsSetting).sort((a, b) => Number(a) - Number(b))) {
       const id = Number(idStr);
       const appKey = BACKEND_BUTTON_ID_TO_APP_KEY[id];
-      if (appKey == null) continue; // 1=通过 等不展示在更多里
+      if (appKey == null) continue;
       const conf = buttonsSetting[idStr] as { displayName?: string; enable?: boolean };
       if (conf && conf.enable === false) continue;
       const def = MORE_OPERATION_DEFAULTS[appKey];
-      if (def) out.push({ key: appKey, label: conf?.displayName ?? def.label, icon: def.icon });
+      if (def) out.push({ key: appKey, label: conf?.displayName ?? defaultLabel(appKey), icon: def.icon });
     }
-    return out.length > 0 ? out : MORE_OPERATION_ORDER.map((key) => ({ key, ...MORE_OPERATION_DEFAULTS[key] }));
+    return out.length > 0 ? out : MORE_OPERATION_ORDER.map((key) => ({ key, label: defaultLabel(key), icon: MORE_OPERATION_DEFAULTS[key].icon }));
   }
-  // App 扩展格式：key 为 reject/copy/...
   const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> = [];
   for (const key of MORE_OPERATION_ORDER) {
     const conf = buttonsSetting[key] as { enabled?: boolean; label?: string } | undefined;
     if (conf && conf.enabled === false) continue;
     const def = MORE_OPERATION_DEFAULTS[key];
-    if (def) out.push({ key, label: conf?.label ?? def.label, icon: def.icon });
+    if (def) out.push({ key, label: conf?.label ?? defaultLabel(key), icon: def.icon });
   }
   return out;
 }
@@ -202,34 +213,38 @@ function formatFormValue(val: unknown): string {
   return s;
 }
 
-/** 从 formVariables 中筛出可展示的、带中文标签的核心项，按 FORM_FIELD_ORDER 顺序（备注项目在结束时间下） */
-function getDisplayFormItems(formVariables: Record<string, unknown>): Array<{ label: string; value: string }> {
-  const items: Array<{ label: string; value: string }> = [];
+/** 从 formVariables 中筛出可展示的、带标签的核心项，按 FORM_FIELD_ORDER 顺序；getLabel(key) 用于 i18n；返回 key 便于选项值多语言（approval.formFields.{key}_{value}） */
+function getDisplayFormItems(
+  formVariables: Record<string, unknown>,
+  getLabel: (i18nKey: string) => string
+): Array<{ label: string; value: string; key: string }> {
+  const items: Array<{ label: string; value: string; key: string }> = [];
   const seen = new Set<string>();
   for (const key of FORM_FIELD_ORDER) {
     if (seen.has(key)) continue;
     if (!(key in (formVariables ?? {}))) continue;
     if (isInternalFormKey(key)) continue;
-    const label = FORM_FIELD_LABELS[key];
-    if (!label) continue;
+    const i18nKey = FORM_FIELD_I18N_KEYS[key];
+    if (!i18nKey) continue;
     const value = formatFormValue(formVariables[key]);
     if (value === '') continue;
     seen.add(key);
-    items.push({ label, value });
+    items.push({ label: getLabel(i18nKey), value, key });
   }
   for (const [key, val] of Object.entries(formVariables ?? {})) {
     if (seen.has(key)) continue;
     if (isInternalFormKey(key)) continue;
-    const label = FORM_FIELD_LABELS[key];
-    if (!label) continue;
+    const i18nKey = FORM_FIELD_I18N_KEYS[key];
+    if (!i18nKey) continue;
     const value = formatFormValue(val);
     if (value === '') continue;
-    items.push({ label, value });
+    items.push({ label: getLabel(i18nKey), value, key });
   }
   return items;
 }
 
 export default function ApprovalDetailScreen() {
+  const { t, i18n } = useTranslation();
   const { id, taskId } = useAppLocalSearchParams<{ id: string; taskId?: string }>();
   const router = useAppRouter();
   const [detail, setDetail] = useState<ApprovalDetail | null>(null);
@@ -256,11 +271,13 @@ export default function ApprovalDetailScreen() {
   const [cancelModalVisible, setCancelModalVisible] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [processDefinitionName, setProcessDefinitionName] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
     setError(null);
     setLoading(true);
+    setProcessDefinitionName(null);
     try {
       const data = await getApprovalDetail({
         processInstanceId: id,
@@ -268,7 +285,7 @@ export default function ApprovalDetailScreen() {
       });
       setDetail(data);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载失败');
+      setError(e instanceof Error ? e.message : t('approval.create.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -277,6 +294,16 @@ export default function ApprovalDetailScreen() {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  // 用当前语言拉取流程定义名称，作为卡片标题多语言展示（优先于 processInstance.name）
+  useEffect(() => {
+    const defId = detail?.processDefinition?.id;
+    const lang = i18n.language === 'zh-CN' ? 'zh' : i18n.language;
+    if (!defId || !lang) return;
+    getProcessDefinition({ id: defId, lang })
+      .then((def) => { if (def?.name) setProcessDefinitionName(def.name); })
+      .catch(() => setProcessDefinitionName(null));
+  }, [detail?.processDefinition?.id, i18n.language]);
 
   const insets = useSafeAreaInsets();
   const todoId = detail?.todoTask?.id ?? null;
@@ -311,16 +338,16 @@ export default function ApprovalDetailScreen() {
 
   const handleCopy = async () => {
     if (!todoId || !selectedUserId) {
-      Alert.alert('提示', '请选择抄送人');
+      Alert.alert(t('settings.tip'), t('approval.detail.selectCopyUser'));
       return;
     }
     setActionSubmitting(true);
     try {
       await copyTask({ id: todoId, copyUserIds: [selectedUserId], copyReason: modalReason.trim() || undefined });
       closeActionModal();
-      Alert.alert('成功', '已抄送', [{ text: '确定', onPress: () => load() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.copySuccess'), [{ text: t('settings.confirm'), onPress: () => load() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '抄送失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('common.retryLater'));
     } finally {
       setActionSubmitting(false);
     }
@@ -328,16 +355,16 @@ export default function ApprovalDetailScreen() {
 
   const handleTransfer = async () => {
     if (!todoId || selectedUserId == null) {
-      Alert.alert('提示', '请选择转办人');
+      Alert.alert(t('settings.tip'), t('approval.detail.selectTransferUser'));
       return;
     }
     setActionSubmitting(true);
     try {
       await transferTask({ id: todoId, assigneeUserId: selectedUserId, reason: modalReason.trim() || undefined });
       closeActionModal();
-      Alert.alert('成功', '已转办', [{ text: '确定', onPress: () => router.back() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.transferSuccess'), [{ text: t('settings.confirm'), onPress: () => router.back() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '转办失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('common.retryLater'));
     } finally {
       setActionSubmitting(false);
     }
@@ -345,16 +372,16 @@ export default function ApprovalDetailScreen() {
 
   const handleDelegate = async () => {
     if (!todoId || selectedUserId == null) {
-      Alert.alert('提示', '请选择委派接收人');
+      Alert.alert(t('settings.tip'), t('approval.detail.selectDelegateUser'));
       return;
     }
     setActionSubmitting(true);
     try {
       await delegateTask({ id: todoId, delegateUserId: selectedUserId, reason: modalReason.trim() || undefined });
       closeActionModal();
-      Alert.alert('成功', '已委派', [{ text: '确定', onPress: () => router.back() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.delegateSuccess'), [{ text: t('settings.confirm'), onPress: () => router.back() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '委派失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('common.retryLater'));
     } finally {
       setActionSubmitting(false);
     }
@@ -362,7 +389,7 @@ export default function ApprovalDetailScreen() {
 
   const handleSign = async () => {
     if (!todoId || selectedUserIds.size === 0) {
-      Alert.alert('提示', '请选择加签人');
+      Alert.alert(t('settings.tip'), t('approval.detail.selectSignUser'));
       return;
     }
     setActionSubmitting(true);
@@ -374,9 +401,9 @@ export default function ApprovalDetailScreen() {
         userIds: Array.from(selectedUserIds),
       });
       closeActionModal();
-      Alert.alert('成功', '已加签', [{ text: '确定', onPress: () => load() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.signSuccess'), [{ text: t('settings.confirm'), onPress: () => load() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '加签失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('common.retryLater'));
     } finally {
       setActionSubmitting(false);
     }
@@ -384,20 +411,20 @@ export default function ApprovalDetailScreen() {
 
   const handleReturn = async () => {
     if (!todoId || !returnTargetKey) {
-      Alert.alert('提示', '请选择退回节点');
+      Alert.alert(t('settings.tip'), t('approval.detail.selectReturnNode'));
       return;
     }
     if (!modalReason.trim()) {
-      Alert.alert('提示', '请输入退回理由');
+      Alert.alert(t('settings.tip'), t('approval.detail.returnReasonRequired'));
       return;
     }
     setActionSubmitting(true);
     try {
       await returnTask({ id: todoId, reason: modalReason.trim(), targetTaskDefinitionKey: returnTargetKey });
       closeActionModal();
-      Alert.alert('成功', '已退回', [{ text: '确定', onPress: () => router.back() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.returnSuccess'), [{ text: t('settings.confirm'), onPress: () => router.back() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '退回失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('common.retryLater'));
     } finally {
       setActionSubmitting(false);
     }
@@ -409,9 +436,9 @@ export default function ApprovalDetailScreen() {
     setSubmitting(true);
     try {
       await approveTask({ id: todo.id, reason: reason.trim() || undefined });
-      Alert.alert('成功', '审批通过', [{ text: '确定', onPress: () => router.back() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.approveSuccess'), [{ text: t('settings.confirm'), onPress: () => router.back() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '提交失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('approval.detail.submitFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -423,24 +450,24 @@ export default function ApprovalDetailScreen() {
     setSubmitting(true);
     try {
       await rejectTask({ id: todo.id, reason: reason.trim() || undefined });
-      Alert.alert('成功', '已拒绝', [{ text: '确定', onPress: () => router.back() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.rejectSuccess'), [{ text: t('settings.confirm'), onPress: () => router.back() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '提交失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('approval.detail.submitFailed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const onRejectPress = () => {
-    Alert.alert('确认驳回', '驳回申请流程将终止', [
-      { text: '取消', style: 'cancel' },
-      { text: '确认驳回', style: 'destructive', onPress: handleReject },
+    Alert.alert(t('approval.detail.confirmReject'), t('approval.detail.rejectConfirmMessage'), [
+      { text: t('settings.cancel'), style: 'cancel' },
+      { text: t('approval.detail.confirmReject'), style: 'destructive', onPress: handleReject },
     ]);
   };
 
   const handleCancelByStartUser = async () => {
     if (!id || !cancelReason.trim()) {
-      Alert.alert('提示', '请输入取消理由');
+      Alert.alert(t('settings.tip'), t('approval.detail.cancelReasonRequired'));
       return;
     }
     setCancelling(true);
@@ -448,9 +475,9 @@ export default function ApprovalDetailScreen() {
       await cancelProcessInstanceByStartUser(id, cancelReason.trim());
       setCancelModalVisible(false);
       setCancelReason('');
-      Alert.alert('成功', '流程已取消', [{ text: '确定', onPress: () => router.back() }]);
+      Alert.alert(t('settings.success'), t('approval.detail.processCancelled'), [{ text: t('settings.confirm'), onPress: () => router.back() }]);
     } catch (e) {
-      Alert.alert('失败', e instanceof Error ? e.message : '取消失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('approval.detail.cancelFailed'));
     } finally {
       setCancelling(false);
     }
@@ -466,9 +493,9 @@ export default function ApprovalDetailScreen() {
   if (error || !detail) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.errorText}>{error ?? '无数据'}</Text>
+        <Text style={styles.errorText}>{error ?? t('common.noData')}</Text>
         <Pressable style={styles.retryBtn} onPress={load}>
-          <Text style={styles.retryText}>重试</Text>
+          <Text style={styles.retryText}>{t('common.retry')}</Text>
         </Pressable>
       </View>
     );
@@ -492,7 +519,7 @@ export default function ApprovalDetailScreen() {
         <Pressable style={styles.headerBack} onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>审批详情</Text>
+        <Text style={styles.headerTitle}>{t('approval.detail.title')}</Text>
         <View style={styles.headerRight} />
       </View>
       <ScrollView
@@ -502,27 +529,32 @@ export default function ApprovalDetailScreen() {
         {/* 顶部卡片：标题 + 元信息 + 表单信息（前几项展开，其余折叠） */}
         <View style={styles.card}>
           <View style={styles.titleRow}>
-            <Text style={styles.title} numberOfLines={2}>{processInstance?.name ?? ''}</Text>
+            <Text style={styles.title} numberOfLines={2}>{processDefinitionName ?? processInstance?.name ?? ''}</Text>
             {processInstance?.status != null && (
               <View style={styles.statusTag}>
-                <Text style={styles.statusTagText}>{PROCESS_STATUS_MAP[processInstance.status] ?? '未知'}</Text>
+                <Text style={styles.statusTagText}>{t('approval.status.' + (PROCESS_STATUS_KEYS[processInstance.status] ?? 'pending'))}</Text>
               </View>
             )}
           </View>
           <Text style={styles.metaText}>
-            {processInstance?.startUser?.nickname ?? ''} · {formatTime(processInstance?.startTime ?? '')} 提交
+            {processInstance?.startUser?.nickname ?? ''} · {formatTime(processInstance?.startTime ?? '')} {t('approval.detail.submit')}
           </Text>
           {processInstance?.formVariables && (() => {
-            const formItems = getDisplayFormItems(processInstance.formVariables as Record<string, unknown>);
+            const formItems = getDisplayFormItems(processInstance.formVariables as Record<string, unknown>, (k) => t('approval.formFields.' + k));
             if (formItems.length === 0) return null;
             const showCount = formExpanded ? formItems.length : Math.min(4, formItems.length);
             const hasMore = formItems.length > 4;
+            const getDisplayValue = (item: { key: string; value: string }) => {
+              const optKey = 'approval.formFields.' + item.key + '_' + item.value;
+              const translated = t(optKey);
+              return translated !== optKey ? translated : item.value;
+            };
             return (
               <>
                 {formItems.slice(0, showCount).map((item, index) => (
                   <View key={index} style={styles.formRow}>
                     <Text style={styles.formLabel}>{item.label}</Text>
-                    <Text style={styles.formValue}>{item.value}</Text>
+                    <Text style={styles.formValue}>{getDisplayValue(item)}</Text>
                   </View>
                 ))}
                 {hasMore && (
@@ -530,7 +562,7 @@ export default function ApprovalDetailScreen() {
                     style={styles.expandRow}
                     onPress={() => setFormExpanded((v) => !v)}
                   >
-                    <Text style={styles.expandText}>{formExpanded ? '收起' : '查看更多信息'}</Text>
+                    <Text style={styles.expandText}>{formExpanded ? t('approval.detail.collapse') : t('approval.detail.expandMore')}</Text>
                     <Text style={[styles.expandArrow, formExpanded && styles.expandArrowUp]}>{'▼'}</Text>
                   </Pressable>
                 )}
@@ -546,7 +578,7 @@ export default function ApprovalDetailScreen() {
           const isPending = (s: number) => s === TASK_STATUS.NOT_START || s === TASK_STATUS.PENDING || s === TASK_STATUS.RUNNING;
           return (
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>审批进度</Text>
+              <Text style={styles.sectionTitle}>{t('approval.detail.progress')}</Text>
               {displayNodes.map((node, index) => {
                 const nodeType = inferNodeType(node);
                 const endNode = isEndNode(node);
@@ -568,19 +600,23 @@ export default function ApprovalDetailScreen() {
                       {!isLast && <View style={styles.timelineLineSegment} />}
                     </View>
                     <View style={styles.timelineContent}>
-                      <Text style={styles.timelineName}>{getNodeDisplayName(node.name)}</Text>
+                      <Text style={styles.timelineName}>{getNodeDisplayName(node.name, {
+  approver: t('approval.selectApprovers.approver'),
+  initiator: t('approval.detail.nodeInitiator'),
+  end: t('approval.detail.nodeEnd'),
+})}</Text>
                       {endNode ? null : isPending(status) ? (
-                        <Text style={styles.timelineStatusPending}>待 {assigneeNames} 审批</Text>
+                        <Text style={styles.timelineStatusPending}>{t('approval.detail.pendingApproval', { names: assigneeNames })}</Text>
                       ) : done ? (
                         <>
-                          <Text style={styles.timelineStatusDone}>已审批</Text>
+                          <Text style={styles.timelineStatusDone}>{t('approval.detail.approved')}</Text>
                           {firstTask && (
                             <View style={styles.timelineApprover}>
                               <Text style={styles.timelineApproverName}>
                                 {firstTask.assigneeUser?.nickname ?? ''} {timeText ? ` · ${timeText}` : ''}
                               </Text>
                               <Text style={[styles.timelineResult, status === TASK_STATUS.APPROVE ? styles.timelineResultApprove : styles.timelineResultReject]}>
-                                {status === TASK_STATUS.APPROVE ? '同意' : '拒绝'}
+                                {status === TASK_STATUS.APPROVE ? t('approval.detail.agree') : t('approval.detail.reject')}
                               </Text>
                             </View>
                           )}
@@ -597,10 +633,10 @@ export default function ApprovalDetailScreen() {
         })()}
         {canOperate && (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>审批意见</Text>
+            <Text style={styles.sectionTitle}>{t('approval.detail.opinion')}</Text>
             <SafeTextInput
               style={styles.opinionInput}
-              placeholder="请输入审批意见（选填）"
+              placeholder={t('approval.detail.opinionPlaceholder')}
               placeholderTextColor={Theme.textPlaceholder}
               value={reason}
               onChangeText={setReason}
@@ -612,7 +648,7 @@ export default function ApprovalDetailScreen() {
         {!canOperate && isApproving && (
           <View style={styles.card}>
             <Text style={styles.hintText}>
-              当前无需您审批。若该流程的待办在您名下，请从「我审批的」→「待办」进入即可显示通过/拒绝等操作。
+              {t('approval.detail.noNeedYou')}
             </Text>
           </View>
         )}
@@ -623,7 +659,7 @@ export default function ApprovalDetailScreen() {
         <View style={[styles.bottomBar, { paddingBottom: insets.bottom + rpx(16), paddingLeft: insets.left + rpx(24), paddingRight: insets.right + rpx(24) }]}>
           <Pressable style={styles.moreBtn} onPress={() => setMoreMenuVisible(true)}>
             <Text style={styles.moreBtnIcon}>☰</Text>
-            <Text style={styles.moreBtnText}>更多</Text>
+            <Text style={styles.moreBtnText}>{t('approval.detail.more')}</Text>
           </Pressable>
           <View style={styles.twoBtnRow}>
             <Pressable
@@ -632,7 +668,7 @@ export default function ApprovalDetailScreen() {
               disabled={submitting}
             >
               <IconIon name="close-circle" size={rpx(36)} color="#ee0a24" style={styles.rejectBtnIcon} />
-              <Text style={styles.rejectBtnText}>驳回</Text>
+              <Text style={styles.rejectBtnText}>{t('approval.detail.rejectBtn')}</Text>
             </Pressable>
             <Pressable
               style={[styles.approveBtn, submitting && styles.approveBtnDisabled]}
@@ -644,7 +680,7 @@ export default function ApprovalDetailScreen() {
               ) : (
                 <>
                   <IconIon name="checkmark-circle" size={rpx(36)} color="#fff" style={styles.approveBtnIcon} />
-                  <Text style={styles.approveBtnText}>同意</Text>
+                  <Text style={styles.approveBtnText}>{t('approval.detail.agreeBtn')}</Text>
                 </>
               )}
             </Pressable>
@@ -668,23 +704,23 @@ export default function ApprovalDetailScreen() {
                     pathname: '/im/room/new',
                     params: {
                       roomType: 'd',
-                      name: startUser.nickname || '会话',
+                      name: startUser.nickname || t('approval.detail.session'),
                       otherUserId: String(startUser.id),
                     },
                   } as any);
                 } else {
-                  Alert.alert('提示', '无法获取发起人信息');
+                  Alert.alert(t('settings.tip'), t('approval.detail.cannotGetStarter'));
                 }
               }}
             >
               <IconIon name="chatbubble-outline" size={rpx(36)} color={Theme.textSecondary} style={styles.moreItemIcon} />
-              <Text style={styles.moreItemText}>发起讨论</Text>
+              <Text style={styles.moreItemText}>{t('approval.detail.startDiscuss')}</Text>
             </Pressable>
             {[
               ...(canCancelAsStartUser
-                ? [{ key: 'cancel' as const, label: '撤销', icon: 'trash-outline' as const }]
+                ? [{ key: 'cancel' as const, label: t('approval.detail.cancelProcess'), icon: 'trash-outline' as const }]
                 : []),
-              ...buildMoreOperationItems(todoTask?.buttonsSetting),
+              ...buildMoreOperationItems(todoTask?.buttonsSetting, (k) => t('approval.moreOps.' + k)),
             ].map(({ key, label, icon }) => (
               <Pressable
                 key={key}
@@ -702,7 +738,7 @@ export default function ApprovalDetailScreen() {
             ))}
             <View style={styles.moreItemDivider} />
             <Pressable style={styles.moreItemClose} onPress={() => setMoreMenuVisible(false)}>
-              <Text style={styles.moreItemCloseText}>取消</Text>
+              <Text style={styles.moreItemCloseText}>{t('settings.cancel')}</Text>
             </Pressable>
           </View>
         </View>
@@ -718,11 +754,11 @@ export default function ApprovalDetailScreen() {
         <View style={styles.moreOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setCancelModalVisible(false)} />
           <View style={[styles.modalBox, { marginHorizontal: rpx(32), paddingBottom: insets.bottom + rpx(24) }]}>
-            <Text style={styles.modalTitle}>发起人取消</Text>
-            <Text style={styles.modalLabel}>取消理由（必填）</Text>
+            <Text style={styles.modalTitle}>{t('approval.detail.starterCancel')}</Text>
+            <Text style={styles.modalLabel}>{t('approval.detail.cancelReasonLabel')}</Text>
             <SafeTextInput
               style={styles.modalInput}
-              placeholder="请输入取消理由"
+              placeholder={t('approval.detail.cancelReasonPlaceholder')}
               placeholderTextColor={Theme.textPlaceholder}
               value={cancelReason}
               onChangeText={setCancelReason}
@@ -731,14 +767,14 @@ export default function ApprovalDetailScreen() {
             />
             <View style={styles.modalActions}>
               <Pressable style={[styles.modalBtn, styles.modalBtnCancel]} onPress={() => setCancelModalVisible(false)}>
-                <Text style={styles.modalBtnCancelText}>取消</Text>
+                <Text style={styles.modalBtnCancelText}>{t('settings.cancel')}</Text>
               </Pressable>
               <Pressable
                 style={[styles.modalBtn, styles.modalBtnSubmit]}
                 onPress={handleCancelByStartUser}
                 disabled={cancelling}
               >
-                {cancelling ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.modalBtnSubmitText}>提交</Text>}
+                {cancelling ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.modalBtnSubmitText}>{t('common.submit')}</Text>}
               </Pressable>
             </View>
           </View>
@@ -756,14 +792,14 @@ export default function ApprovalDetailScreen() {
           <View style={[styles.modalBox, { paddingBottom: insets.bottom + rpx(24) }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {actionModal === 'copy' && '抄送'}
-                {actionModal === 'transfer' && '转办'}
-                {actionModal === 'delegate' && '委派'}
-                {actionModal === 'sign' && '加签'}
-                {actionModal === 'return' && '退回'}
+                {actionModal === 'copy' && t('approval.detail.copy')}
+                {actionModal === 'transfer' && t('approval.detail.transfer')}
+                {actionModal === 'delegate' && t('approval.detail.delegate')}
+                {actionModal === 'sign' && t('approval.detail.sign')}
+                {actionModal === 'return' && t('approval.detail.return')}
               </Text>
               <Pressable onPress={closeActionModal} hitSlop={12}>
-                <Text style={styles.modalClose}>关闭</Text>
+                <Text style={styles.modalClose}>{t('common.close')}</Text>
               </Pressable>
             </View>
             {actionModal === 'sign' && (
@@ -772,13 +808,13 @@ export default function ApprovalDetailScreen() {
                   style={[styles.signTypeBtn, signType === 'before' && styles.signTypeBtnActive]}
                   onPress={() => setSignType('before')}
                 >
-                  <Text style={[styles.signTypeText, signType === 'before' && styles.signTypeTextActive]}>向前加签</Text>
+                  <Text style={[styles.signTypeText, signType === 'before' && styles.signTypeTextActive]}>{t('approval.detail.signBefore')}</Text>
                 </Pressable>
                 <Pressable
                   style={[styles.signTypeBtn, signType === 'after' && styles.signTypeBtnActive]}
                   onPress={() => setSignType('after')}
                 >
-                  <Text style={[styles.signTypeText, signType === 'after' && styles.signTypeTextActive]}>向后加签</Text>
+                  <Text style={[styles.signTypeText, signType === 'after' && styles.signTypeTextActive]}>{t('approval.detail.signAfter')}</Text>
                 </Pressable>
               </View>
             )}
@@ -844,7 +880,7 @@ export default function ApprovalDetailScreen() {
                 {returnNodesLoading ? (
                   <ActivityIndicator size="small" color={ApprovalTheme.primary} style={styles.modalLoader} />
                 ) : returnNodes.length === 0 ? (
-                  <Text style={styles.modalEmpty}>无可退回节点</Text>
+                  <Text style={styles.modalEmpty}>{t('approval.detail.noReturnNodes')}</Text>
                 ) : (
                   <FlatList
                     data={returnNodes}
@@ -867,11 +903,11 @@ export default function ApprovalDetailScreen() {
               </View>
             )}
             <Text style={styles.modalLabel}>
-              {actionModal === 'return' ? '退回理由（必填）' : '意见（选填）'}
+              {actionModal === 'return' ? t('approval.detail.returnReasonLabel') : t('approval.detail.opinionOptional')}
             </Text>
             <SafeTextInput
               style={styles.modalInput}
-              placeholder={actionModal === 'return' ? '请输入退回理由' : '选填'}
+              placeholder={actionModal === 'return' ? t('approval.detail.returnReasonRequired') : t('approval.detail.optional')}
               placeholderTextColor={Theme.textPlaceholder}
               value={modalReason}
               onChangeText={setModalReason}
@@ -880,7 +916,7 @@ export default function ApprovalDetailScreen() {
             />
             <View style={styles.modalActions}>
               <Pressable style={[styles.modalBtn, styles.modalBtnCancel]} onPress={closeActionModal}>
-                <Text style={styles.modalBtnCancelText}>取消</Text>
+                <Text style={styles.modalBtnCancelText}>{t('settings.cancel')}</Text>
               </Pressable>
               <Pressable
                 style={[styles.modalBtn, styles.modalBtnSubmit]}
@@ -896,7 +932,7 @@ export default function ApprovalDetailScreen() {
                 {actionSubmitting ? (
                   <ActivityIndicator color="#fff" size="small" />
                 ) : (
-                  <Text style={styles.modalBtnSubmitText}>提交</Text>
+                  <Text style={styles.modalBtnSubmitText}>{t('common.submit')}</Text>
                 )}
               </Pressable>
             </View>

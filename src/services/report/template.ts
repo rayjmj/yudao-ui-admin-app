@@ -26,12 +26,15 @@ export interface ReportTemplateVO {
   sort: number;
 }
 
-/** 获取启用的模板列表 */
-export async function getTemplateSimpleList(): Promise<ReportTemplateVO[]> {
-  return await get<ReportTemplateVO[]>('/bpm/report-template/simple-list');
+/** 获取启用的模板列表（传 lang 时后端按语言返回模板名称等，与审批模块一致） */
+export async function getTemplateSimpleList(params?: { lang?: string }): Promise<ReportTemplateVO[]> {
+  const q = params?.lang ? `?lang=${encodeURIComponent(params.lang)}` : '';
+  return await get<ReportTemplateVO[]>(`/bpm/report-template/simple-list${q}`);
 }
 
-/** 获取模板详情 */
-export async function getTemplate(id: number): Promise<ReportTemplateVO> {
-  return await get<ReportTemplateVO>(`/bpm/report-template/get?id=${id}`);
+/** 获取模板详情（传 lang 时后端按语言返回模板名、字段 label/placeholder，与审批模块一致） */
+export async function getTemplate(id: number, params?: { lang?: string }): Promise<ReportTemplateVO> {
+  const q = new URLSearchParams({ id: String(id) });
+  if (params?.lang) q.set('lang', params.lang);
+  return await get<ReportTemplateVO>(`/bpm/report-template/get?${q.toString()}`);
 }

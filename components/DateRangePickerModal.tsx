@@ -2,9 +2,11 @@
  * 日期范围选择弹窗：使用 react-native-paper-dates（主流组件库），支持范围选择、确定/关闭
  */
 import React from 'react';
-import { DatePickerModal, registerTranslation, zh } from 'react-native-paper-dates';
+import { useTranslation } from 'react-i18next';
+import { DatePickerModal, registerTranslation, zh, ja } from 'react-native-paper-dates';
 
 registerTranslation('zh', zh);
+registerTranslation('ja', ja);
 
 function keyToDate(key: string): Date {
   return new Date(key + 'T00:00:00');
@@ -30,36 +32,40 @@ export interface DateRangePickerModalProps {
 
 export default function DateRangePickerModal({
   visible,
-  title = '到达日期',
+  title,
   value,
   onConfirm,
   onClose,
 }: DateRangePickerModalProps) {
+  const { t, i18n } = useTranslation();
   const startDate = value && value.length >= 1 ? keyToDate(value[0]) : undefined;
   const endDate = value && value.length >= 2 ? keyToDate(value[1]) : undefined;
+  const displayTitle = title ?? t('approval.filter.arriveDate');
 
   const handleConfirm = ({ startDate: s, endDate: e }: { startDate?: Date; endDate?: Date }) => {
-    if (s && e) {
-      const a = dateToKey(s);
-      const b = dateToKey(e);
+    const a = s ? dateToKey(s) : e ? dateToKey(e) : null;
+    const b = e ? dateToKey(e) : s ? dateToKey(s) : null;
+    if (a && b) {
       onConfirm([a <= b ? a : b, a <= b ? b : a]);
     }
     onClose();
   };
 
+  const locale = i18n.language?.startsWith('ja') ? 'ja' : i18n.language?.startsWith('en') ? 'en' : 'zh';
+
   return (
     <DatePickerModal
-      locale="zh"
+      locale={locale}
       mode="range"
       visible={visible}
       onDismiss={onClose}
       onConfirm={handleConfirm}
       startDate={startDate}
       endDate={endDate}
-      label={title}
-      startLabel="开始"
-      endLabel="结束"
-      saveLabel="确定"
+      label={displayTitle}
+      startLabel={t('common.start')}
+      endLabel={t('common.end')}
+      saveLabel={t('common.confirm')}
       uppercase={false}
     />
   );

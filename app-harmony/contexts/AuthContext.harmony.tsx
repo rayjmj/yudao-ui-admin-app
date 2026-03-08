@@ -168,6 +168,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       userId: payload.userId,
     });
     setIsLoggedIn(true);
+    // 登录成功后拉取后端推送偏好，覆盖本地，保证多端一致
+    import('@/src/utils/pushPreferences')
+      .then((m) => m.getPushPreferences())
+      .catch(() => {});
+    // 登录成功后尝试注册推送并上报 token（华为 Push Kit 集成后生效）
+    import('@/src/utils/notificationSetup.harmony')
+      .then((m) => m.registerForPushNotificationsAsync())
+      .catch(() => {});
   }, []);
 
   const logout = useCallback(async () => {

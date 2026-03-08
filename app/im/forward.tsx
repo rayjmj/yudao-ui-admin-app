@@ -19,6 +19,7 @@ import {
   ScrollView,
   type TextInput,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,10 +57,14 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
   }
 }
 
-function getPostName(postMap: Map<number | string, string>, postIds?: number[] | string[]): string {
-  if (!postIds || postIds.length === 0) return '员工';
+function getPostName(
+  postMap: Map<number | string, string>,
+  postIds: number[] | string[] | undefined,
+  employeeLabel: string
+): string {
+  if (!postIds || postIds.length === 0) return employeeLabel;
   const first = postIds[0];
-  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+  return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? employeeLabel;
 }
 
 /** 转发详情：与聊天页 [roomId].tsx 完全一致的常量，保证用户与消息相对位置一致 */
@@ -92,6 +97,7 @@ const EMOJI_LIST = [
 ];
 
 export default function ForwardScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -158,20 +164,21 @@ export default function ForwardScreen() {
 
   const onConfirmSelect = useCallback(() => {
     if (selected.size === 0) {
-      Alert.alert('提示', '请至少选择一位成员');
+      Alert.alert(t('common.tip'), t('group.selectAtLeastOne'));
       return;
     }
     setShowEmojiPanel(false);
     setShowDetailInSheet(false);
     setStep('input');
-  }, [selected]);
+  }, [selected, t]);
 
   const onSend = useCallback(async () => {
     if (!payload || selected.size === 0) return;
-    const baseText = payload.messages.map((m) => (m.msg?.trim() || '[图片]')).join('\n');
+    const imageLabel = t('im.imageLabel');
+    const baseText = payload.messages.map((m) => (m.msg?.trim() || imageLabel)).join('\n');
     const fullText = extraText.trim() ? `${baseText}\n\n${extraText.trim()}` : baseText;
     if (!fullText.trim()) {
-      Alert.alert('提示', '请输入留言');
+      Alert.alert(t('common.tip'), t('im.forwardEnterMessage'));
       return;
     }
     setSending(true);
@@ -191,13 +198,13 @@ export default function ForwardScreen() {
         router.back();
         return;
       }
-      Alert.alert('提示', '转发失败，请检查网络后重试');
+      Alert.alert(t('common.tip'), t('im.forwardFailed'));
     } catch {
-      Alert.alert('提示', '转发失败，请检查网络后重试');
+      Alert.alert(t('common.tip'), t('im.forwardFailed'));
     } finally {
       setSending(false);
     }
-  }, [payload, selected, extraText, router]);
+  }, [payload, selected, extraText, router, t]);
 
   const onEmojiPress = useCallback((emoji: string) => {
     setExtraText((prev) => prev + emoji);
@@ -213,7 +220,7 @@ export default function ForwardScreen() {
     try {
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('提示', '需要麦克风权限才能进行语音识别');
+        Alert.alert(t('common.tip'), t('im.micPermission'));
         return;
       }
       isRecordingRef.current = true;
@@ -227,7 +234,7 @@ export default function ForwardScreen() {
       isRecordingRef.current = false;
       setIsSpeechRecognizing(false);
     }
-  }, [audioRecorder]);
+  }, [audioRecorder, t]);
 
   const handleVoicePressOut = useCallback(async () => {
     if (!isRecordingRef.current) return;
@@ -239,7 +246,7 @@ export default function ForwardScreen() {
       const dur = Math.round((recorderState.durationMillis || 0) / 1000);
       if (!uri || dur < 1) {
         if (uri && dur < 1) {
-          Alert.alert('提示', '录音时间过短');
+          Alert.alert(t('common.tip'), t('im.recordTooShort'));
         }
         return;
       }
@@ -248,21 +255,21 @@ export default function ForwardScreen() {
       if (text.trim()) {
         setExtraText((prev) => prev + text);
       } else {
-        Alert.alert('提示', '未识别到有效内容');
+        Alert.alert(t('common.tip'), t('im.noSpeechContent'));
       }
     } catch (e) {
-      Alert.alert('提示', e instanceof Error ? e.message : '语音识别失败，请重试');
+      Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.speechFailed'));
     } finally {
       setIsSpeechRecognizing(false);
     }
-  }, [audioRecorder, recorderState.durationMillis]);
+  }, [audioRecorder, recorderState.durationMillis, t]);
 
   if (payload === null && !loading) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.errorText}>暂无待转发消息</Text>
+        <Text style={styles.errorText}>{t('im.forwardNoPayload')}</Text>
         <Pressable onPress={() => router.back()} style={styles.backLink}>
-          <Text style={styles.backLinkText}>返回</Text>
+          <Text style={styles.backLinkText}>{t('im.back')}</Text>
         </Pressable>
       </View>
     );
@@ -280,23 +287,24 @@ export default function ForwardScreen() {
   const showConfirmModal = step === 'input';
   const msgCount = payload?.messages.length ?? 0;
 
-  const selectedNames = users.filter((u) => selected.has(u.id)).map((u) => u.nickname || u.username || '未知');
-  const firstRecipientName = selectedNames[0] || '已选成员';
+  const unknownLabel = t('common.unknown');
+  const selectedNames = users.filter((u) => selected.has(u.id)).map((u) => u.nickname || u.username || unknownLabel);
+  const firstRecipientName = selectedNames[0] || t('im.selectedMembers');
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backText}>取消</Text>
+          <Text style={styles.backText}>{t('group.cancel')}</Text>
         </Pressable>
-        <Text style={styles.title}>选择成员</Text>
+        <Text style={styles.title}>{t('group.selectMembers')}</Text>
         <Pressable
           onPress={onConfirmSelect}
           style={styles.confirmBtn}
           disabled={selected.size === 0}
         >
           <Text style={[styles.confirmText, selected.size > 0 && styles.confirmTextActive]}>
-            完成{selected.size > 0 ? `(${selected.size})` : ''}
+            {selected.size > 0 ? t('group.doneCount', { n: selected.size }) : t('group.done')}
           </Text>
         </Pressable>
       </View>
@@ -304,7 +312,7 @@ export default function ForwardScreen() {
         <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
         <SafeTextInput
           style={styles.searchInput}
-          placeholder="搜索成员"
+          placeholder={t('group.searchMembers')}
           placeholderTextColor={Theme.textPlaceholder}
           value={keyword}
           onChangeText={setKeyword}
@@ -314,22 +322,22 @@ export default function ForwardScreen() {
         data={filtered}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + rpx(60) }]}
-        ListEmptyComponent={<Text style={styles.emptyText}>暂无成员</Text>}
+        ListEmptyComponent={<Text style={styles.emptyText}>{t('group.emptyMembers')}</Text>}
         renderItem={({ item }) => {
           const checked = selected.has(item.id);
-          const displayName = item.nickname || item.username || '未知';
+          const displayName = item.nickname || item.username || unknownLabel;
           return (
             <Pressable style={styles.userRow} onPress={() => toggle(item.id)}>
               {item.avatar ? (
                 <Image source={{ uri: item.avatar }} style={styles.userAvatar} />
               ) : (
                 <View style={[styles.userAvatar, styles.userAvatarPlaceholder]}>
-                  <Text style={styles.userAvatarText}>{displayName[0]}</Text>
+                  <Text style={styles.userAvatarText}>{String(displayName)[0]}</Text>
                 </View>
               )}
               <View style={styles.userInfo}>
                 <Text style={styles.userName}>{displayName}</Text>
-                <Text style={styles.userMeta}>{getPostName(postMap, item.postIds)}</Text>
+                <Text style={styles.userMeta}>{getPostName(postMap, item.postIds, t('common.employee'))}</Text>
               </View>
               <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
                 {checked && <IconFA name="check" size={12} color="#fff" />}
@@ -364,7 +372,7 @@ export default function ForwardScreen() {
                         >
                           <IconIon name="chevron-back" size={24} color="#333" />
                         </Pressable>
-                        <Text style={styles.detailSheetTitle}>转发详情</Text>
+                        <Text style={styles.detailSheetTitle}>{t('im.forwardDetail')}</Text>
                         <View style={styles.detailBackPlaceholder} />
                       </View>
                       <View style={styles.detailSheetDivider} />
@@ -393,7 +401,7 @@ export default function ForwardScreen() {
                               </View>
                               <View style={[styles.detailSheetMsgContent, { maxWidth: bubbleMaxW }]}>
                                 <View style={styles.detailSheetBubble}>
-                                  <Text style={styles.detailSheetBubbleText}>{m.msg?.trim() || '[图片]'}</Text>
+                                  <Text style={styles.detailSheetBubbleText}>{m.msg?.trim() || t('im.imageLabel')}</Text>
                                 </View>
                               </View>
                             </View>
@@ -401,20 +409,20 @@ export default function ForwardScreen() {
                           );
                         })}
                         {(!payload?.messages || payload.messages.length === 0) && (
-                          <Text style={styles.detailSheetEmpty}>暂无内容</Text>
+                          <Text style={styles.detailSheetEmpty}>{t('im.noContent')}</Text>
                         )}
                       </ScrollView>
                     </>
                   ) : (
                     <>
-                  <Text style={styles.confirmSheetTitle}>发送给</Text>
+                  <Text style={styles.confirmSheetTitle}>{t('im.sendTo')}</Text>
 
                   {/* 微信风格：头像 + 昵称 + 右箭头，与聊天页用户位置一致 */}
                   <Pressable style={styles.recipientRow} onPress={() => setStep('select')}>
                     {selected.size === 1 ? (
                       (() => {
                         const u = users.find((x) => selected.has(x.id));
-                        const name = u?.nickname || u?.username || '未知';
+                        const name = u?.nickname || u?.username || unknownLabel;
                         return (
                           <>
                             {u?.avatar ? (
@@ -447,7 +455,7 @@ export default function ForwardScreen() {
                               );
                             })}
                         </View>
-                        <Text style={styles.recipientName}>已选 {selected.size} 人</Text>
+                        <Text style={styles.recipientName}>{t('im.selectedCount', { n: selected.size })}</Text>
                         <IconIon name="chevron-forward" size={18} color="#999" />
                       </>
                     )}
@@ -456,10 +464,10 @@ export default function ForwardScreen() {
                   {/* 微信风格：白色圆角框，[逐条转发] 共X条消息 + 详情 */}
                   <View style={styles.forwardSummaryRow}>
                     <Text style={styles.forwardSummaryText}>
-                      [逐条转发] 共{msgCount}条消息
+                      {t('im.forwardCount', { n: msgCount })}
                     </Text>
                     <Pressable onPress={() => setShowDetailInSheet(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                      <Text style={styles.detailLink}>详情</Text>
+                      <Text style={styles.detailLink}>{t('im.detail')}</Text>
                     </Pressable>
                   </View>
 
@@ -476,7 +484,7 @@ export default function ForwardScreen() {
                     <SafeTextInput
                       ref={extraInputRef}
                       style={styles.sendMessageInput}
-                      placeholder="发消息"
+                      placeholder={t('im.sendMessagePlaceholder')}
                       placeholderTextColor={Theme.textPlaceholder}
                       value={extraText}
                       onChangeText={setExtraText}
@@ -549,7 +557,7 @@ export default function ForwardScreen() {
                       {sending ? (
                         <ActivityIndicator size="small" color="#fff" />
                       ) : (
-                        <Text style={styles.sendBtnText}>发送</Text>
+                        <Text style={styles.sendBtnText}>{t('im.send')}</Text>
                       )}
                     </Pressable>
                   </View>

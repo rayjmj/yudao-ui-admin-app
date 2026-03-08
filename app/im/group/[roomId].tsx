@@ -18,6 +18,7 @@ import {
   Switch,
   Dimensions,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -51,10 +52,11 @@ const SECTION_MARGIN = rpx(24);
 const SECTION_RADIUS = rpx(8);
 
 export default function GroupInfoScreen() {
+  const { t } = useTranslation();
   const { roomId, name: initialName } = useAppLocalSearchParams<{ roomId: string; name?: string }>();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const [displayName, setDisplayName] = useState(initialName || '群聊');
+  const [displayName, setDisplayName] = useState(initialName || t('im.defaultGroupName'));
   const [members, setMembers] = useState<Array<{ _id: string; username?: string; name?: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [renaming, setRenaming] = useState(false);
@@ -140,8 +142,8 @@ export default function GroupInfoScreen() {
         if (user) return user.nickname || user.username || u;
       }
     }
-    return m.name || m.username || '未知';
-  }, []);
+    return m.name || m.username || t('common.unknown');
+  }, [t]);
 
   const memberAvatar = useCallback((m: { username?: string; name?: string }) => {
     const u = m.username || m.name || '';
@@ -165,34 +167,34 @@ export default function GroupInfoScreen() {
     const ok = await renameGroup(roomId!, v);
     setRenaming(false);
     if (ok) setDisplayName(v);
-    else Alert.alert('提示', '修改失败，请重试');
+    else Alert.alert(t('common.tip'), t('im.renameFailed'));
   };
 
   const onDissolve = () => {
-    Alert.alert('解散群聊', '解散后无法恢复，确定要解散该群吗？', [
-      { text: '取消', style: 'cancel' },
+    Alert.alert(t('im.dissolveGroup'), t('im.dissolveConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: '解散',
+        text: t('im.dissolve'),
         style: 'destructive',
         onPress: async () => {
           const ok = await deleteGroup(roomId!);
           if (ok) router.replace('/(tabs)/message');
-          else Alert.alert('提示', '解散失败，请重试');
+          else Alert.alert(t('common.tip'), t('im.dissolveFailed'));
         },
       },
     ]);
   };
 
   const onLeave = () => {
-    Alert.alert('退出群聊', '退出后将不再接收该群消息，确定退出吗？', [
-      { text: '取消', style: 'cancel' },
+    Alert.alert(t('im.leaveGroup'), t('im.leaveConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: '退出',
+        text: t('im.leave'),
         style: 'destructive',
         onPress: async () => {
           const ok = await leaveRoom(roomId!, 'p');
           if (ok) router.replace('/(tabs)/message');
-          else Alert.alert('提示', '退出失败，请重试');
+          else Alert.alert(t('common.tip'), t('im.leaveFailed'));
         },
       },
     ]);
@@ -200,8 +202,8 @@ export default function GroupInfoScreen() {
 
   const myNickname = useMemo(() => {
     const p = getCachedUserProfile();
-    return p?.nickname || p?.username || '我';
-  }, []);
+    return p?.nickname || p?.username || t('im.me');
+  }, [t]);
 
   const persistSettings = useCallback(
     async (next: { mute: boolean; pin: boolean; saveToContacts: boolean; remark: string; myNickname: string }) => {
@@ -273,7 +275,7 @@ export default function GroupInfoScreen() {
     const v = editAnnouncement.trim();
     const ok = await setGroupAnnouncement(roomId!, v);
     if (ok) setAnnouncement(v);
-    else Alert.alert('提示', '设置失败，可能暂未开放');
+    else Alert.alert(t('common.tip'), t('im.setFailed'));
   };
 
   const openFindInChat = () => {
@@ -290,7 +292,7 @@ export default function GroupInfoScreen() {
   if (!roomId) {
     return (
       <View style={styles.page}>
-        <Text style={styles.errorText}>缺少房间信息</Text>
+        <Text style={styles.errorText}>{t('im.missingRoomInfo')}</Text>
       </View>
     );
   }
@@ -304,7 +306,7 @@ export default function GroupInfoScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBack}>
           <IconIon name="chevron-back" size={26} color="#000" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>聊天信息 ({members.length})</Text>
+        <Text style={styles.headerTitle}>{t('im.chatInfoTitle', { n: members.length })}</Text>
         <TouchableOpacity style={styles.headerRight} onPress={openGroupMemberSearch}>
           <IconIon name="search-outline" size={24} color="#000" />
         </TouchableOpacity>
@@ -361,7 +363,7 @@ export default function GroupInfoScreen() {
                       <View style={[styles.memberAddBox, { width: avatarSize, height: avatarSize }]}>
                         <IconIon name="add" size={avatarSize * 0.36} color="#888" />
                       </View>
-                      <Text style={[styles.memberName, { maxWidth: avatarSize + 20 }]}>添加</Text>
+                      <Text style={[styles.memberName, { maxWidth: avatarSize + 20 }]}>{t('im.add')}</Text>
                     </Pressable>
                   </>
                 );
@@ -373,9 +375,9 @@ export default function GroupInfoScreen() {
                 onPress={() => setMembersExpanded((e) => !e)}
               >
                 <Text style={styles.moreMembersText}>
-                  {membersExpanded ? '收起' : `更多群成员（${members.length}人）`}
+                  {membersExpanded ? t('im.collapse') : t('im.moreMembers', { n: members.length })}
                 </Text>
-                <Text style={styles.moreMembersLink}>{membersExpanded ? '收起' : '展开'}</Text>
+                <Text style={styles.moreMembersLink}>{membersExpanded ? t('im.collapse') : t('im.expand')}</Text>
               </Pressable>
             )}
           </View>
@@ -383,18 +385,18 @@ export default function GroupInfoScreen() {
           {/* 群聊名称、群公告、备注 */}
           <View style={styles.section}>
             <Pressable style={[styles.row, styles.rowBorder]} onPress={openRenameModal} disabled={renaming}>
-              <Text style={styles.rowLabel}>群聊名称</Text>
+              <Text style={styles.rowLabel}>{t('im.groupNameLabel')}</Text>
               <Text style={styles.rowValue} numberOfLines={1}>{displayName}</Text>
               <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
             <Pressable style={[styles.row, styles.rowBorder]} onPress={openAnnouncementModal}>
-              <Text style={styles.rowLabel}>群公告</Text>
-              <Text style={[styles.rowValue, !announcement && { color: '#c0c0c0' }]} numberOfLines={1}>{announcement || '未设置'}</Text>
+              <Text style={styles.rowLabel}>{t('im.groupAnnouncement')}</Text>
+              <Text style={[styles.rowValue, !announcement && { color: '#c0c0c0' }]} numberOfLines={1}>{announcement || t('im.notSet')}</Text>
               <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
             <Pressable style={styles.row} onPress={openRemarkModal}>
-              <Text style={styles.rowLabel}>备注</Text>
-              <Text style={[styles.rowValue, !remark && { color: '#c0c0c0' }]} numberOfLines={1}>{remark || '未设置'}</Text>
+              <Text style={styles.rowLabel}>{t('im.remarkLabel')}</Text>
+              <Text style={[styles.rowValue, !remark && { color: '#c0c0c0' }]} numberOfLines={1}>{remark || t('im.notSet')}</Text>
               <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
           </View>
@@ -402,7 +404,7 @@ export default function GroupInfoScreen() {
           {/* 查找聊天内容 */}
           <View style={styles.section}>
             <Pressable style={styles.row} onPress={openFindInChat}>
-              <Text style={styles.rowLabel}>查找聊天内容</Text>
+              <Text style={styles.rowLabel}>{t('im.findChatContent')}</Text>
               <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
           </View>
@@ -410,7 +412,7 @@ export default function GroupInfoScreen() {
           {/* 消息免打扰 */}
           <View style={styles.section}>
             <View style={styles.row}>
-              <Text style={styles.rowLabel}>消息免打扰</Text>
+              <Text style={styles.rowLabel}>{t('im.muteNotifications')}</Text>
               <Switch value={mute} onValueChange={onMuteChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
             </View>
           </View>
@@ -418,19 +420,19 @@ export default function GroupInfoScreen() {
           {/* 置顶、保存到通讯录 */}
           <View style={styles.section}>
             <View style={[styles.row, styles.rowBorder]}>
-              <Text style={styles.rowLabel}>置顶聊天</Text>
+              <Text style={styles.rowLabel}>{t('im.pinChat')}</Text>
               <Switch value={pin} onValueChange={onPinChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
             </View>
             <View style={styles.row}>
-              <Text style={styles.rowLabel}>保存到通讯录</Text>
+              <Text style={styles.rowLabel}>{t('im.saveToContacts')}</Text>
               <Switch value={saveToContacts} onValueChange={onSaveToContactsChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
             </View>
           </View>
 
-          {/* 我在本群的昵称（展示：优先本群昵称，否则全局昵称） */}
+          {/* 我在本群的昵称 */}
           <View style={styles.section}>
             <Pressable style={styles.row} onPress={openNicknameModal}>
-              <Text style={styles.rowLabel}>我在本群的昵称</Text>
+              <Text style={styles.rowLabel}>{t('im.myNicknameInGroup')}</Text>
               <Text style={styles.rowValue}>{myNicknameInGroup || myNickname}</Text>
               <IconIon name="chevron-forward" size={18} color="#c0c0c0" />
             </Pressable>
@@ -440,11 +442,11 @@ export default function GroupInfoScreen() {
           <View style={styles.section}>
             {isCreator === true ? (
               <Pressable style={styles.dangerRow} onPress={onDissolve}>
-                <Text style={styles.dangerText}>解散群聊</Text>
+                <Text style={styles.dangerText}>{t('im.dissolveGroup')}</Text>
               </Pressable>
             ) : (
               <Pressable style={styles.dangerRow} onPress={onLeave}>
-                <Text style={styles.dangerText}>退出群聊</Text>
+                <Text style={styles.dangerText}>{t('im.leaveGroup')}</Text>
               </Pressable>
             )}
           </View>
@@ -455,21 +457,21 @@ export default function GroupInfoScreen() {
         <Pressable style={styles.modalOverlay} onPress={() => setRenameModalVisible(false)}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
-              <Text style={styles.modalTitle}>修改群名称</Text>
+              <Text style={styles.modalTitle}>{t('im.editGroupName')}</Text>
               <SafeTextInput
                 style={styles.modalInput}
                 value={editName}
                 onChangeText={setEditName}
-                placeholder="请输入群名称"
+                placeholder={t('im.groupNamePlaceholder')}
                 placeholderTextColor="#999"
                 autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setRenameModalVisible(false)}>
-                  <Text style={styles.modalBtnTextCancel}>取消</Text>
+                  <Text style={styles.modalBtnTextCancel}>{t('common.cancel')}</Text>
                 </Pressable>
                 <Pressable style={styles.modalBtn} onPress={submitRename}>
-                  <Text style={styles.modalBtnTextOk}>确定</Text>
+                  <Text style={styles.modalBtnTextOk}>{t('common.confirm')}</Text>
                 </Pressable>
               </View>
             </View>
@@ -481,21 +483,21 @@ export default function GroupInfoScreen() {
         <Pressable style={styles.modalOverlay} onPress={() => setRemarkModalVisible(false)}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
-              <Text style={styles.modalTitle}>备注</Text>
+              <Text style={styles.modalTitle}>{t('im.remarkLabel')}</Text>
               <SafeTextInput
                 style={styles.modalInput}
                 value={editRemark}
                 onChangeText={setEditRemark}
-                placeholder="选填"
+                placeholder={t('meeting.remarkPlaceholder')}
                 placeholderTextColor="#999"
                 autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setRemarkModalVisible(false)}>
-                  <Text style={styles.modalBtnTextCancel}>取消</Text>
+                  <Text style={styles.modalBtnTextCancel}>{t('common.cancel')}</Text>
                 </Pressable>
                 <Pressable style={styles.modalBtn} onPress={submitRemark}>
-                  <Text style={styles.modalBtnTextOk}>确定</Text>
+                  <Text style={styles.modalBtnTextOk}>{t('common.confirm')}</Text>
                 </Pressable>
               </View>
             </View>
@@ -507,21 +509,21 @@ export default function GroupInfoScreen() {
         <Pressable style={styles.modalOverlay} onPress={() => setNicknameModalVisible(false)}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
-              <Text style={styles.modalTitle}>我在本群的昵称</Text>
+              <Text style={styles.modalTitle}>{t('im.myNicknameInGroup')}</Text>
               <SafeTextInput
                 style={styles.modalInput}
                 value={editMyNickname}
                 onChangeText={setEditMyNickname}
-                placeholder="选填，默认显示昵称"
+                placeholder={t('im.myNicknamePlaceholder')}
                 placeholderTextColor="#999"
                 autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setNicknameModalVisible(false)}>
-                  <Text style={styles.modalBtnTextCancel}>取消</Text>
+                  <Text style={styles.modalBtnTextCancel}>{t('common.cancel')}</Text>
                 </Pressable>
                 <Pressable style={styles.modalBtn} onPress={submitNickname}>
-                  <Text style={styles.modalBtnTextOk}>确定</Text>
+                  <Text style={styles.modalBtnTextOk}>{t('common.confirm')}</Text>
                 </Pressable>
               </View>
             </View>
@@ -533,22 +535,22 @@ export default function GroupInfoScreen() {
         <Pressable style={styles.modalOverlay} onPress={() => setAnnouncementModalVisible(false)}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalContent}>
             <View style={styles.modalBox}>
-              <Text style={styles.modalTitle}>群公告</Text>
+              <Text style={styles.modalTitle}>{t('im.groupAnnouncement')}</Text>
               <SafeTextInput
                 style={[styles.modalInput, { minHeight: 80 }]}
                 value={editAnnouncement}
                 onChangeText={setEditAnnouncement}
-                placeholder="选填"
+                placeholder={t('im.announcementPlaceholder')}
                 placeholderTextColor="#999"
                 multiline
                 autoFocus={resolveAutoFocus(true)}
               />
               <View style={styles.modalButtons}>
                 <Pressable style={styles.modalBtn} onPress={() => setAnnouncementModalVisible(false)}>
-                  <Text style={styles.modalBtnTextCancel}>取消</Text>
+                  <Text style={styles.modalBtnTextCancel}>{t('common.cancel')}</Text>
                 </Pressable>
                 <Pressable style={styles.modalBtn} onPress={submitAnnouncement}>
-                  <Text style={styles.modalBtnTextOk}>确定</Text>
+                  <Text style={styles.modalBtnTextOk}>{t('common.confirm')}</Text>
                 </Pressable>
               </View>
             </View>

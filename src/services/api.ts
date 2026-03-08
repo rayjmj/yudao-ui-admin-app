@@ -1,6 +1,7 @@
 import { config } from '@/src/config';
 import { getToken, getRefreshToken, getTenantId, clearAuth, updateTokens } from '@/src/store/auth';
 import { Platform } from 'react-native';
+import i18n from 'i18next';
 
 const UNAUTHORIZED_MSG = '账号未登录';
 
@@ -141,6 +142,14 @@ async function handleYudaoResponse<T>(body: T): Promise<T> {
   return body;
 }
 
+/** 当前 App 语言映射为后端 Accept-Language：zh/en/ja */
+function getApiLocale(): string {
+  const lng = i18n.language || '';
+  if (/^zh/i.test(lng)) return 'zh';
+  if (lng === 'ja') return 'ja';
+  return 'en';
+}
+
 function buildHeaders(init?: HeadersInit): HeadersInit {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -148,6 +157,7 @@ function buildHeaders(init?: HeadersInit): HeadersInit {
   };
   // 供后端识别客户端平台（例如本地开发时 Rocket.Chat serverUrl 的 localhost 兼容处理）
   headers['X-Platform'] = Platform.OS;
+  headers['Accept-Language'] = getApiLocale();
   const t = getToken();
   if (t) headers['Authorization'] = `Bearer ${t}`;
   const tid = getTenantId();

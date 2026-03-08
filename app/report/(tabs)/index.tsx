@@ -12,6 +12,7 @@ import {
   RefreshControl,
   Alert,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
 import { Theme, ReportTheme, rpx } from '@/constants/theme';
@@ -29,17 +30,20 @@ const REPORT_TYPE_ICONS: Record<number, { iconName: string; color: string }> = {
 const DEFAULT_ICON = { iconName: 'file-text-o', color: ReportTheme.primary };
 
 export default function WriteReportTab() {
+  const { t, i18n } = useTranslation();
   const router = useAppRouter();
   const [templates, setTemplates] = useState<ReportTemplateVO[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const lang = i18n.language?.startsWith('zh') ? 'zh' : i18n.language?.startsWith('ja') ? 'ja' : i18n.language?.startsWith('en') ? 'en' : undefined;
+
   const loadTemplates = async () => {
     try {
-      const list = await getTemplateSimpleList();
+      const list = await getTemplateSimpleList(lang ? { lang } : undefined);
       setTemplates(list || []);
     } catch (e: any) {
-      Alert.alert('加载失败', e?.message || '无法获取模板列表');
+      Alert.alert(t('report.loadFailed'), e?.message || t('report.getTemplateListFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -48,7 +52,7 @@ export default function WriteReportTab() {
 
   useEffect(() => {
     loadTemplates();
-  }, []);
+  }, [lang]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -92,7 +96,7 @@ export default function WriteReportTab() {
       </View>
       {templates.length === 0 && (
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>暂无可用的汇报模板</Text>
+          <Text style={styles.emptyText}>{t('report.noTemplates')}</Text>
         </View>
       )}
     </ScrollView>

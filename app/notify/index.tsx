@@ -9,6 +9,7 @@ import {
   RefreshControl,
   ScrollView,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { Theme, rpx } from '@/constants/theme';
@@ -21,18 +22,24 @@ import {
   getNotifyCategory,
   isApprovalCompleted,
   formatNotifyContent,
-  NOTIFY_CATEGORY_LABELS,
   type NotifyMessageVO,
   type NotifyCategory,
 } from '@/src/services/notify';
 
-const TABS: { key: 'all' | NotifyCategory; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'approval', label: '审批' },
-  { key: 'attendance', label: '打卡' },
-  { key: 'report', label: '汇报' },
-  { key: 'other', label: '其他' },
+const TABS: { key: 'all' | NotifyCategory; i18nKey: string }[] = [
+  { key: 'all', i18nKey: 'notify.tabAll' },
+  { key: 'approval', i18nKey: 'notify.tabApproval' },
+  { key: 'attendance', i18nKey: 'notify.tabAttendance' },
+  { key: 'report', i18nKey: 'notify.tabReport' },
+  { key: 'other', i18nKey: 'notify.tabOther' },
 ];
+
+const CATEGORY_LABEL_KEYS: Record<NotifyCategory, string> = {
+  approval: 'notify.tabApproval',
+  attendance: 'notify.tabAttendance',
+  report: 'notify.tabReport',
+  other: 'notify.tabOther',
+};
 
 /** 分类标签颜色（商业风格） */
 const TAG_STYLES: Record<NotifyCategory, { bg: string; text: string }> = {
@@ -51,6 +58,7 @@ function formatDate(s?: string): string {
 }
 
 export default function NotifyListScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const [list, setList] = useState<NotifyMessageVO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -180,8 +188,9 @@ export default function NotifyListScreen() {
   }
 
   const showEmpty = filteredList.length === 0;
+  const tabLabel = TABS[activeTab] ? t(TABS[activeTab].i18nKey as any) : '';
   const emptyLabel =
-    activeTab === 0 ? '暂无消息' : `暂无${TABS[activeTab]?.label ?? ''}类消息`;
+    activeTab === 0 ? t('notify.noMessage') : t('notify.noCategoryMessage', { label: tabLabel });
 
   return (
     <View style={styles.container}>
@@ -204,7 +213,7 @@ export default function NotifyListScreen() {
                   onPress={() => setActiveTab(index)}
                 >
                   <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                    {tab.label}
+                    {t(tab.i18nKey as any)}
                   </Text>
                   <Text style={[styles.tabCount, isActive && styles.tabCountActive]}>
                     {count}
@@ -242,14 +251,14 @@ export default function NotifyListScreen() {
             const actionText =
               bpm
                 ? isApprovalCompleted(item)
-                  ? '查看'
-                  : '去审批'
+                  ? t('notify.view')
+                  : t('notify.goApproval')
                 : reportId
-                  ? '查看'
+                  ? t('notify.view')
                   : category === 'attendance'
-                    ? '去打卡'
-                    : '查看';
-            const isPrimaryAction = actionText === '去审批' || actionText === '去打卡';
+                    ? t('notify.goCheckIn')
+                    : t('notify.view');
+            const isPrimaryAction = actionText === t('notify.goApproval') || actionText === t('notify.goCheckIn');
             const unread = !item.readStatus;
             return (
               <Pressable
@@ -262,7 +271,7 @@ export default function NotifyListScreen() {
                     {showTag && (
                       <View style={[styles.tagWrap, { backgroundColor: TAG_STYLES[category].bg }]}>
                         <Text style={[styles.tagText, { color: TAG_STYLES[category].text }]}>
-                          {NOTIFY_CATEGORY_LABELS[category]}
+                          {t(CATEGORY_LABEL_KEYS[category] as any)}
                         </Text>
                       </View>
                     )}

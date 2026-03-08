@@ -15,6 +15,7 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -129,6 +130,29 @@ function parseFormFields(formFields: string[] | undefined): FormFieldSchema[] {
 // 流程表单类型：10 表示流程表单（动态表单）
 const BPM_MODEL_FORM_TYPE_NORMAL = 10;
 
+/** 字段 label 多语言兜底：若 approval.formFields.{field} 存在则用 t()，否则用后端返回值 */
+function getFieldDisplayLabel(
+  t: (key: string) => string,
+  field: string,
+  backendLabel: string
+): string {
+  const key = 'approval.formFields.' + field;
+  const out = t(key);
+  return out !== key ? out : backendLabel;
+}
+
+/** 选项 label 多语言兜底：若 approval.formFields.{field}_{value} 存在则用 t()，否则用后端返回值 */
+function getOptionDisplayLabel(
+  t: (key: string) => string,
+  field: string,
+  value: string | number,
+  backendLabel: string
+): string {
+  const key = 'approval.formFields.' + field + '_' + String(value);
+  const out = t(key);
+  return out !== key ? out : backendLabel;
+}
+
 /** 格式化日期/时间展示：date=YYYY-MM-DD，time=HH:mm，datetime=YYYY-MM-DD HH:mm */
 function formatDateTimeDisplay(val: string, type: 'date' | 'datetime' | 'time'): string {
   if (!val) return '';
@@ -143,6 +167,7 @@ function formatDateTimeDisplay(val: string, type: 'date' | 'datetime' | 'time'):
 }
 
 export default function ApprovalCreateScreen() {
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useAppRouter();
   const params = useAppLocalSearchParams<{ definitionId: string; name?: string; draftId?: string }>();
@@ -178,11 +203,12 @@ export default function ApprovalCreateScreen() {
     }
     setLoading(true);
     try {
-      let def = await getProcessDefinition({ id: definitionId });
+      const lang = i18n.language?.startsWith('ja') ? 'ja' : i18n.language?.startsWith('en') ? 'en' : 'zh';
+      let def = await getProcessDefinition({ id: definitionId, lang });
       // 若 get 未返回表单配置，尝试从列表中按 id 取（与 Web 列表一致）
       if ((!def?.formFields || def.formFields.length === 0) && def?.id) {
         const { getProcessDefinitionList } = await import('@/src/services/bpm/definition');
-        const list = await getProcessDefinitionList({ suspensionState: 1 });
+        const list = await getProcessDefinitionList({ suspensionState: 1, lang });
         const fromList = list?.find((d: { id: string }) => d.id === definitionId);
         if (fromList && (fromList as any).formFields?.length) {
           def = { ...def, ...(fromList as any) };
@@ -215,11 +241,11 @@ export default function ApprovalCreateScreen() {
         setStartUserSelectNodes([]);
       }
     } catch (e) {
-      Alert.alert('加载失败', e instanceof Error ? e.message : '请重试');
+      Alert.alert(t('approval.create.loadFailed'), e instanceof Error ? e.message : t('approval.create.retry'));
     } finally {
       setLoading(false);
     }
-  }, [definitionId]);
+  }, [definitionId, t, i18n.language]);
 
   useEffect(() => {
     load();
@@ -246,15 +272,28 @@ export default function ApprovalCreateScreen() {
     setValues((prev) => ({ ...prev, [field]: v }));
   }, []);
 
+  /** 发起页表单项：label/选项 label 优先用 approval.formFields.* 做多语言兜底 */
+  const fieldsWithI18n = React.useMemo(() => {
+    return fields.map((f) => ({
+      ...f,
+      label: getFieldDisplayLabel(t, f.field, f.label),
+      placeholder: f.placeholder,
+      options: f.options?.map((o) => ({
+        ...o,
+        label: getOptionDisplayLabel(t, f.field, o.value, o.label),
+      })),
+    }));
+  }, [fields, t]);
+
   const validate = useCallback(
     (isDraft: boolean): boolean => {
       if (!definition?.id) return false;
       if (!isDraft) {
-        for (const f of fields) {
+        for (const f of fieldsWithI18n) {
           if (f.required) {
             const v = values[f.field];
             if (v === undefined || v === '' || (typeof v === 'string' && !v.trim())) {
-              Alert.alert('提示', `请填写${f.label}`);
+              Alert.alert(t('settings.tip'), t('approval.create.fillField', { label: f.label }));
               return false;
             }
           }
@@ -262,14 +301,14 @@ export default function ApprovalCreateScreen() {
         for (const node of startUserSelectNodes) {
           const assignees = selectedAssignees[String(node.id)];
           if (!assignees || assignees.length === 0) {
-            Alert.alert('提示', `请选择「${node.name}」的审批人`);
+            Alert.alert(t('settings.tip'), t('approval.create.selectApproverFor', { name: node.name || t('approval.selectApprovers.approver') }));
             return false;
           }
         }
       }
       return true;
     },
-    [definition?.id, fields, values, startUserSelectNodes, selectedAssignees]
+    [definition?.id, fieldsWithI18n, values, startUserSelectNodes, selectedAssignees, t]
   );
 
   const handleSubmit = useCallback(
@@ -286,9 +325,9 @@ export default function ApprovalCreateScreen() {
             selectedAssigneeNames: { ...selectedAssigneeNames },
             startUserSelectNodes: startUserSelectNodes.map((n) => ({ id: String(n.id), name: n.name || '审批人' })),
           });
-          Alert.alert('提示', '草稿已保存', [{ text: '确定', onPress: () => router.back() }]);
+          Alert.alert(t('settings.tip'), t('approval.create.draftSaved'), [{ text: t('settings.confirm'), onPress: () => router.back() }]);
         } catch (e) {
-          Alert.alert('保存失败', e instanceof Error ? e.message : '请稍后重试');
+          Alert.alert(t('approval.create.saveFailed'), e instanceof Error ? e.message : t('common.retryLater'));
         }
         return;
       }
@@ -306,11 +345,11 @@ export default function ApprovalCreateScreen() {
           name: instanceName,
         });
         if (draftId) await removeApprovalDraft(draftId);
-        Alert.alert('提交成功', '已发起申请', [
-          { text: '确定', onPress: () => router.back() },
+        Alert.alert(t('approval.create.submitSuccess'), t('approval.create.submitted'), [
+          { text: t('settings.confirm'), onPress: () => router.back() },
         ]);
       } catch (e) {
-        Alert.alert('提交失败', e instanceof Error ? e.message : '请重试');
+        Alert.alert(t('approval.create.submitFailed'), e instanceof Error ? e.message : t('approval.create.retry'));
       } finally {
         setSubmitting(false);
       }
@@ -380,15 +419,15 @@ export default function ApprovalCreateScreen() {
   if (!definition) {
     return (
       <View style={[styles.page, styles.centered]}>
-        <Text style={styles.emptyText}>流程不存在或未发布</Text>
+        <Text style={styles.emptyText}>{t('approval.create.processNotFound')}</Text>
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
-          <Text style={styles.backBtnText}>返回</Text>
+          <Text style={styles.backBtnText}>{t('common.back')}</Text>
         </Pressable>
       </View>
     );
   }
 
-  const headerTitle = routeName || definition?.name?.trim() || '申请';
+  const headerTitle = routeName || definition?.name?.trim() || t('approval.create.apply');
 
   return (
     <KeyboardAvoidingView
@@ -414,11 +453,11 @@ export default function ApprovalCreateScreen() {
       >
         {startUserSelectNodes.length > 0 && (
           <View style={styles.fieldItem}>
-            <Text style={styles.fieldLabel}>选择审批人</Text>
+            <Text style={styles.fieldLabel}>{t('approval.create.selectApprovers')}</Text>
             {startUserSelectNodes.map((node) => {
               const nodeId = String(node.id);
               const name = selectedAssigneeNames[nodeId];
-              const label = name ?? '请从通讯录选择';
+              const label = name ?? t('approval.create.selectFromContacts');
               const isPlaceholder = !name;
               return (
                 <Pressable
@@ -436,12 +475,12 @@ export default function ApprovalCreateScreen() {
           </View>
         )}
 
-        {fields.length === 0 ? (
+        {fieldsWithI18n.length === 0 ? (
           <View style={styles.emptyForm}>
-            <Text style={styles.emptyFormText}>暂无表单配置，可直接提交</Text>
+            <Text style={styles.emptyFormText}>{t('approval.create.noFormConfig')}</Text>
           </View>
         ) : (
-          fields.map((f) => (
+          fieldsWithI18n.map((f) => (
             <View key={f.field} style={styles.fieldItem}>
               <Text style={styles.fieldLabel}>
                 {f.label}
@@ -481,7 +520,7 @@ export default function ApprovalCreateScreen() {
                   <Text style={[styles.dateTouchText, !values[f.field] && styles.dateTouchPlaceholder]}>
                     {values[f.field]
                       ? formatDateTimeDisplay(String(values[f.field]), f.type)
-                      : (f.type === 'datetime' ? f.placeholder || '请选择日期和时间' : f.placeholder || '请选择')}
+                      : (f.type === 'datetime' ? f.placeholder || t('common.selectDateTime') : f.placeholder || t('common.selectDate'))}
                   </Text>
                   <IconFA name="angle-right" size={rpx(24)} color={Theme.textPlaceholder} />
                 </Pressable>
@@ -521,7 +560,7 @@ export default function ApprovalCreateScreen() {
           onPress={() => handleSubmit(true)}
           disabled={submitting}
         >
-          <Text style={styles.draftBtnText}>保存草稿</Text>
+          <Text style={styles.draftBtnText}>{t('approval.create.saveDraft')}</Text>
         </Pressable>
         <Pressable
           style={[styles.btn, styles.submitBtn]}
@@ -531,16 +570,16 @@ export default function ApprovalCreateScreen() {
           {submitting ? (
             <ActivityIndicator size="small" color="#fff" />
           ) : (
-            <Text style={styles.submitBtnText}>发起</Text>
+            <Text style={styles.submitBtnText}>{t('approval.create.start')}</Text>
           )}
         </Pressable>
       </View>
 
-      {datePicker && (Platform.OS === 'harmony' || datePicker.mode === 'datetime') ? (
+      {datePicker && ((Platform.OS as string) === 'harmony' || datePicker.mode === 'datetime') ? (
         datePicker.mode === 'time' || (datePicker.mode === 'datetime' && datePicker.pendingDate) ? (
           <TimePickerModal
             visible
-            title="选择时间"
+            title={t('common.selectTime')}
             value={(() => {
               const v = datePicker.pendingDate
                 ? `${datePicker.pendingDate.getHours()}:${datePicker.pendingDate.getMinutes()}`
@@ -565,7 +604,7 @@ export default function ApprovalCreateScreen() {
         ) : (
           <DatePickerSingleModal
             visible
-            title="选择日期"
+            title={t('common.selectDateLabel')}
             value={
               values[datePicker.field]
                 ? new Date(String(values[datePicker.field]).replace(' ', 'T'))

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
 import { IconIon } from '@/src/platform/IconIon';
 import { Redirect, Tabs } from 'expo-router';
@@ -26,6 +27,7 @@ const headerStyle = {
 };
 
 export default function TabLayout() {
+  const { t } = useTranslation();
   const colorScheme = useColorScheme();
   const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
   const canAccessDataEase = hasDataEaseAccess();
@@ -62,14 +64,14 @@ export default function TabLayout() {
             name="bi"
             options={{
               href: canAccessDataEase ? undefined : null,
-              title: '报表',
+              title: t('tabs.bi'),
               tabBarIcon: ({ color }) => <TabBarIcon name="bar-chart" color={color} />,
             }}
           />
           <Tabs.Screen
             name="message"
             options={{
-              title: '消息',
+              title: t('tabs.message'),
               tabBarIcon: ({ color }) => <TabBarIcon name="comments-o" color={color} />,
               headerRight: () => <MessagePlusMenu />,
             }}
@@ -77,7 +79,7 @@ export default function TabLayout() {
           <Tabs.Screen
             name="workbench"
             options={{
-              title: '工作台',
+              title: t('tabs.workbench'),
               tabBarIcon: ({ color }) => (
                 <IconIon name="grid-outline" size={24} color={color} style={{ marginBottom: -2 }} />
               ),
@@ -86,7 +88,7 @@ export default function TabLayout() {
           <Tabs.Screen
             name="contacts"
             options={{
-              title: '通讯录',
+              title: t('tabs.contacts'),
               tabBarIcon: ({ color }) => <TabBarIcon name="user-o" color={color} />,
             }}
           />

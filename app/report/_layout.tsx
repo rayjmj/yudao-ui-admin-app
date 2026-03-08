@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import { Stack } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { ReportReceiverProvider } from '@/src/contexts/ReportReceiverContext';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
@@ -66,6 +67,7 @@ const styles = StyleSheet.create({
 });
 
 export default function ReportLayout() {
+  const { t } = useTranslation();
   return (
     <ReportReceiverProvider>
       <Stack screenOptions={{ headerShown: false }}>
@@ -74,35 +76,35 @@ export default function ReportLayout() {
           name="create/[templateId]"
           options={{
             headerShown: true,
-            header: () => <CustomHeader title="写汇报" />,
+            header: () => <CustomHeader title={t('report.write')} />,
           }}
         />
         <Stack.Screen
           name="select-receivers"
           options={{
             headerShown: true,
-            header: () => <CustomHeader title="选择汇报对象" />,
+            header: () => <CustomHeader title={t('report.selectReceivers')} />,
           }}
         />
         <Stack.Screen
           name="detail/[id]"
           options={{
             headerShown: true,
-            header: () => <CustomHeader title="汇报详情" />,
+            header: () => <CustomHeader title={t('report.detailTitle')} />,
           }}
         />
         <Stack.Screen
           name="my"
           options={{
             headerShown: true,
-            header: () => <CustomHeader title="我提交的" />,
+            header: () => <CustomHeader title={t('report.submitted')} />,
           }}
         />
         <Stack.Screen
           name="received"
           options={{
             headerShown: true,
-            header: () => <CustomHeader title="我收到的" />,
+            header: () => <CustomHeader title={t('report.received')} />,
           }}
         />
       </Stack>

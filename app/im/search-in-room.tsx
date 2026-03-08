@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -40,7 +41,9 @@ function formatTime(ts?: string): string {
 }
 
 export default function SearchInRoomScreen() {
-  const { roomId, roomType = 'p', name = '群聊' } = useAppLocalSearchParams<{ roomId: string; roomType?: string; name?: string }>();
+  const { t } = useTranslation();
+  const { roomId, roomType = 'p', name } = useAppLocalSearchParams<{ roomId: string; roomType?: string; name?: string }>();
+  const displayName = name ?? t('im.defaultGroupName');
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [keyword, setKeyword] = useState('');
@@ -77,9 +80,9 @@ export default function SearchInRoomScreen() {
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
             <IconIon name="chevron-back" size={26} color="#000" />
           </Pressable>
-          <Text style={styles.headerTitle}>查找聊天内容</Text>
+          <Text style={styles.headerTitle}>{t('im.searchInRoomTitle')}</Text>
         </View>
-        <Text style={styles.errorText}>缺少房间信息</Text>
+        <Text style={styles.errorText}>{t('im.missingRoomInfoSearch')}</Text>
       </View>
     );
   }
@@ -94,7 +97,7 @@ export default function SearchInRoomScreen() {
           <IconIon name="search" size={18} color="#999" style={styles.searchIcon} />
           <SafeTextInput
             style={styles.searchInput}
-            placeholder="搜索"
+            placeholder={t('search.placeholder')}
             placeholderTextColor="#999"
             value={keyword}
             onChangeText={setKeyword}
@@ -114,7 +117,7 @@ export default function SearchInRoomScreen() {
           contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
-              <Text style={styles.emptyText}>{keyword.trim() ? '未找到相关消息' : '输入关键词搜索聊天记录'}</Text>
+              <Text style={styles.emptyText}>{keyword.trim() ? t('im.noMessagesFound') : t('im.inputKeywordSearch')}</Text>
             </View>
           }
           renderItem={({ item }) => (
@@ -122,7 +125,7 @@ export default function SearchInRoomScreen() {
               style={styles.messageRow}
               onPress={() => router.back()}
             >
-              <Text style={styles.messageText} numberOfLines={2}>{item.msg || '(空)'}</Text>
+              <Text style={styles.messageText} numberOfLines={2}>{item.msg || t('im.emptyMsg')}</Text>
               <Text style={styles.messageTime}>{formatTime(item.ts)}</Text>
             </Pressable>
           )}

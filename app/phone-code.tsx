@@ -10,6 +10,7 @@ import {
   StyleSheet,
   ListRenderItem,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +19,7 @@ import { PHONE_CODES, type PhoneCodeItem } from '@/src/data/phoneCodes';
 import { setPhoneCode } from '@/src/store/phoneCode';
 
 export default function PhoneCodeScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [keyword, setKeyword] = useState('');
@@ -57,13 +59,13 @@ export default function PhoneCodeScreen() {
           >
             <Text style={styles.backArrow}>{'‹'}</Text>
           </Pressable>
-          <Text style={styles.headerTitle}>选择国家/地区</Text>
+          <Text style={styles.headerTitle}>{t('phoneCode.title')}</Text>
           <View style={styles.backBtn} />
         </View>
         <View style={styles.searchWrap}>
           <SafeTextInput
             style={styles.searchInput}
-            placeholder="搜索国家或区号"
+            placeholder={t('phoneCode.placeholder')}
             placeholderTextColor={Theme.textPlaceholder}
             value={keyword}
             onChangeText={setKeyword}
@@ -81,7 +83,7 @@ export default function PhoneCodeScreen() {
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>未找到匹配</Text>
+            <Text style={styles.emptyText}>{t('phoneCode.empty')}</Text>
           </View>
         }
       />

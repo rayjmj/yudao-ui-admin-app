@@ -22,6 +22,7 @@ import AttendanceTabs from './AttendanceTabs';
 import ReportModule from './ReportTabs';
 import ContactDetailScreen from '../../app/contact-detail/[id]';
 import OrgStructureScreen from '../../app/org-structure';
+import SavedGroupsScreen from '../../app/saved-groups';
 import NotifyListScreen from '../../app/notify/index';
 import NotifyDetailScreen from '../../app/notify/detail/[id]';
 import MeetingRoomListScreen from '../../app/meeting/index';
@@ -38,6 +39,12 @@ import BiCallbackScreen from '../../app/bi-callback';
 import AgreementScreen from '../../app/agreement';
 import PhoneCodeScreen from '../../app/phone-code';
 import SettingsScreen from '../../app/settings';
+import SettingsNotificationScreen from '../../app/settings/notification';
+import SettingsGeneralScreen from '../../app/settings/general';
+import SettingsAccountScreen from '../../app/settings/account';
+import SettingsChangePasswordScreen from '../../app/settings/change-password';
+import UpdateMobileScreen from '../../app/settings/update-mobile';
+import SettingsLocaleScreen from '../../app/settings/locale';
 import ModalScreen from '../../app/modal';
 import ImRoomScreen from '../../app/im/room/[roomId]';
 import ImGroupScreen from '../../app/im/group/[roomId]';
@@ -117,6 +124,7 @@ export function MainStack() {
       <Stack.Screen name="report" component={ReportModule} />
       <Stack.Screen name="contact-detail" component={ContactDetailScreen} options={{ headerShown: true, header: () => <CustomHeader title="人员详情" /> }} />
       <Stack.Screen name="org-structure" component={OrgStructureScreen} />
+      <Stack.Screen name="saved-groups" component={SavedGroupsScreen} />
       <Stack.Screen name="group-create" component={GroupCreateScreen} />
       <Stack.Screen name="group-add-members" component={AddGroupMembersScreen} />
       <Stack.Screen name="im-room" component={ImRoomScreen} />
@@ -142,6 +150,12 @@ export function MainStack() {
       <Stack.Screen name="agreement" component={AgreementScreen} />
       <Stack.Screen name="phone-code" component={PhoneCodeScreen} />
       <Stack.Screen name="settings" component={SettingsScreen} />
+      <Stack.Screen name="settings-notification" component={SettingsNotificationScreen} options={{ headerShown: true, header: () => <CustomHeader title="消息通知" /> }} />
+      <Stack.Screen name="settings-general" component={SettingsGeneralScreen} options={{ headerShown: true, header: () => <CustomHeader title="通用" /> }} />
+      <Stack.Screen name="settings-account" component={SettingsAccountScreen} options={{ headerShown: true, header: () => <CustomHeader title="账号与安全" /> }} />
+      <Stack.Screen name="settings-change-password" component={SettingsChangePasswordScreen} options={{ headerShown: true, header: () => <CustomHeader title="修改密码" /> }} />
+      <Stack.Screen name="settings-update-mobile" component={UpdateMobileScreen} options={{ headerShown: true, header: () => <CustomHeader title="修改手机号" /> }} />
+      <Stack.Screen name="settings-locale" component={SettingsLocaleScreen} options={{ headerShown: true, header: () => <CustomHeader title="语言与地区" /> }} />
       <Stack.Screen name="modal" component={ModalScreen} />
     </Stack.Navigator>
     </ApprovalApplicantFilterProvider>

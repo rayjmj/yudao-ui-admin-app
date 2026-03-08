@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
@@ -16,6 +17,7 @@ import { getUserProfile } from '@/src/services/user';
 import { setCachedUserProfile } from '@/src/store/userProfile';
 
 export default function BiCallbackScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const params = useAppLocalSearchParams<{ code?: string; state?: string; nonce?: string; error?: string; error_description?: string }>();
   const [loading, setLoading] = useState(true);
@@ -30,25 +32,25 @@ export default function BiCallbackScreen() {
       const code = typeof params.code === 'string' ? params.code : '';
       const state = typeof params.state === 'string' ? params.state : '';
       if (!code || !state) {
-        throw new Error('回调参数缺失，请重新进入报表页');
+        throw new Error(t('biCallback.paramMissing'));
       }
       const expectedState = consumeLatestDataEaseAuthorizeState();
       const expectedNonce = consumeLatestDataEaseAuthorizeNonce();
       const nonceFromQuery = typeof params.nonce === 'string' ? params.nonce : '';
       const nonce = expectedNonce || nonceFromQuery;
       if (expectedState && expectedState !== state) {
-        throw new Error('state 校验失败，请重新进入报表页');
+        throw new Error(t('biCallback.stateInvalid'));
       }
       if (!nonce) {
-        throw new Error('nonce 缺失，请重新进入报表页');
+        throw new Error(t('biCallback.nonceMissing'));
       }
       if (expectedNonce && expectedNonce !== nonce) {
-        throw new Error('nonce 校验失败，请重新进入报表页');
+        throw new Error(t('biCallback.nonceInvalid'));
       }
       const redirectUri = ExpoLinking.createURL('bi-callback');
       const resp = await callbackDataEaseLogin({ code, state, nonce, redirectUri });
       if (!resp?.accessToken) {
-        throw new Error('回调登录失败：未获取到 accessToken');
+        throw new Error(t('biCallback.noAccessToken'));
       }
       await saveAuth({
         accessToken: resp.accessToken,
@@ -66,12 +68,12 @@ export default function BiCallbackScreen() {
     };
     doLogin()
       .catch((e: any) => {
-        setError(e?.message || '回调登录失败');
+        setError(e?.message || t('biCallback.callbackFailed'));
         setLatestDataEaseAuthorizeState(null);
         setLatestDataEaseAuthorizeNonce(null);
       })
       .finally(() => setLoading(false));
-  }, [params.code, params.error, params.error_description, params.nonce, params.state, router]);
+  }, [params.code, params.error, params.error_description, params.nonce, params.state, router, t]);
 
   const retry = () => {
     setError(null);
@@ -84,20 +86,20 @@ export default function BiCallbackScreen() {
       {loading ? (
         <>
           <ActivityIndicator size="large" color={Theme.primary} />
-          <Text style={styles.text}>正在校验分析平台登录...</Text>
+          <Text style={styles.text}>{t('biCallback.verifying')}</Text>
         </>
       ) : error ? (
         <>
-          <Text style={styles.title}>分析平台登录失败</Text>
+          <Text style={styles.title}>{t('biCallback.loginFailed')}</Text>
           <Text style={styles.text}>{error}</Text>
           <Pressable style={styles.retryBtn} onPress={retry}>
-            <Text style={styles.retryText}>返回分析页重试</Text>
+            <Text style={styles.retryText}>{t('biCallback.retryButton')}</Text>
           </Pressable>
         </>
       ) : (
         <>
           <ActivityIndicator size="large" color={Theme.primary} />
-          <Text style={styles.text}>正在返回分析页...</Text>
+          <Text style={styles.text}>{t('biCallback.returning')}</Text>
         </>
       )}
     </View>

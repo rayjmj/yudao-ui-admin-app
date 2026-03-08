@@ -76,6 +76,7 @@ function useAppRouterHarmony() {
       if (path === '/meeting') { navigation.navigate('meeting'); return; }
       if (path === '/cloud') { navigation.navigate('cloud'); return; }
       if (path === '/org-structure') { navigation.navigate('org-structure'); return; }
+      if (path === '/saved-groups') { navigation.navigate('saved-groups'); return; }
       if (path.startsWith('/announcement/')) {
         const id = path.split('/').pop();
         navigation.navigate('announcement-detail', { id: id ?? '', ...merged });
@@ -141,6 +142,40 @@ function useAppRouterHarmony() {
           if (k) qsParams[k] = decodeURIComponent(v || '');
         });
         navigation.navigate('approval-detail', { id, ...qsParams, ...merged });
+        return;
+      }
+      if (path === '/settings/notification') {
+        navigation.navigate('settings-notification');
+        return;
+      }
+      if (path === '/settings/general') {
+        navigation.navigate('settings-general');
+        return;
+      }
+      if (path === '/settings/account') {
+        navigation.navigate('settings-account');
+        return;
+      }
+      if (path === '/settings/change-password') {
+        navigation.navigate('settings-change-password');
+        return;
+      }
+      if (path === '/settings/update-mobile') {
+        navigation.navigate('settings-update-mobile');
+        return;
+      }
+      if (path === '/settings/locale') {
+        navigation.navigate('settings-locale');
+        return;
+      }
+      if (path === '/settings') {
+        navigation.navigate('settings');
+        return;
+      }
+      if (path.startsWith('/agreement')) {
+        const typeMatch = path.match(/[?&]type=([^&]+)/);
+        const type = typeMatch ? decodeURIComponent(typeMatch[1]) : undefined;
+        navigation.navigate('agreement', { type, ...merged });
         return;
       }
       if (path === '/meeting/my') {

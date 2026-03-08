@@ -3,6 +3,7 @@
  * 用户信息来自本地缓存的登录用户数据，打开时不请求后台。
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   View,
   Text,
@@ -29,6 +30,7 @@ const SIDEBAR_DIVIDER = 'rgba(255,255,255,0.24)';
 const SIDEBAR_OVERLAY = 'rgba(0,0,0,0.35)';
 
 export default function Sidebar() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { visible, closeSidebar } = useSidebar();
@@ -97,7 +99,7 @@ export default function Sidebar() {
             </View>
             <View style={styles.headerInfo}>
               <Text style={styles.name} numberOfLines={1}>
-                {profile?.nickname || profile?.username || '未获取'}
+                {profile?.nickname || profile?.username || t('sidebar.profileNotLoaded')}
               </Text>
               {profile?.dept?.name ? (
                 <Text style={styles.meta} numberOfLines={1}>
@@ -116,7 +118,7 @@ export default function Sidebar() {
         {profile?.username ? (
           <View style={styles.companyRow}>
             <Text style={styles.companyName} numberOfLines={1}>
-              账号：{profile.username}
+              {t('sidebar.accountLabel')}：{profile.username}
             </Text>
             <IconFA name="check-circle" size={rpx(32)} color={SIDEBAR_TEXT} style={styles.verifiedIcon} />
           </View>
@@ -129,7 +131,7 @@ export default function Sidebar() {
             onPress={handleSettings}
           >
             <IconFA name="cog" size={22} color={SIDEBAR_TEXT_MUTED} style={styles.menuIcon} />
-            <Text style={styles.menuLabel}>设置</Text>
+            <Text style={styles.menuLabel}>{t('settings.title')}</Text>
           </Pressable>
         </View>
       </Animated.View>

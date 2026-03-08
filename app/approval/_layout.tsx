@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Stack } from 'expo-router';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -48,6 +49,7 @@ const styles = StyleSheet.create({
 });
 
 export default function ApprovalLayout() {
+  const { t } = useTranslation();
   return (
     <ApprovalSelectProvider>
       <ApprovalApplicantFilterProvider>
@@ -68,14 +70,14 @@ export default function ApprovalLayout() {
             name="select-approvers"
             options={{
               headerShown: true,
-              header: () => <CustomHeader title="选择审批人" />,
+              header: () => <CustomHeader title={t('approval.selectApprovers.title')} />,
             }}
           />
           <Stack.Screen
             name="select-applicant"
             options={{
               headerShown: true,
-              header: () => <CustomHeader title="选择申请人" />,
+              header: () => <CustomHeader title={t('approval.selectApplicant.title')} />,
             }}
           />
         </Stack>

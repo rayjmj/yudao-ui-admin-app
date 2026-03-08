@@ -11,6 +11,7 @@ import {
   Image,
   ActivityIndicator,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -23,7 +24,7 @@ import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser'
 
 type MemberItem = { _id: string; username?: string; name?: string };
 
-function getDisplayName(m: MemberItem, userMap: Map<number, SystemUserVO>): string {
+function getDisplayName(m: MemberItem, userMap: Map<number, SystemUserVO>, unknownLabel: string): string {
   const u = m.username || m.name || '';
   if (u.startsWith('yu_')) {
     const id = parseInt(u.slice(3), 10);
@@ -32,7 +33,7 @@ function getDisplayName(m: MemberItem, userMap: Map<number, SystemUserVO>): stri
       if (user) return user.nickname || user.username || u;
     }
   }
-  return m.name || m.username || '未知';
+  return m.name || m.username || unknownLabel;
 }
 
 function getAvatar(m: MemberItem, userMap: Map<number, SystemUserVO>): string | undefined {
@@ -45,6 +46,7 @@ function getAvatar(m: MemberItem, userMap: Map<number, SystemUserVO>): string | 
 }
 
 export default function GroupSearchMembersScreen() {
+  const { t } = useTranslation();
   const { roomId } = useAppLocalSearchParams<{ roomId: string }>();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
@@ -52,6 +54,7 @@ export default function GroupSearchMembersScreen() {
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(true);
   const userMapRef = useRef<Map<number, SystemUserVO>>(new Map());
+  const unknownLabel = t('common.unknown');
 
   useEffect(() => {
     getSimpleUserList().then((list) => {
@@ -78,15 +81,15 @@ export default function GroupSearchMembersScreen() {
     if (!k) return members;
     const map = userMapRef.current;
     return members.filter((m) => {
-      const name = getDisplayName(m, map).toLowerCase();
+      const name = getDisplayName(m, map, unknownLabel).toLowerCase();
       const u = (m.username || m.name || '').toLowerCase();
       return name.includes(k) || u.includes(k);
     });
-  }, [members, keyword]);
+  }, [members, keyword, unknownLabel]);
 
   const renderItem = useCallback(
     ({ item }: { item: MemberItem }) => {
-      const displayName = getDisplayName(item, userMapRef.current);
+      const displayName = getDisplayName(item, userMapRef.current, unknownLabel);
       const avatar = getAvatar(item, userMapRef.current);
       const rcUser = item.username || item.name || '';
       const yudaoId = rcUser.startsWith('yu_') ? parseInt(rcUser.slice(3), 10) : null;
@@ -114,7 +117,7 @@ export default function GroupSearchMembersScreen() {
       }
       return <View style={styles.rowWrap}>{row}</View>;
     },
-    [router]
+    [router, unknownLabel]
   );
 
   if (!roomId) {
@@ -124,9 +127,9 @@ export default function GroupSearchMembersScreen() {
           <Pressable onPress={() => router.back()} style={styles.backBtn}>
             <IconIon name="chevron-back" size={26} color="#000" />
           </Pressable>
-          <Text style={styles.headerTitle}>搜索群成员</Text>
+          <Text style={styles.headerTitle}>{t('im.searchGroupMembers')}</Text>
         </View>
-        <Text style={styles.errorText}>缺少群信息</Text>
+        <Text style={styles.errorText}>{t('im.missingGroupInfo')}</Text>
       </View>
     );
   }
@@ -137,14 +140,14 @@ export default function GroupSearchMembersScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <IconIon name="chevron-back" size={26} color="#000" />
         </Pressable>
-        <Text style={styles.headerTitle}>搜索群成员</Text>
+        <Text style={styles.headerTitle}>{t('im.searchGroupMembers')}</Text>
       </View>
 
       <View style={styles.searchWrap}>
         <IconIon name="search" size={18} color="#999" style={styles.searchIcon} />
         <SafeTextInput
           style={styles.searchInput}
-          placeholder="输入昵称或账号搜索"
+          placeholder={t('im.searchMemberPlaceholder')}
           placeholderTextColor="#999"
           value={keyword}
           onChangeText={setKeyword}
@@ -162,7 +165,7 @@ export default function GroupSearchMembersScreen() {
           keyExtractor={(item) => item._id}
           contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 24 }]}
           ListEmptyComponent={
-            <Text style={styles.emptyText}>{keyword.trim() ? '未找到匹配的成员' : '暂无成员'}</Text>
+            <Text style={styles.emptyText}>{keyword.trim() ? t('im.noMemberMatch') : t('group.emptyMembers')}</Text>
           }
           renderItem={renderItem}
         />

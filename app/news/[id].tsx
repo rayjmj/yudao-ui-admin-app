@@ -11,6 +11,7 @@ import {
   Platform,
   Linking,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -142,8 +143,8 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function buildFullPageHtml(title: string, dateStr: string, content: string): string {
-  const bodyContent = (content && content.trim()) ? content : '<p class="empty-hint">暂无正文</p>';
+function buildFullPageHtml(title: string, dateStr: string, content: string, emptyHint: string): string {
+  const bodyContent = (content && content.trim()) ? content : '<p class="empty-hint">' + escapeHtml(emptyHint) + '</p>';
   return (
     PAGE_HTML_HEAD +
     '<div class="title">' + escapeHtml(title) + '</div>' +
@@ -159,6 +160,7 @@ function normalizeId(raw: string | string[] | undefined): string | undefined {
 }
 
 export default function NewsDetailScreen() {
+  const { t } = useTranslation();
   const rawId = useAppLocalSearchParams<{ id?: string | string[] }>().id;
   const id = normalizeId(rawId);
   const router = useAppRouter();
@@ -211,12 +213,12 @@ export default function NewsDetailScreen() {
           <Pressable style={styles.headerBack} onPress={() => router?.back?.()} hitSlop={12}>
             <Text style={styles.headerBackIcon}>{'‹'}</Text>
           </Pressable>
-          <Text style={styles.headerTitle}>新闻详情</Text>
+          <Text style={styles.headerTitle}>{t('news.detailTitle')}</Text>
           <View style={styles.headerRight} />
         </View>
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={Theme.primary} />
-          <Text style={styles.loadingText}>加载中...</Text>
+          <Text style={styles.loadingText}>{t('news.loading')}</Text>
         </View>
       </View>
     );
@@ -230,11 +232,11 @@ export default function NewsDetailScreen() {
           <Pressable style={styles.headerBack} onPress={() => router?.back?.()} hitSlop={12}>
             <Text style={styles.headerBackIcon}>{'‹'}</Text>
           </Pressable>
-          <Text style={styles.headerTitle}>新闻详情</Text>
+          <Text style={styles.headerTitle}>{t('news.detailTitle')}</Text>
           <View style={styles.headerRight} />
         </View>
         <View style={styles.centeredContent}>
-          <Text style={styles.emptyText}>新闻不存在或已删除</Text>
+          <Text style={styles.emptyText}>{t('news.notFound')}</Text>
         </View>
       </View>
     );
@@ -245,7 +247,8 @@ export default function NewsDetailScreen() {
   const html = buildFullPageHtml(
     detail.title ?? '',
     formatDate(detail.createTime),
-    contentStr
+    contentStr,
+    t('news.noContent')
   );
 
   // 统一使用 html 源，避免 iOS 上 data URI + injectJavaScript 大内容导致崩溃；鸿蒙/安卓沿用原逻辑
@@ -277,14 +280,14 @@ export default function NewsDetailScreen() {
         <Pressable style={styles.headerBack} onPress={() => router?.back?.()} hitSlop={12}>
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>新闻详情</Text>
+        <Text style={styles.headerTitle}>{t('news.detailTitle')}</Text>
         <View style={styles.headerRight} />
       </View>
       {contentLen === 0 ? (
         <View style={styles.fallback}>
           <Text style={styles.fallbackTitle}>{detail.title ?? ''}</Text>
           <Text style={styles.fallbackMeta}>{formatDate(detail.createTime)}</Text>
-          <Text style={styles.fallbackHint}>API 未返回正文（content 为空），请检查后端 /hr/news/get 与权限</Text>
+          <Text style={styles.fallbackHint}>{t('news.apiEmptyHint')}</Text>
         </View>
       ) : (
         <>
@@ -311,7 +314,7 @@ export default function NewsDetailScreen() {
           {!contentRendered && (
             <View style={styles.loadingOverlay} pointerEvents="none">
               <ActivityIndicator size="large" color={Theme.primary} />
-              <Text style={styles.loadingText}>加载中...</Text>
+              <Text style={styles.loadingText}>{t('news.loading')}</Text>
             </View>
           )}
         </>

@@ -11,6 +11,9 @@ import {
   Linking,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import i18n from 'i18next';
+import { SUPPORTED_LOCALES, saveLocale, type LocaleCode } from '@/src/i18n';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
@@ -30,6 +33,7 @@ import { getUserProfile } from '@/src/services/user';
 import { getPhoneCode } from '@/src/store/phoneCode';
 import type { PhoneCodeItem } from '@/src/data/phoneCodes';
 import { registerForPushNotificationsAsync } from '@/src/utils/notificationSetup';
+import { getPushPreferences } from '@/src/utils/pushPreferences';
 import { getImInit, updateTokenFromInit } from '@/src/services/im/rocketChat';
 import * as ExpoLinking from 'expo-linking';
 import { useLocalSearchParams } from 'expo-router';
@@ -39,6 +43,7 @@ const LOGIN_BLUE = '#409EFF';
 type Screen = 'main' | 'email' | 'phone';
 
 export default function LoginScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const params = useLocalSearchParams<{ code?: string; state?: string; error?: string; error_description?: string }>();
   const insets = useSafeAreaInsets();
@@ -53,6 +58,11 @@ export default function LoginScreen() {
   const [phoneCountry, setPhoneCountry] = useState<PhoneCodeItem>(() => getPhoneCode());
 
   const [loading, setLoading] = useState(false);
+  const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+  const currentLocale =
+    SUPPORTED_LOCALES.find(
+      (l) => l.value === (i18n.language?.startsWith('zh') ? 'zh' : (i18n.language === 'ja' ? 'ja' : 'en'))
+    )?.label ?? SUPPORTED_LOCALES[0].label;
   const submittingRef = useRef(false);
   const socialCallbackHandledRef = useRef<string | null>(null);
   const codeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -89,11 +99,11 @@ export default function LoginScreen() {
     if (!code && !authError) return;
     socialCallbackHandledRef.current = callbackKey;
     if (authError) {
-      Alert.alert('微信登录失败', authError);
+      Alert.alert(t('login.wechatFailed'), authError);
       return;
     }
     if (!code || !state) {
-      Alert.alert('微信登录失败', '回调参数缺失，请重试');
+      Alert.alert(t('login.wechatFailed'), t('login.wechatCallbackMissing'));
       return;
     }
     const doSocialLogin = async () => {
@@ -121,10 +131,11 @@ export default function LoginScreen() {
         } catch {
           // 忽略
         }
+        getPushPreferences().catch(() => {});
         registerForPushNotificationsAsync();
         router.replace('/(tabs)');
       } catch (e) {
-        Alert.alert('微信登录失败', e instanceof Error ? e.message : '请稍后重试');
+        Alert.alert(t('login.wechatFailed'), e instanceof Error ? e.message : t('common.retryLater'));
       } finally {
         setLoading(false);
       }
@@ -134,7 +145,7 @@ export default function LoginScreen() {
 
   const requireAgreed = () => {
     if (!agreed) {
-      Alert.alert('提示', '请先阅读并同意《软件许可及服务协议》和《隐私政策》');
+      Alert.alert(t('settings.tip'), t('login.agreeFirst'));
       return false;
     }
     return true;
@@ -143,11 +154,11 @@ export default function LoginScreen() {
   const handleAccountLogin = async () => {
     const u = email.trim();
     if (!u) {
-      Alert.alert('提示', '请输入邮箱/账号');
+      Alert.alert(t('settings.tip'), t('login.enterEmail'));
       return;
     }
     if (!password) {
-      Alert.alert('提示', '请输入密码');
+      Alert.alert(t('settings.tip'), t('login.enterPassword'));
       return;
     }
     if (submittingRef.current) return;
@@ -177,15 +188,16 @@ export default function LoginScreen() {
       } catch {
         // 忽略，消息页会重试拉取
       }
+      getPushPreferences().catch(() => {});
       registerForPushNotificationsAsync();
       router.replace('/(tabs)');
     } catch (e) {
-      const raw = e instanceof Error ? e.message : '登录失败';
+      const raw = e instanceof Error ? e.message : t('login.failed');
       const msg =
         raw === 'Network request failed'
-          ? '无法连接后台，请确认网络与后台地址配置'
+          ? t('login.networkError')
           : raw;
-      Alert.alert('登录失败', msg);
+      Alert.alert(t('login.failed'), msg);
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -197,13 +209,13 @@ export default function LoginScreen() {
   const handleGetCode = async () => {
     const m = mobile.trim();
     if (!m) {
-      Alert.alert('提示', '请输入手机号');
+      Alert.alert(t('settings.tip'), t('login.enterMobile'));
       return;
     }
     if (codeTimer > 0) return;
     try {
       await sendSmsCode(fullMobile(), 21);
-      Alert.alert('提示', '验证码已发送');
+      Alert.alert(t('settings.tip'), t('login.codeSent'));
       setCodeTimer(60);
       if (codeTimerRef.current) clearInterval(codeTimerRef.current);
       codeTimerRef.current = setInterval(() => {
@@ -216,7 +228,7 @@ export default function LoginScreen() {
         });
       }, 1000);
     } catch (e) {
-      Alert.alert('发送失败', e instanceof Error ? e.message : '请稍后重试');
+      Alert.alert(t('login.sendFailed'), e instanceof Error ? e.message : t('common.retryLater'));
       setCodeTimer(0);
       if (codeTimerRef.current) {
         clearInterval(codeTimerRef.current);
@@ -228,11 +240,11 @@ export default function LoginScreen() {
   const handleSmsLogin = async () => {
     const m = mobile.trim();
     if (!m) {
-      Alert.alert('提示', '请输入手机号');
+      Alert.alert(t('settings.tip'), t('login.enterMobile'));
       return;
     }
     if (!code.trim()) {
-      Alert.alert('提示', '请输入验证码');
+      Alert.alert(t('settings.tip'), t('login.enterCode'));
       return;
     }
     const mobileStr = fullMobile();
@@ -262,10 +274,11 @@ export default function LoginScreen() {
       } catch {
         // 忽略
       }
+      getPushPreferences().catch(() => {});
       registerForPushNotificationsAsync();
       router.replace('/(tabs)');
     } catch (e) {
-      Alert.alert('登录失败', e instanceof Error ? e.message : '请检查验证码');
+      Alert.alert(t('login.failed'), e instanceof Error ? e.message : t('login.checkCode'));
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -282,7 +295,7 @@ export default function LoginScreen() {
       const authorizeUrl = await getSocialAuthRedirectUrl(SOCIAL_TYPE_WECHAT_OPEN, redirectUri);
       await Linking.openURL(authorizeUrl);
     } catch (e) {
-      Alert.alert('微信登录', e instanceof Error ? e.message : '暂时无法发起授权');
+      Alert.alert(t('login.wechatLogin'), e instanceof Error ? e.message : t('login.wechatUnavailable'));
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -297,6 +310,14 @@ export default function LoginScreen() {
   const openPhone = () => {
     if (!requireAgreed()) return;
     setScreen('phone');
+  };
+
+  const toggleLangDropdown = () => setLangDropdownOpen((o) => !o);
+
+  const handleSelectLocale = async (value: LocaleCode) => {
+    setLangDropdownOpen(false);
+    await saveLocale(value);
+    await i18n.changeLanguage(value);
   };
 
   if (screen === 'email') {
@@ -317,10 +338,10 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.formCard}>
-            <Text style={styles.formTitleLeft}>邮箱登录</Text>
+            <Text style={styles.formTitleLeft}>{t('login.emailLogin')}</Text>
             <SafeTextInput
               style={styles.input}
-              placeholder="请输入邮箱/账号"
+              placeholder={t('login.placeholderEmail')}
               placeholderTextColor={Theme.textPlaceholder}
               value={email}
               onChangeText={setEmail}
@@ -330,7 +351,7 @@ export default function LoginScreen() {
             />
             <SafeTextInput
               style={[styles.input, styles.inputLast]}
-              placeholder="请输入密码"
+              placeholder={t('login.placeholderPassword')}
               placeholderTextColor={Theme.textPlaceholder}
               value={password}
               onChangeText={setPassword}
@@ -345,7 +366,7 @@ export default function LoginScreen() {
               {loading ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
-                <Text style={styles.btnPrimaryText}>登录</Text>
+                <Text style={styles.btnPrimaryText}>{t('login.submit')}</Text>
               )}
             </Pressable>
           </View>
@@ -372,7 +393,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.formCard}>
-            <Text style={styles.formTitleLeft}>手机号登录</Text>
+            <Text style={styles.formTitleLeft}>{t('login.phoneLogin')}</Text>
             <View style={styles.phoneRowWrap}>
               <View style={[styles.codeRow, styles.codeRowInWrap]}>
                 <Pressable
@@ -384,7 +405,7 @@ export default function LoginScreen() {
                 </Pressable>
                 <SafeTextInput
                   style={[styles.input, styles.inputFlex, styles.inputNoUnderline]}
-                  placeholder="请输入手机号"
+                  placeholder={t('login.placeholderPhone')}
                 placeholderTextColor={Theme.textPlaceholder}
                 value={mobile}
                 onChangeText={setMobile}
@@ -396,7 +417,7 @@ export default function LoginScreen() {
             <View style={styles.codeInputRow}>
               <SafeTextInput
                 style={[styles.input, styles.inputInCodeRow]}
-                placeholder="请输入验证码"
+                placeholder={t('login.placeholderCode')}
                 placeholderTextColor={Theme.textPlaceholder}
                 value={code}
                 onChangeText={setCode}
@@ -409,7 +430,7 @@ export default function LoginScreen() {
                 disabled={codeTimer > 0}
               >
                 <Text style={styles.codeBtnText}>
-                  {codeTimer > 0 ? `${codeTimer}秒` : '获取验证码'}
+                  {codeTimer > 0 ? t('login.codeCountdown', { count: codeTimer }) : t('login.getCode')}
                 </Text>
               </Pressable>
             </View>
@@ -421,7 +442,7 @@ export default function LoginScreen() {
               {loading ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
-                <Text style={styles.btnPrimaryText}>登录</Text>
+                <Text style={styles.btnPrimaryText}>{t('login.submit')}</Text>
               )}
             </Pressable>
           </View>
@@ -432,13 +453,44 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.page}>
-      <View style={styles.main}>
+      <View style={[styles.langBar, { paddingTop: Math.max(insets.top, rpx(12)) }]}>
+        <View style={styles.langBarSpacer} />
+        <View style={styles.langDropdownWrap}>
+          <Pressable onPress={toggleLangDropdown} style={styles.langBtn} hitSlop={12}>
+            <Text style={styles.langBtnText}>{currentLocale}</Text>
+            <Text style={styles.langBtnArrow}>{langDropdownOpen ? '∧' : '∨'}</Text>
+          </Pressable>
+          {langDropdownOpen && (
+            <View style={styles.langDropdownList}>
+              {SUPPORTED_LOCALES.map((opt) => (
+                <Pressable
+                  key={opt.value}
+                  style={[styles.langDropdownItem, currentLocale === opt.label && styles.langDropdownItemActive]}
+                  onPress={() => handleSelectLocale(opt.value as LocaleCode)}
+                >
+                  <Text style={styles.langDropdownItemText}>{opt.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+      </View>
+      <View style={styles.pageContent}>
+        {langDropdownOpen && (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setLangDropdownOpen(false)}
+            accessibilityLabel={t('login.selectLanguage')}
+            accessibilityRole="button"
+          />
+        )}
+        <View style={styles.main}>
         <View style={styles.headerTopSpacer} />
         <View style={styles.header}>
           <View style={[styles.logoWrap, { backgroundColor: LOGIN_BLUE }]}>
-            <Text style={styles.logo}>企</Text>
+            <Text style={styles.logo}>{t('login.logoChar')}</Text>
           </View>
-          <Text style={[styles.title, { color: LOGIN_BLUE }]}>芋道 App</Text>
+          <Text style={[styles.title, { color: LOGIN_BLUE }]}>{t('login.appName')}</Text>
         </View>
 
         <View style={styles.mainSpacer} />
@@ -448,49 +500,50 @@ export default function LoginScreen() {
             style={[styles.btnWechat, !agreed && styles.btnWechatDisabled]}
             onPress={handleWechatLogin}
           >
-            <Text style={styles.btnWechatText}>微信登录</Text>
+            <Text style={styles.btnWechatText}>{t('login.wechatLogin')}</Text>
           </Pressable>
 
           <View style={styles.otherRow}>
             <Pressable onPress={openEmail} style={styles.otherLink}>
-              <Text style={styles.otherLinkText}>邮箱登录</Text>
+              <Text style={styles.otherLinkText}>{t('login.emailLogin')}</Text>
             </Pressable>
             <View style={styles.otherDivider} />
             <Pressable onPress={openPhone} style={styles.otherLink}>
-              <Text style={styles.otherLinkText}>手机号登录</Text>
+              <Text style={styles.otherLinkText}>{t('login.phoneLogin')}</Text>
             </Pressable>
           </View>
         </View>
-      </View>
+        </View>
 
-      <View style={styles.footer}>
-        <View style={styles.footerSpacer} />
-        <Pressable
-          style={styles.checkWrap}
-          onPress={() => setAgreed((a) => !a)}
-        >
-          <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
-            {agreed && <Text style={styles.checkMark}>✓</Text>}
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.agreementScrollContent}
-            style={styles.agreementScroll}
+        <View style={styles.footer}>
+          <View style={styles.footerSpacer} />
+          <Pressable
+            style={styles.checkWrap}
+            onPress={() => setAgreed((a) => !a)}
           >
-            <Text style={styles.agreementText}>
-              已阅读并同意{' '}
-              <Text style={styles.agreementLink} onPress={() => router.push('/agreement?type=software_agreement')}>
-                软件许可及服务协议
+            <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
+              {agreed && <Text style={styles.checkMark}>✓</Text>}
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.agreementScrollContent}
+              style={styles.agreementScroll}
+            >
+              <Text style={styles.agreementText}>
+                {t('login.agreePrefix')}{' '}
+                <Text style={styles.agreementLink} onPress={() => router.push('/agreement?type=software_agreement')}>
+                  {t('agreement.software_agreement')}
+                </Text>
+                {t('login.and')}
+                <Text style={styles.agreementLink} onPress={() => router.push('/agreement?type=privacy_policy')}>
+                  {t('agreement.privacy_policy')}
+                </Text>
               </Text>
-              {' '}和{' '}
-              <Text style={styles.agreementLink} onPress={() => router.push('/agreement?type=privacy_policy')}>
-                隐私政策
-              </Text>
-            </Text>
-          </ScrollView>
-        </Pressable>
-        <View style={styles.footerSpacer} />
+            </ScrollView>
+          </Pressable>
+          <View style={styles.footerSpacer} />
+        </View>
       </View>
     </View>
   );
@@ -503,6 +556,65 @@ const styles = StyleSheet.create({
     paddingHorizontal: rpx(48),
     paddingTop: rpx(60),
     paddingBottom: rpx(80),
+  },
+  langBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 0,
+    paddingBottom: rpx(8),
+  },
+  langBarSpacer: { flex: 1 },
+  langDropdownWrap: {
+    alignSelf: 'flex-end',
+    position: 'relative',
+    zIndex: 1,
+  },
+  langBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: rpx(12),
+    paddingHorizontal: rpx(16),
+    gap: rpx(4),
+  },
+  langBtnText: {
+    fontSize: rpx(26),
+    color: LOGIN_BLUE,
+  },
+  langBtnArrow: {
+    fontSize: rpx(20),
+    color: LOGIN_BLUE,
+  },
+  langDropdownList: {
+    position: 'absolute',
+    top: '100%',
+    right: 0,
+    marginTop: rpx(4),
+    minWidth: rpx(200),
+    backgroundColor: Theme.bgWhite,
+    borderRadius: rpx(8),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Theme.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+    overflow: 'hidden',
+  },
+  langDropdownItem: {
+    paddingVertical: rpx(20),
+    paddingHorizontal: rpx(24),
+  },
+  langDropdownItemActive: {
+    backgroundColor: 'rgba(64, 158, 255, 0.12)',
+  },
+  langDropdownItemText: {
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+  },
+  pageContent: {
+    flex: 1,
+    position: 'relative',
   },
   main: {
     flex: 1,

@@ -145,28 +145,56 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
     }
   }
 
-  // 逆地理
+  // 逆地理（优先中文结果）
   let address = '';
   let poiName = '';
 
-  // 1. Nominatim（OpenStreetMap 免费逆地理，中文结果）
+  // 1. BigDataCloud（免费，支持 localityLanguage=zh 返回中文地名，全球覆盖）
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&accept-language=zh-CN`,
-      { signal: controller.signal, headers: { 'User-Agent': 'YudaoApp/1.0' } },
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=zh`,
+      { signal: controller.signal },
     );
     clearTimeout(timer);
     const json = await res.json();
-    if (json?.display_name) {
-      address = json.display_name;
-      poiName = json.name || json.address?.amenity || json.address?.building
-        || json.address?.road || json.address?.neighbourhood || '';
+    if (json?.countryName || json?.city || json?.locality) {
+      const parts = [
+        json.countryName,
+        json.principalSubdivision,
+        json.city,
+        json.locality,
+        json.street,
+        json.streetNumber,
+      ].filter(Boolean);
+      if (parts.length > 0) {
+        address = parts.join('');
+        poiName = json.locality || json.street || json.city || json.principalSubdivision || '';
+      }
     }
   } catch (_) {}
 
-  // 2. expo 兜底（expo-location 由 shim 提供）
+  // 2. Nominatim（OpenStreetMap 免费逆地理，accept-language=zh-CN）
+  if (!address) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&accept-language=zh-CN`,
+        { signal: controller.signal, headers: { 'User-Agent': 'YudaoApp/1.0' } },
+      );
+      clearTimeout(timer);
+      const json = await res.json();
+      if (json?.display_name) {
+        address = json.display_name;
+        poiName = json.name || json.address?.amenity || json.address?.building
+          || json.address?.road || json.address?.neighbourhood || '';
+      }
+    } catch (_) {}
+  }
+
+  // 3. expo 兜底（expo-location 由 shim 提供，返回设备语言）
   if (!address) {
     try {
       const [geocode] = await (Location as { reverseGeocodeAsync(opts: { latitude: number; longitude: number }): Promise<Array<{ city?: string; region?: string; district?: string; street?: string; streetNumber?: string; name?: string; country?: string }>> }).reverseGeocodeAsync({ latitude, longitude });

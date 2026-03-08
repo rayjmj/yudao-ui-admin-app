@@ -13,6 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { WebView } from 'react-native-webview';
 import { IconFA } from '@/src/platform/IconFA';
@@ -23,10 +24,6 @@ import {
   getDataEaseEntryList,
 } from '@/src/services/dataease';
 
-const PLACEHOLDER = '请选择报表';
-const EMPTY_MSG = '暂无报表';
-const SEARCH_PLACEHOLDER = '搜索报表名称...';
-const NO_MATCH = '未找到匹配报表';
 const TRIGGER_TEXT_COLOR = '#606266';
 const FILTER_BG = '#f7f8fa';
 const FILTER_BORDER = '#e8e9eb';
@@ -74,9 +71,31 @@ function toBase64(str: string): string {
   return result;
 }
 
+/** 转义后注入到 JS 单引号字符串中 */
+function escJsSingle(s: string): string {
+  return String(s)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+}
+
+export type BiEmbedErrors = {
+  paramFailed: string;
+  initFailed: string;
+  scriptFailed: string;
+  scriptFailedDetail: string;
+  tryLoad: string;
+};
+
 /** DIV 模式 HTML 包装页（与 Web 端 div 嵌入一致，避免 iframe 域名匹配错误） */
-function buildDivModeHtml(paramsB64: string): string {
+function buildDivModeHtml(paramsB64: string, errors: BiEmbedErrors): string {
   const safeB64 = paramsB64.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const p = escJsSingle(errors.paramFailed);
+  const i = escJsSingle(errors.initFailed);
+  const s = escJsSingle(errors.scriptFailed);
+  const d = escJsSingle(errors.scriptFailedDetail);
+  const tryLoad = escJsSingle(errors.tryLoad);
   return `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -101,7 +120,7 @@ html,body{width:100%;height:100%;min-height:500px;background:#0d1b2a;overflow:hi
 (function(){
   var b64="${safeB64}";
   var params;
-  try{params=JSON.parse(atob(b64));}catch(e){document.body.innerHTML='<div style="color:#fff;padding:20px;">参数解析失败</div>';return;}
+  try{params=JSON.parse(atob(b64));}catch(e){document.body.innerHTML='<div style="color:#fff;padding:20px;">${p}</div>';return;}
   var baseUrl=params.baseUrl;
   var script=document.createElement('script');
   script.src=baseUrl+'js/div_import_0.0.0-dataease.js';
@@ -169,11 +188,11 @@ html,body{width:100%;height:100%;min-height:500px;background:#0d1b2a;overflow:hi
         var ob=new MutationObserver(run);
         ob.observe(c||document.getElementById('dataease-embed-container'),{childList:true,subtree:true});
         [300,800,1500,3000].forEach(function(ms){setTimeout(run,ms);});
-      }catch(e){document.body.innerHTML='<div style="color:#fff;padding:20px;">初始化失败: '+(e&&e.message?e.message:String(e))+'</div>';}
+      }catch(e){document.body.innerHTML='<div style="color:#fff;padding:20px;">'+'${i}'+': '+(e&&e.message?e.message:String(e))+'</div>';}
     };
     init();
   };
-  script.onerror=function(){var u=baseUrl+'js/div_import_0.0.0-dataease.js';document.body.innerHTML='<div style="color:#fff;padding:20px;font-size:13px;line-height:1.6;">DataEase 脚本加载失败<br><br>尝试加载: '+u+'<br><br>请确认 BI 服务地址可被当前设备访问，或在芋道后台配置正确的 DataEase 嵌入地址</div>';};
+  script.onerror=function(){var u=baseUrl+'js/div_import_0.0.0-dataease.js';document.body.innerHTML='<div style="color:#fff;padding:20px;font-size:13px;line-height:1.6;">'+'${s}'+'<br><br>'+'${tryLoad}'+': '+u+'<br><br>'+'${d}'+'</div>';};
   document.head.appendChild(script);
   // Cmd+R / Ctrl+R 转发给 RN，解决报表 Tab 下 WebView 抢占焦点导致无法触发 Expo reload 的问题
   document.addEventListener('keydown',function(e){
@@ -186,6 +205,7 @@ html,body{width:100%;height:100%;min-height:500px;background:#0d1b2a;overflow:hi
 const BI_AVAILABLE = true;
 
 export default function BiTabScreen() {
+  const { t } = useTranslation();
   const { height: winHeight } = useWindowDimensions();
   const sheetHeight = Math.round(winHeight * 0.65);
 
@@ -251,12 +271,12 @@ export default function BiTabScreen() {
       const list = await getDataEaseEntryList();
       setEntryList(list);
     } catch (e: any) {
-      setEntryListError(e?.message || '加载报表列表失败');
+      setEntryListError(e?.message || t('bi.entryListLoadFailed'));
       setEntryList([]);
     } finally {
       setEntryListLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadEmbed = useCallback(
     async (item: DataEaseEntryItem) => {
@@ -294,7 +314,14 @@ export default function BiTabScreen() {
             busiFlag: 'dashboard',
           })
         );
-        const html = buildDivModeHtml(paramsB64);
+        const embedErrors: BiEmbedErrors = {
+          paramFailed: t('bi.embedError.paramFailed'),
+          initFailed: t('bi.embedError.initFailed'),
+          scriptFailed: t('bi.embedError.scriptFailed'),
+          scriptFailedDetail: t('bi.embedError.scriptFailedDetail'),
+          tryLoad: t('bi.embedError.tryLoad'),
+        };
+        const html = buildDivModeHtml(paramsB64, embedErrors);
         setWebViewSource({ html, baseUrl: baseUrl });
         webViewKeyRef.current += 1;
         // 仅 iOS：onLoadEnd 可能不触发，提前启动兜底定时器；安卓/鸿蒙保持原有逻辑
@@ -303,14 +330,14 @@ export default function BiTabScreen() {
           fallbackReadyTimerRef.current = setTimeout(setReady, 6000);
         }
       } catch (e: any) {
-        setWebViewError(e?.message || '加载报表失败');
+        setWebViewError(e?.message || t('bi.loadFailed'));
         setSelected(null);
         setWebViewSource(null);
       } finally {
         setWebViewLoading(false);
       }
     },
-    []
+    [t]
   );
 
   const hasAutoLoadedRef = useRef(false);
@@ -368,7 +395,7 @@ export default function BiTabScreen() {
     [allowedHosts]
   );
 
-  const triggerLabel = selected ? selected.name : PLACEHOLDER;
+  const triggerLabel = selected ? selected.name : t('bi.selectReport');
   const initialListLoading = entryListLoading && entryList.length === 0;
   const showListError = entryListError && !selected;
   const showPlaceholder =
@@ -428,15 +455,15 @@ export default function BiTabScreen() {
             ]}
           >
             <ActivityIndicator size="large" color={Theme.primary} />
-            <Text style={styles.hint}>正在加载报表...</Text>
+            <Text style={styles.hint}>{t('bi.loading')}</Text>
           </Animated.View>
         )}
         {webViewError && (
           <View style={styles.center}>
-            <Text style={styles.errorTitle}>报表加载失败</Text>
+            <Text style={styles.errorTitle}>{t('bi.loadFailed')}</Text>
             <Text style={styles.errorSub}>{webViewError}</Text>
             <Pressable style={styles.retryBtn} onPress={() => selected && loadEmbed(selected)}>
-              <Text style={styles.retryText}>重试</Text>
+              <Text style={styles.retryText}>{t('bi.retry')}</Text>
             </Pressable>
           </View>
         )}
@@ -444,13 +471,13 @@ export default function BiTabScreen() {
           <View style={styles.center}>
             <Text style={styles.errorSub}>{entryListError}</Text>
             <Pressable style={styles.retryBtn} onPress={loadEntryList}>
-              <Text style={styles.retryText}>重试</Text>
+              <Text style={styles.retryText}>{t('bi.retry')}</Text>
             </Pressable>
           </View>
         )}
         {showPlaceholder && (
           <View style={styles.center}>
-            <Text style={styles.placeholderText}>请在上方选择报表</Text>
+            <Text style={styles.placeholderText}>{t('bi.selectAbove')}</Text>
           </View>
         )}
         {webViewSource && !webViewError && (
@@ -486,10 +513,10 @@ export default function BiTabScreen() {
         <Pressable style={styles.sheetOverlay} onPress={() => setSheetVisible(false)}>
           <Pressable style={[styles.sheet, { height: sheetHeight }]} onPress={(ev) => ev.stopPropagation()}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>选择报表</Text>
+            <Text style={styles.sheetTitle}>{t('bi.selectReportTitle')}</Text>
             <SafeTextInput
               style={styles.searchInput}
-              placeholder={SEARCH_PLACEHOLDER}
+              placeholder={t('bi.searchPlaceholder')}
               placeholderTextColor={Theme.textSecondary}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -497,19 +524,19 @@ export default function BiTabScreen() {
             {entryListLoading ? (
               <View style={styles.sheetLoading}>
                 <ActivityIndicator size="small" color={Theme.primary} />
-                <Text style={styles.sheetLoadingText}>加载中...</Text>
+                <Text style={styles.sheetLoadingText}>{t('bi.loadingShort')}</Text>
               </View>
             ) : entryListError ? (
               <View style={styles.sheetEmpty}>
                 <Text style={styles.sheetEmptyText}>{entryListError}</Text>
                 <Pressable onPress={loadEntryList}>
-                  <Text style={styles.sheetRetryText}>点击重试</Text>
+                  <Text style={styles.sheetRetryText}>{t('bi.clickRetry')}</Text>
                 </Pressable>
               </View>
             ) : filteredList.length === 0 ? (
               <View style={styles.sheetEmpty}>
                 <Text style={styles.sheetEmptyText}>
-                  {searchQuery.trim() ? NO_MATCH : entryList.length === 0 ? EMPTY_MSG : NO_MATCH}
+                  {searchQuery.trim() ? t('bi.noMatch') : entryList.length === 0 ? t('bi.noReport') : t('bi.noMatch')}
                 </Text>
               </View>
             ) : (
@@ -528,7 +555,7 @@ export default function BiTabScreen() {
               />
             )}
             {!entryListLoading && filteredList.length > 0 && (
-              <Text style={styles.sheetFooter}>共 {filteredList.length} 项</Text>
+              <Text style={styles.sheetFooter}>{t('bi.totalCount', { count: filteredList.length })}</Text>
             )}
           </Pressable>
         </Pressable>

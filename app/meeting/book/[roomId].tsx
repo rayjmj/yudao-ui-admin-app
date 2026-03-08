@@ -13,6 +13,7 @@ import {
   Alert,
   TouchableOpacity,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
@@ -24,11 +25,11 @@ import TimePickerModalPlatform from '@/src/platform/TimePickerModal';
 
 const MEETING_TEAL = '#0d9488';
 
-const BOOKING_STATUS_MAP: Record<number, string> = {
-  0: '已取消',
-  1: '已预约',
-  2: '已签到',
-  3: '已结束',
+const BOOKING_STATUS_KEYS: Record<number, string> = {
+  0: 'meeting.statusCancelled',
+  1: 'meeting.statusBooked',
+  2: 'meeting.statusSigned',
+  3: 'meeting.statusEnded',
 };
 
 function toDateOnly(d: Date): string {
@@ -52,6 +53,7 @@ function toLocalISO(dateStr: string, timeStr: string): string {
 }
 
 export default function BookRoomScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const params = useAppLocalSearchParams<{ roomId: string }>();
@@ -89,17 +91,17 @@ export default function BookRoomScreen() {
 
   const handleSubmit = useCallback(async () => {
     if (!title.trim()) {
-      Alert.alert('提示', '请填写会议主题');
+      Alert.alert(t('common.tip'), t('meeting.fillSubject'));
       return;
     }
     if (roomId <= 0 || !Number.isFinite(roomId)) {
-      Alert.alert('错误', '会议室无效');
+      Alert.alert(t('common.error'), t('meeting.invalidRoom'));
       return;
     }
     const startISO = toLocalISO(dateStr, startStr);
     const endISO = toLocalISO(dateStr, endStr);
     if (new Date(endISO) <= new Date(startISO)) {
-      Alert.alert('提示', '结束时间须晚于开始时间');
+      Alert.alert(t('common.tip'), t('meeting.endAfterStart'));
       return;
     }
     setSubmitting(true);
@@ -111,15 +113,15 @@ export default function BookRoomScreen() {
         endTime: endISO,
         remark: remark.trim() || undefined,
       });
-      Alert.alert('成功', '预约成功', [
-        { text: '确定', onPress: () => router.replace('/meeting') },
+      Alert.alert(t('meeting.bookSuccess'), '', [
+        { text: t('common.confirm'), onPress: () => router.replace('/meeting') },
       ]);
     } catch (e: any) {
-      Alert.alert('预约失败', e?.message || '请稍后重试');
+      Alert.alert(t('meeting.bookFailed'), e?.message || t('meeting.retryLater'));
     } finally {
       setSubmitting(false);
     }
-  }, [roomId, title, remark, dateStr, startStr, endStr, router]);
+  }, [roomId, title, remark, dateStr, startStr, endStr, router, t]);
 
   return (
     <View style={styles.page}>
@@ -134,7 +136,7 @@ export default function BookRoomScreen() {
           >
             <Text style={styles.backArrow}>{'‹'}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>预订会议室</Text>
+          <Text style={styles.headerTitle}>{t('meeting.bookTitle')}</Text>
           {/* 右侧占位，保持标题居中 */}
           <View style={styles.backBtn} />
         </View>
@@ -142,58 +144,58 @@ export default function BookRoomScreen() {
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         <View style={styles.field}>
-          <Text style={styles.label}>会议主题 <Text style={styles.required}>*</Text></Text>
+          <Text style={styles.label}>{t('meeting.subjectLabel')} <Text style={styles.required}>*</Text></Text>
           <SafeTextInput
             style={styles.input}
             value={title}
             onChangeText={setTitle}
-            placeholder="请输入会议主题"
+            placeholder={t('meeting.subjectPlaceholder')}
             placeholderTextColor={Theme.textPlaceholder}
           />
         </View>
         <View style={styles.field}>
-          <Text style={styles.label}>预约日期</Text>
+          <Text style={styles.label}>{t('meeting.dateLabel')}</Text>
           <Pressable style={styles.pickerBtn} onPress={() => setShowDatePicker(true)}>
             <Text style={styles.pickerBtnText}>{dateStr}</Text>
           </Pressable>
         </View>
         {occupiedSlots.length > 0 ? (
           <View style={styles.field}>
-            <Text style={styles.label}>该日已占用时段</Text>
+            <Text style={styles.label}>{t('meeting.occupiedLabel')}</Text>
             <View style={styles.occupiedList}>
               {occupiedSlots.map((b) => (
                 <Text key={b.id} style={styles.occupiedItem}>
-                  {formatSlotTime(b.startTime)}—{formatSlotTime(b.endTime)} {BOOKING_STATUS_MAP[b.status] ?? ''} {b.title}
+                  {formatSlotTime(b.startTime)}—{formatSlotTime(b.endTime)} {t(BOOKING_STATUS_KEYS[b.status] ?? '')} {b.title}
                   {b.bookerName ? `（${b.bookerName}）` : ''}
                 </Text>
               ))}
             </View>
-            <Text style={styles.occupiedHint}>请避开以上时段选择时间，否则可能因冲突被拒绝。</Text>
+            <Text style={styles.occupiedHint}>{t('meeting.occupiedHint')}</Text>
           </View>
         ) : (
           <View style={styles.field}>
-            <Text style={styles.availableHint}>✓ 该日暂无预订，全天可选</Text>
+            <Text style={styles.availableHint}>{t('meeting.availableHint')}</Text>
           </View>
         )}
         <View style={styles.field}>
-          <Text style={styles.label}>开始时间</Text>
+          <Text style={styles.label}>{t('meeting.startTimeLabel')}</Text>
           <Pressable style={styles.pickerBtn} onPress={() => setShowStartPicker(true)}>
             <Text style={styles.pickerBtnText}>{startStr}</Text>
           </Pressable>
         </View>
         <View style={styles.field}>
-          <Text style={styles.label}>结束时间</Text>
+          <Text style={styles.label}>{t('meeting.endTimeLabel')}</Text>
           <Pressable style={styles.pickerBtn} onPress={() => setShowEndPicker(true)}>
             <Text style={styles.pickerBtnText}>{endStr}</Text>
           </Pressable>
         </View>
         <View style={styles.field}>
-          <Text style={styles.label}>备注</Text>
+          <Text style={styles.label}>{t('meeting.remarkLabel')}</Text>
           <SafeTextInput
             style={[styles.input, styles.textArea]}
             value={remark}
             onChangeText={setRemark}
-            placeholder="选填"
+            placeholder={t('meeting.remarkPlaceholder')}
             placeholderTextColor={Theme.textPlaceholder}
             multiline
             numberOfLines={3}
@@ -207,14 +209,14 @@ export default function BookRoomScreen() {
           {submitting ? (
             <ActivityIndicator size="small" color="#fff" />
           ) : (
-            <Text style={styles.submitBtnText}>提交预约</Text>
+            <Text style={styles.submitBtnText}>{t('meeting.submit')}</Text>
           )}
         </Pressable>
       </ScrollView>
 
       <DatePickerSingleModal
         visible={showDatePicker}
-        title="预约日期"
+        title={t('meeting.datePickerTitle')}
         value={bookingDate}
         minimumDate={new Date()}
         onConfirm={(d) => {
@@ -225,7 +227,7 @@ export default function BookRoomScreen() {
       />
       <TimePickerModalPlatform
         visible={showStartPicker}
-        title="开始时间"
+        title={t('meeting.startTimePickerTitle')}
         value={{ hours: startTime.getHours(), minutes: startTime.getMinutes() }}
         onConfirm={({ hours, minutes }) => {
           const d = new Date(startTime);
@@ -237,7 +239,7 @@ export default function BookRoomScreen() {
       />
       <TimePickerModalPlatform
         visible={showEndPicker}
-        title="结束时间"
+        title={t('meeting.endTimePickerTitle')}
         value={{ hours: endTime.getHours(), minutes: endTime.getMinutes() }}
         onConfirm={({ hours, minutes }) => {
           const d = new Date(endTime);

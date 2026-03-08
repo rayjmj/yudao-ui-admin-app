@@ -6,6 +6,7 @@
  */
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, Linking, ActivityIndicator, Dimensions } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Theme, rpx } from '@/constants/theme';
@@ -25,6 +26,7 @@ function parseScanLoginTicketId(data: string): string | null {
 }
 
 export default function ScanScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const [scanned, setScanned] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -52,16 +54,16 @@ export default function ScanScreen() {
         // Web 扫码登录：需已登录，调用 confirm 接口
         const token = getToken();
         if (!token) {
-          Alert.alert('提示', '请先登录后再扫码登录电脑端', [{ text: '确定', onPress: () => router.back() }]);
+          Alert.alert(t('scan.tip'), t('scan.loginFirst'), [{ text: t('common.confirm'), onPress: () => router.back() }]);
           return;
         }
         setConfirming(true);
         try {
           await post(`/system/auth/scan-login/confirm?ticketId=${encodeURIComponent(ticketId)}`);
-          Alert.alert('登录成功', '电脑端已登录成功', [{ text: '确定', onPress: () => router.back() }]);
+          Alert.alert(t('scan.loginSuccess'), t('scan.pcLoggedIn'), [{ text: t('common.confirm'), onPress: () => router.back() }]);
         } catch (e) {
-          const msg = e instanceof Error ? e.message : '确认失败';
-          Alert.alert('确认失败', msg, [{ text: '确定', onPress: () => setScanned(false) }]);
+          const msg = e instanceof Error ? e.message : t('scan.confirmFailed');
+          Alert.alert(t('scan.confirmFailed'), msg, [{ text: t('common.confirm'), onPress: () => setScanned(false) }]);
         } finally {
           setConfirming(false);
         }
@@ -75,16 +77,16 @@ export default function ScanScreen() {
           router.back();
         });
       } else {
-        Alert.alert('扫码结果', data, [{ text: '确定', onPress: () => router.back() }]);
+        Alert.alert(t('scan.scanResult'), data, [{ text: t('common.confirm'), onPress: () => router.back() }]);
       }
     },
-    [scanned, confirming, router]
+    [scanned, confirming, router, t]
   );
 
   if (!permission) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.text}>正在请求相机权限...</Text>
+        <Text style={styles.text}>{t('scan.requestingPermission')}</Text>
       </View>
     );
   }
@@ -94,14 +96,14 @@ export default function ScanScreen() {
     return (
       <View style={styles.centered}>
         <Text style={styles.text}>
-          {isRequesting ? '正在请求相机权限...' : '需要相机权限才能扫一扫'}
+          {isRequesting ? t('scan.requestingPermission') : t('scan.needPermission')}
         </Text>
         {!isRequesting && (
           <Pressable
             style={styles.btn}
             onPress={permission.canAskAgain ? requestPermission : openSettings}
           >
-            <Text style={styles.btnText}>{permission.canAskAgain ? '授权' : '去设置'}</Text>
+            <Text style={styles.btnText}>{permission.canAskAgain ? t('scan.grant') : t('scan.openSettings')}</Text>
           </Pressable>
         )}
       </View>
@@ -127,12 +129,12 @@ export default function ScanScreen() {
       {confirming && (
         <View style={styles.confirmOverlay}>
           <ActivityIndicator size="large" color="#fff" />
-          <Text style={styles.confirmText}>确认登录中...</Text>
+          <Text style={styles.confirmText}>{t('scan.confirmingLogin')}</Text>
         </View>
       )}
       {scanned && !confirming && (
         <Pressable style={styles.rescanBtn} onPress={() => setScanned(false)}>
-          <Text style={styles.btnText}>再次扫描</Text>
+          <Text style={styles.btnText}>{t('scan.rescan')}</Text>
         </Pressable>
       )}
     </View>

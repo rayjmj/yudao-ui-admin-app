@@ -3,6 +3,7 @@
  * 搜索栏紧贴 Header 下方，点击跳转全局搜索页
  */
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ type TabHeaderWithSearchProps = {
 };
 
 export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWithSearchProps) {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { openSidebar } = useSidebar();
@@ -57,7 +59,7 @@ export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWit
         >
           <View style={styles.searchPlaceholderWrap}>
             <IconFA name="search" size={16} color={Theme.textPlaceholder} style={styles.searchIcon} />
-            <Text style={styles.placeholder}>搜索</Text>
+            <Text style={styles.placeholder}>{t('search.placeholder')}</Text>
           </View>
         </Pressable>
       </View>

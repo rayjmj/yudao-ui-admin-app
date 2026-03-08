@@ -12,6 +12,7 @@ import {
   RefreshControl,
   ListRenderItem,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import {
@@ -25,12 +26,11 @@ const ORANGE = '#FF9500';
 const RED = '#FA5151';
 const GRAY = '#999';
 
-const PROCESS_STATUS: Record<number, { label: string; color: string }> = {
-  0: { label: '草稿', color: GRAY },
-  1: { label: '审批中', color: ORANGE },
-  2: { label: '审批通过', color: GREEN },
-  3: { label: '审批不通过', color: RED },
-  4: { label: '已取消', color: GRAY },
+const PROCESS_STATUS_KEYS: Record<number, string> = {
+  0: 'processStatusDraft', 1: 'processStatusPending', 2: 'processStatusApproved', 3: 'processStatusRejected', 4: 'processStatusCancelled',
+};
+const PROCESS_STATUS_COLOR: Record<number, string> = {
+  0: GRAY, 1: ORANGE, 2: GREEN, 3: RED, 4: GRAY,
 };
 
 function formatTime(s: string | undefined | null): string {
@@ -59,11 +59,14 @@ function summaryText(item: ProcessInstanceMyItem): string {
 function ProcessInstanceRow({
   item,
   onPress,
+  statusLabel,
+  statusColor,
 }: {
   item: ProcessInstanceMyItem;
   onPress: () => void;
+  statusLabel: string;
+  statusColor: string;
 }) {
-  const status = PROCESS_STATUS[item.status] ?? { label: '未知', color: GRAY };
   const summary = summaryText(item);
   return (
     <Pressable style={s.row} onPress={onPress} android_ripple={{ color: 'rgba(0,0,0,0.06)' }}>
@@ -74,8 +77,8 @@ function ProcessInstanceRow({
           {item.startUser?.nickname ?? ''} · {formatTime(item.createTime)}
         </Text>
       </View>
-      <View style={[s.badge, { backgroundColor: status.color + '18' }]}>
-        <Text style={[s.badgeText, { color: status.color }]}>{status.label}</Text>
+      <View style={[s.badge, { backgroundColor: statusColor + '18' }]}>
+        <Text style={[s.badgeText, { color: statusColor }]}>{statusLabel}</Text>
       </View>
       <Text style={s.arrow}>›</Text>
     </Pressable>
@@ -85,6 +88,7 @@ function ProcessInstanceRow({
 const PAGE_SIZE = 20;
 
 export default function ApplyRecordsScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useAppRouter();
   const [list, setList] = useState<ProcessInstanceMyItem[]>([]);
@@ -137,9 +141,18 @@ export default function ApplyRecordsScreen() {
     [router]
   );
 
-  const renderItem: ListRenderItem<ProcessInstanceMyItem> = ({ item }) => (
-    <ProcessInstanceRow item={item} onPress={() => onRecordPress(item)} />
-  );
+  const renderItem: ListRenderItem<ProcessInstanceMyItem> = ({ item }) => {
+    const statusKey = PROCESS_STATUS_KEYS[item.status] ?? 'processStatusUnknown';
+    const statusColor = PROCESS_STATUS_COLOR[item.status] ?? GRAY;
+    return (
+      <ProcessInstanceRow
+        item={item}
+        onPress={() => onRecordPress(item)}
+        statusLabel={t('attendance.' + statusKey)}
+        statusColor={statusColor}
+      />
+    );
+  };
 
   const keyExtractor = (item: ProcessInstanceMyItem) => String(item.id);
 
@@ -147,13 +160,13 @@ export default function ApplyRecordsScreen() {
     hasMore && list.length > 0 && loadingMore ? (
       <View style={s.footer}>
         <ActivityIndicator size="small" color={BLUE} />
-        <Text style={s.footerText}>加载中...</Text>
+        <Text style={s.footerText}>{t('attendance.loading')}</Text>
       </View>
     ) : null;
 
   const listEmpty = !loading ? (
     <View style={s.emptyWrap}>
-      <Text style={s.emptyText}>暂无申请记录</Text>
+      <Text style={s.emptyText}>{t('attendance.noApplyRecords')}</Text>
     </View>
   ) : null;
 
@@ -164,7 +177,7 @@ export default function ApplyRecordsScreen() {
         <Pressable onPress={() => router.replace('/attendance/apply')} style={s.headerBack} hitSlop={12}>
           <Text style={s.headerBackIcon}>{'‹'}</Text>
         </Pressable>
-        <Text style={s.headerTitle}>申请记录</Text>
+        <Text style={s.headerTitle}>{t('attendance.headerApplyRecords')}</Text>
         <View style={s.headerRight} />
       </View>
       {loading && list.length === 0 ? (

@@ -16,6 +16,7 @@ import {
   Modal,
   Dimensions,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
@@ -68,9 +69,8 @@ function segmentPercent(startTime: string, endTime: string): { left: number; wid
   };
 }
 
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
-
 export default function MeetingRoomListScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<MeetingRoomVO[]>([]);
@@ -94,6 +94,11 @@ export default function MeetingRoomListScreen() {
   const availableWidth = screenWidth - monthPanelWidth - horizontalPadding;
   const dateColumnWidth = availableWidth / 7; // 7天平分可用宽度
 
+  const weekdays = useMemo(() => [
+    t('meeting.weekday0'), t('meeting.weekday1'), t('meeting.weekday2'), t('meeting.weekday3'),
+    t('meeting.weekday4'), t('meeting.weekday5'), t('meeting.weekday6'),
+  ], [t]);
+
   // 生成完整的日期列表（前后各180天，可左右滑动）
   const allDates = useMemo(() => {
     const today = new Date();
@@ -106,13 +111,13 @@ export default function MeetingRoomListScreen() {
         date: d,
         dateStr: ds,
         day: d.getDate(),
-        weekday: WEEKDAYS[d.getDay()],
+        weekday: weekdays[d.getDay()],
         isToday: ds === todayStr,
         isPast: ds < todayStr, // 判断是否是过去的日期
       });
     }
     return dates;
-  }, [todayStr]);
+  }, [todayStr, weekdays]);
 
   // 找到选中日期的索引，用于滚动定位
   const selectedIndex = useMemo(() => {
@@ -145,8 +150,11 @@ export default function MeetingRoomListScreen() {
   // 年月显示基于视口中心的日期（滑动时动态变化）
   const monthYear = useMemo(() => {
     const d = new Date(visibleDate);
-    return { month: `${d.getMonth() + 1}月`, year: `${d.getFullYear()}年` };
-  }, [visibleDate]);
+    return {
+      month: t('meeting.monthFormat', { m: d.getMonth() + 1 }),
+      year: t('meeting.yearFormat', { y: d.getFullYear() }),
+    };
+  }, [visibleDate, t]);
 
   // 判断选中的日期是否是过去的日期
   const isPastDate = useMemo(() => {
@@ -189,12 +197,12 @@ export default function MeetingRoomListScreen() {
       );
       setBookingsByRoom(map);
     } catch (e: any) {
-      Alert.alert('加载失败', e?.message || '无法获取会议室列表');
+      Alert.alert(t('meeting.loadFailed'), e?.message || t('meeting.roomListFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedDate]);
+  }, [selectedDate, t]);
 
   useEffect(() => {
     load();
@@ -227,12 +235,12 @@ export default function MeetingRoomListScreen() {
 
   const getSegments = (roomId: number) => {
     const bookings = bookingsByRoom[roomId] ?? [];
-    const typeLabels: Record<string, string> = { 
-      mine: '我的预订', 
-      pending: '审核中', 
-      booked: '已预订' 
+    const typeLabels: Record<string, string> = {
+      mine: t('meeting.myBookingsLegend'),
+      pending: t('meeting.pending'),
+      booked: t('meeting.booked'),
     };
-    
+
     return bookings
       .filter((b) => b.status !== 0)
       .map((b, idx) => {
@@ -245,18 +253,17 @@ export default function MeetingRoomListScreen() {
         } else if (b.status === 2) {
           type = 'pending';
         }
-        
-        return { 
+
+        return {
           id: `b-${b.id}-${idx}`,
-          left, 
-          width, 
+          left,
+          width,
           type,
-          // 额外信息用于显示详情
-          title: b.title || '预约',
+          title: b.title || t('meeting.bookingDefault'),
           timeText: formatTimeRange(b.startTime, b.endTime),
           typeLabel: typeLabels[type],
           bookerName: b.bookerName,
-          bookingData: b, // 保存完整的预约数据
+          bookingData: b,
         };
       })
       .filter((s) => s.width > 0);
@@ -327,14 +334,14 @@ export default function MeetingRoomListScreen() {
           >
             <Text style={styles.backArrow}>{'‹'}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>会议室</Text>
+          <Text style={styles.headerTitle}>{t('meeting.title')}</Text>
           <TouchableOpacity
             onPress={() => router.push('/meeting/my')}
             activeOpacity={0.5}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.rightBtn}
           >
-            <Text style={styles.rightText}>我的预约</Text>
+            <Text style={styles.rightText}>{t('meeting.myBookings')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -386,19 +393,19 @@ export default function MeetingRoomListScreen() {
       <View style={styles.legend}>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: AVAILABLE_GRAY }]} />
-          <Text style={styles.legendText}>可预约</Text>
+          <Text style={styles.legendText}>{t('meeting.available')}</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: BOOKED_GRAY }]} />
-          <Text style={styles.legendText}>已预订</Text>
+          <Text style={styles.legendText}>{t('meeting.booked')}</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: PENDING_ORANGE }]} />
-          <Text style={styles.legendText}>审核中</Text>
+          <Text style={styles.legendText}>{t('meeting.pending')}</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: MEETING_TEAL }]} />
-          <Text style={styles.legendText}>我的预订</Text>
+          <Text style={styles.legendText}>{t('meeting.myBookingsLegend')}</Text>
         </View>
       </View>
 
@@ -421,12 +428,12 @@ export default function MeetingRoomListScreen() {
                     <Text style={styles.roomName}>{room.name}</Text>
                     {room.needApproval && (
                       <View style={styles.approvalTag}>
-                        <Text style={styles.approvalTagText}>审核</Text>
+                        <Text style={styles.approvalTagText}>{t('meeting.approvalTag')}</Text>
                       </View>
                     )}
                     <View style={room.status === 0 ? styles.statusTagEnabled : styles.statusTagDisabled}>
                       <Text style={room.status === 0 ? styles.statusTagTextEnabled : styles.statusTagTextDisabled}>
-                        {room.status === 0 ? '开启' : '关闭'}
+                        {room.status === 0 ? t('meeting.statusOn') : t('meeting.statusOff')}
                       </Text>
                     </View>
                   </View>
@@ -435,12 +442,12 @@ export default function MeetingRoomListScreen() {
                       onPress={() => router.push(`/meeting/book/${room.id}` as any)}
                       style={styles.bookBtn}
                     >
-                      <Text style={styles.bookBtnText}>立即预订</Text>
+                      <Text style={styles.bookBtnText}>{t('meeting.bookNow')}</Text>
                     </Pressable>
                   )}
                 </View>
                 {room.capacity != null && (
-                  <Text style={styles.capacity}>可容纳{room.capacity}人</Text>
+                  <Text style={styles.capacity}>{t('meeting.capacity', { n: room.capacity })}</Text>
                 )}
                 <View style={styles.timelineWrap}>
                   <View style={styles.timelineBar}>
@@ -472,7 +479,7 @@ export default function MeetingRoomListScreen() {
           })}
           {list.length === 0 && (
             <View style={styles.empty}>
-              <Text style={styles.emptyText}>暂无会议室</Text>
+              <Text style={styles.emptyText}>{t('meeting.noRooms')}</Text>
             </View>
           )}
         </ScrollView>
@@ -492,7 +499,7 @@ export default function MeetingRoomListScreen() {
         >
           <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>预约详情</Text>
+              <Text style={styles.modalTitle}>{t('meeting.detailTitle')}</Text>
               <TouchableOpacity onPress={closeDetailModal} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                 <Text style={styles.modalCloseBtn}>✕</Text>
               </TouchableOpacity>
@@ -500,28 +507,28 @@ export default function MeetingRoomListScreen() {
             {selectedBooking && (
               <View style={styles.modalBody}>
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>会议主题</Text>
-                  <Text style={styles.detailValue}>{selectedBooking.title || '无标题'}</Text>
+                  <Text style={styles.detailLabel}>{t('meeting.subjectDetail')}</Text>
+                  <Text style={styles.detailValue}>{selectedBooking.title || t('meeting.noTitle')}</Text>
                 </View>
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>时间</Text>
+                  <Text style={styles.detailLabel}>{t('meeting.timeDetail')}</Text>
                   <Text style={styles.detailValue}>{selectedBooking.timeText}</Text>
                 </View>
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>状态</Text>
+                  <Text style={styles.detailLabel}>{t('meeting.statusDetail')}</Text>
                   <View style={[styles.statusBadge, { backgroundColor: getSegmentColor(selectedBooking.type) }]}>
                     <Text style={styles.statusText}>{selectedBooking.typeLabel}</Text>
                   </View>
                 </View>
                 {selectedBooking.bookerName && (
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>预订人</Text>
+                    <Text style={styles.detailLabel}>{t('meeting.bookerDetail')}</Text>
                     <Text style={styles.detailValue}>{selectedBooking.bookerName}</Text>
                   </View>
                 )}
                 {selectedBooking.bookingData?.remark && (
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>备注</Text>
+                    <Text style={styles.detailLabel}>{t('meeting.remarkDetail')}</Text>
                     <Text style={styles.detailValue}>{selectedBooking.bookingData.remark}</Text>
                   </View>
                 )}
@@ -531,7 +538,7 @@ export default function MeetingRoomListScreen() {
               style={styles.modalCloseButton} 
               onPress={closeDetailModal}
             >
-              <Text style={styles.modalCloseButtonText}>关闭</Text>
+              <Text style={styles.modalCloseButtonText}>{t('meeting.close')}</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>

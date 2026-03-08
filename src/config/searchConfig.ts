@@ -3,25 +3,32 @@
  * 根据 App 内实际启用的功能模块动态展示 Tab
  * 通过环境变量 EXPO_PUBLIC_SEARCH_MODULES 控制（逗号分隔，如 "contacts,approval,report,meeting,attendance,cloud"），未设置则全部启用
  */
-export interface SearchCategory {
+export interface SearchCategoryRaw {
   key: string;
-  label: string;
+  /** i18n key for tab label (e.g. search.categoryContacts) */
+  labelKey: string;
   /** 是否支持关键词搜索（有 API 或可客户端过滤） */
   searchable: boolean;
   /** 跳转路由（无关键词时快捷入口） */
   route?: string;
-  /** 非搜索模块的说明文案（显示在快捷入口按钮下方） */
+  /** i18n key for 非搜索模块的说明文案（显示在快捷入口按钮下方） */
+  quickEntryHintKey?: string;
+}
+
+/** 带翻译后 label / quickEntryHint 的分类（供页面使用） */
+export interface SearchCategory extends SearchCategoryRaw {
+  label: string;
   quickEntryHint?: string;
 }
 
-/** 全部可选模块定义（与工作台、通讯录保持一致） */
-const ALL_MODULES: SearchCategory[] = [
-  { key: 'contacts', label: '联系人', searchable: true, route: '/(tabs)/contacts' },
-  { key: 'approval', label: '审批', searchable: true, route: '/approval' },
-  { key: 'report', label: '汇报', searchable: true, route: '/report' },
-  { key: 'meeting', label: '会议室', searchable: true, route: '/meeting' },
-  { key: 'attendance', label: '打卡', searchable: false, route: '/attendance', quickEntryHint: '打卡记录请在打卡页按日期查看' },
-  { key: 'cloud', label: '企业云盘', searchable: false, route: '/cloud', quickEntryHint: '云盘暂不支持全局搜索，进入云盘后浏览文件' },
+/** 全部可选模块定义（与工作台、通讯录保持一致）；label 由 getSearchCategories(t) 用 i18n 填充 */
+const ALL_MODULES: SearchCategoryRaw[] = [
+  { key: 'contacts', labelKey: 'search.categoryContacts', searchable: true, route: '/(tabs)/contacts' },
+  { key: 'approval', labelKey: 'search.categoryApproval', searchable: true, route: '/approval' },
+  { key: 'report', labelKey: 'search.categoryReport', searchable: true, route: '/report' },
+  { key: 'meeting', labelKey: 'search.categoryMeeting', searchable: true, route: '/meeting' },
+  { key: 'attendance', labelKey: 'search.categoryAttendance', searchable: false, route: '/attendance', quickEntryHintKey: 'search.attendanceQuickHint' },
+  { key: 'cloud', labelKey: 'search.categoryCloud', searchable: false, route: '/cloud', quickEntryHintKey: 'search.cloudQuickHint' },
 ];
 
 function getEnabledModuleKeys(): string[] {
@@ -39,14 +46,30 @@ function getEnabledKeys(): string[] {
   return keys.length > 0 ? keys : ALL_MODULES.map((m) => m.key);
 }
 
-/** 动态获取搜索分类：仅包含已启用模块，首项为「全部」 */
-export function getSearchCategories(): SearchCategory[] {
+/** 动态获取搜索分类：仅包含已启用模块，首项为「全部」。需传入 t 以生成 label / quickEntryHint */
+export function getSearchCategories(t: (key: string) => string): SearchCategory[] {
   try {
     const enabled = new Set(getEnabledKeys());
     const modules = ALL_MODULES.filter((m) => enabled.has(m.key));
-    return [{ key: 'all', label: '全部', searchable: true }, ...modules];
+    const allItem: SearchCategory = { key: 'all', labelKey: 'search.categoryAll', searchable: true, label: t('search.categoryAll') };
+    return [
+      allItem,
+      ...modules.map((m) => ({
+        ...m,
+        label: t(m.labelKey),
+        quickEntryHint: m.quickEntryHintKey ? t(m.quickEntryHintKey) : undefined,
+      })),
+    ];
   } catch {
-    return [{ key: 'all', label: '全部', searchable: true }, ...ALL_MODULES];
+    const allItem: SearchCategory = { key: 'all', labelKey: 'search.categoryAll', searchable: true, label: t('search.categoryAll') };
+    return [
+      allItem,
+      ...ALL_MODULES.map((m) => ({
+        ...m,
+        label: t(m.labelKey),
+        quickEntryHint: m.quickEntryHintKey ? t(m.quickEntryHintKey) : undefined,
+      })),
+    ];
   }
 }
 

@@ -10,6 +10,7 @@ import {
   View, Text, Pressable, ScrollView, StyleSheet,
   ActivityIndicator, Alert, Animated, RefreshControl, Dimensions, Platform, Image, Modal,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -44,16 +45,18 @@ const RED = '#F53F3F';
 const RED_LIGHT = '#FFECE8';
 const ORANGE = '#FF7D00';
 
-const STATUS_MAP: Record<number, { label: string; color: string; bg: string }> = {
-  0: { label: '正常', color: GREEN, bg: GREEN_LIGHT },
-  1: { label: '迟到', color: RED, bg: RED_LIGHT },
-  2: { label: '早退', color: ORANGE, bg: '#FFF7E8' },
-  3: { label: '缺卡', color: RED, bg: RED_LIGHT },
-  4: { label: '补卡', color: '#576B95', bg: '#EEF1F6' },
-  5: { label: '外勤', color: '#576B95', bg: '#EEF1F6' },
+const STATUS_KEYS: Record<number, string> = {
+  0: 'statusNormal', 1: 'statusLate', 2: 'statusEarly', 3: 'statusAbsent', 4: 'statusCorrection', 5: 'statusOutside',
 };
-
-const TYPE_MAP: Record<number, string> = { 1: '上班', 2: '下班', 3: '外出', 4: '外出返回' };
+const STATUS_STYLE: Record<number, { color: string; bg: string }> = {
+  0: { color: GREEN, bg: GREEN_LIGHT },
+  1: { color: RED, bg: RED_LIGHT },
+  2: { color: ORANGE, bg: '#FFF7E8' },
+  3: { color: RED, bg: RED_LIGHT },
+  4: { color: '#576B95', bg: '#EEF1F6' },
+  5: { color: '#576B95', bg: '#EEF1F6' },
+};
+const TYPE_KEYS: Record<number, string> = { 1: 'typeCheckIn', 2: 'typeCheckOut', 3: 'typeGoOut', 4: 'typeGoBack' };
 
 // ─── 工具函数 ────────────────────────────────────────────────────
 
@@ -87,15 +90,21 @@ function isCoordString(s: string): boolean {
   return /^-?\d+\.\d+,\s*-?\d+\.\d+$/.test((s || '').trim());
 }
 
-function formatDate(): string {
+function formatDate(getText: (key: string, opts?: Record<string, number | string>) => string): string {
   const now = new Date();
-  const weekDay = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
-  return `${now.getMonth() + 1}月${now.getDate()}日 周${weekDay}`;
+  const weekDays = getText('attendance.weekDays').split(',');
+  const weekDay = weekDays[now.getDay()] ?? '';
+  return getText('attendance.dateFormat', {
+    m: now.getMonth() + 1,
+    d: now.getDate(),
+    w: weekDay,
+  });
 }
 
 // ─── 主组件 ──────────────────────────────────────────────────────
 
 export default function CheckInScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
@@ -137,7 +146,7 @@ export default function CheckInScreen() {
       const data = await getAttendanceToday();
       setTodayData(data);
     } catch (e: any) {
-      setError(e?.message ?? '加载失败');
+      setError(e?.message ?? t('attendance.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -212,7 +221,7 @@ export default function CheckInScreen() {
   // ── 上下班打卡 ──
   const handleWorkCheckIn = useCallback(async () => {
     if (!todayData || todayData.nextAction === 'done') return;
-    if (!location) { Alert.alert('提示', locError ? '定位失败，请检查定位权限后重试' : '正在获取定位，请稍候'); return; }
+    if (!location) { Alert.alert(t('settings.tip'), locError ? t('attendance.locateFailed') : t('attendance.locatingWait')); return; }
     animateBtn();
     const type = todayData.nextAction === 'check_in' ? 1 : 2;
     const wifi = await getCurrentWifi();
@@ -224,10 +233,10 @@ export default function CheckInScreen() {
     setChecking(true);
     try {
       const res = await checkIn(params);
-      Alert.alert('打卡成功', res.message || `${TYPE_MAP[type]}打卡成功`);
+      Alert.alert(t('attendance.checkInSuccess'), res.message || t('attendance.checkInSuccess'));
       await loadToday();
     } catch (e: any) {
-      Alert.alert('打卡失败', e?.message ?? '请重试');
+      Alert.alert(t('attendance.checkInFailed'), e?.message ?? t('common.retry'));
     } finally {
       setChecking(false);
     }
@@ -235,7 +244,7 @@ export default function CheckInScreen() {
 
   // ── 外出打卡 ──
   const handleOutsideCheckIn = useCallback(async () => {
-    if (!location) { Alert.alert('提示', locError ? '定位失败，请检查定位权限后重试' : '正在获取定位，请稍候'); return; }
+    if (!location) { Alert.alert(t('settings.tip'), locError ? t('attendance.locateFailed') : t('attendance.locatingWait')); return; }
     animateBtn();
     const wifi = await getCurrentWifi();
     let photoUrl: string | undefined;
@@ -252,12 +261,12 @@ export default function CheckInScreen() {
     setChecking(true);
     try {
       const res = await checkIn(params);
-      Alert.alert('打卡成功', res.message || '外出打卡成功');
+      Alert.alert(t('attendance.checkInSuccess'), res.message || t('attendance.outsideSuccess'));
       setOutsideRemark('');
       setOutsidePhotoUri(null);
       await loadToday();
     } catch (e: any) {
-      Alert.alert('打卡失败', e?.message ?? '请重试');
+      Alert.alert(t('attendance.checkInFailed'), e?.message ?? t('common.retry'));
     } finally {
       setChecking(false);
     }
@@ -268,16 +277,16 @@ export default function CheckInScreen() {
     setShowPhotoSheet(false);
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') { Alert.alert('提示', '需要相机权限才能拍摄打卡照片'); return; }
+      if (status !== 'granted') { Alert.alert(t('settings.tip'), t('attendance.needCamera')); return; }
       const result = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
       if (result.canceled || !result.assets?.[0]) return;
       setOutsidePhotoUri(result.assets[0].uri);
     } catch (e: any) {
       const msg = e?.message ?? '';
       if (msg.includes('simulator') || msg.includes('not available')) {
-        Alert.alert('提示', '模拟器不支持相机，请使用「从相册选择」或真机测试');
+        Alert.alert(t('settings.tip'), t('attendance.simulatorNoCamera'));
       } else {
-        Alert.alert('提示', msg || '拍照失败');
+        Alert.alert(t('settings.tip'), msg || t('attendance.photoFailed'));
       }
     }
   }, []);
@@ -286,13 +295,13 @@ export default function CheckInScreen() {
     setShowPhotoSheet(false);
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') { Alert.alert('提示', '需要相册权限'); return; }
+      if (status !== 'granted') { Alert.alert(t('settings.tip'), t('attendance.needAlbum')); return; }
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
       if (result.canceled || !result.assets?.[0]) return;
       setOutsidePhotoUri(result.assets[0].uri);
     } catch (e: any) {
       if (__DEV__) console.log('[ImagePicker] launchImageLibrary error:', e?.message);
-      Alert.alert('提示', '打开相册失败，请重试');
+      Alert.alert(t('settings.tip'), t('attendance.albumFailed'));
     }
   }, []);
 
@@ -306,15 +315,15 @@ export default function CheckInScreen() {
   const outsideRecords = records.filter(r => r.type === 3 || r.type === 4);
   const outsideCount = records.filter(r => r.type === 3).length;
 
-  const actionLabel = nextAction === 'check_in' ? '上班打卡' : nextAction === 'check_out' ? '下班打卡' : '已完成';
+  const actionLabel = nextAction === 'check_in' ? t('attendance.actionCheckIn') : nextAction === 'check_out' ? t('attendance.actionCheckOut') : t('attendance.actionDone');
   const hintText = nextAction === 'check_in' && shift?.checkInTime
-    ? `${shift.checkInTime} 前打卡`
+    ? t('attendance.beforeCheckIn', { time: shift.checkInTime })
     : nextAction === 'check_out' && shift?.checkOutTime
-      ? `${shift.checkOutTime} 后可打卡`
+      ? t('attendance.afterCheckOut', { time: shift.checkOutTime })
       : '';
 
   const locationDisplayName = !location
-    ? (locError ? '定位失败' : '获取定位中...')
+    ? (locError ? t('attendance.locateFailedShort') : t('attendance.gettingLocation'))
     : location.poiName || (isCoordString(location.address) ? '' : location.address);
 
   const locationAddress = !location
@@ -331,7 +340,7 @@ export default function CheckInScreen() {
       <View style={[s.page, { paddingTop: insets.top }]}>
         <View style={s.centered}>
           <ActivityIndicator size="large" color={BLUE} />
-          <Text style={s.loadingText}>加载中...</Text>
+          <Text style={s.loadingText}>{t('attendance.loading')}</Text>
         </View>
       </View>
     );
@@ -341,13 +350,14 @@ export default function CheckInScreen() {
   if (error) {
     return (
       <View style={[s.page, { paddingTop: insets.top }]}>
-        <Header onBack={() => router.back()} />
-        <TabBar topTab={topTab} setTopTab={setTopTab} />
+        <Header onBack={() => router.back()} title={t('attendance.headerCheckIn')} />
+        <TabBar topTab={topTab} setTopTab={setTopTab} tabWorkLabel={t('attendance.tabWork')} tabOutsideLabel={t('attendance.tabOutside')} />
         <View style={s.centered}>
           <IconFA name="exclamation-circle" size={48} color={TEXT_HINT} />
           <Text style={s.errorText}>{error}</Text>
           <Pressable style={s.retryBtn} onPress={() => { setLoading(true); loadToday(); }}>
-            <Text style={s.retryBtnText}>重新加载</Text>
+
+            <Text style={s.retryBtnText}>{t('attendance.reload')}</Text>
           </Pressable>
         </View>
       </View>
@@ -357,8 +367,8 @@ export default function CheckInScreen() {
   return (
     <View style={s.page}>
       <View style={[s.safeTop, { height: insets.top }]} />
-      <Header onBack={() => router.back()} />
-      <TabBar topTab={topTab} setTopTab={setTopTab} />
+      <Header onBack={() => router.back()} title={t('attendance.headerCheckIn')} />
+      <TabBar topTab={topTab} setTopTab={setTopTab} tabWorkLabel={t('attendance.tabWork')} tabOutsideLabel={t('attendance.tabOutside')} />
 
       {topTab === 'work' ? (
         /* =================== 上下班打卡 =================== */
@@ -369,7 +379,7 @@ export default function CheckInScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* 日期 */}
-          <Text style={s.dateText}>{formatDate()}</Text>
+          <Text style={s.dateText}>{formatDate((key, opts) => t(key as any, opts))}</Text>
 
           {/* 地图卡片 */}
           <View style={s.mapCard}>
@@ -385,7 +395,7 @@ export default function CheckInScreen() {
               ) : (
                 <View style={s.mapFallback}>
                   <ActivityIndicator size="small" color={BLUE} />
-                  <Text style={s.mapFallbackText}>定位中...</Text>
+                  <Text style={s.mapFallbackText}>{t('attendance.locating')}</Text>
                 </View>
               )}
 
@@ -410,7 +420,7 @@ export default function CheckInScreen() {
               </View>
               <View style={s.locationTextWrap}>
                 <Text style={[s.locationName, locating && s.locationNameLocating]} numberOfLines={1}>
-                  {locating ? '正在重新定位...' : (locationDisplayName || '未知位置')}
+                  {locating ? t('attendance.relocate') : (locationDisplayName || t('attendance.unknownLocation'))}
                 </Text>
                 {!locating && !!locationAddress && (
                   <Text style={s.locationAddr} numberOfLines={1}>{locationAddress}</Text>
@@ -424,8 +434,8 @@ export default function CheckInScreen() {
                 <View style={[s.rangeDot, inRange ? s.rangeDotIn : s.rangeDotOut]} />
                 <Text style={[s.rangeText, inRange ? s.rangeTextIn : s.rangeTextOut]}>
                   {inRange
-                    ? `已进入「${nearestLocName}」打卡范围`
-                    : `不在打卡范围内${nearestDist !== null ? `，距${nearestLocName} ${nearestDist < 1000 ? nearestDist + 'm' : (nearestDist / 1000).toFixed(1) + 'km'}` : ''}`
+                    ? t('attendance.inRange', { name: nearestLocName })
+                    : t('attendance.outOfRange') + (nearestDist !== null ? `，${t('attendance.outOfRangeDist', { name: nearestLocName, dist: nearestDist < 1000 ? nearestDist + 'm' : (nearestDist / 1000).toFixed(1) + 'km' })}` : '')
                   }
                 </Text>
               </View>
@@ -433,7 +443,7 @@ export default function CheckInScreen() {
             {!locating && locError && !__DEV__ && (
               <Pressable style={[s.rangeBar, s.rangeBarOut]} onPress={refreshLocation}>
                 <View style={[s.rangeDot, s.rangeDotOut]} />
-                <Text style={[s.rangeText, s.rangeTextOut]}>定位失败，点击重试</Text>
+                <Text style={[s.rangeText, s.rangeTextOut]}>{t('attendance.clickRetry')}</Text>
               </Pressable>
             )}
           </View>
@@ -463,9 +473,9 @@ export default function CheckInScreen() {
 
           {/* 今日记录 */}
           <View style={s.recordCard}>
-            <Text style={s.recordTitle}>今日打卡</Text>
-            <TimelineRow label="上班" time={shift?.checkInTime} record={checkInRec} />
-            <TimelineRow label="下班" time={shift?.checkOutTime} record={checkOutRec} isLast />
+            <Text style={s.recordTitle}>{t('attendance.todayRecord')}</Text>
+            <TimelineRow t={t} label={t('attendance.checkIn')} time={shift?.checkInTime} record={checkInRec} />
+            <TimelineRow t={t} label={t('attendance.checkOut')} time={shift?.checkOutTime} record={checkOutRec} isLast />
           </View>
 
           {/* 班次信息 */}
@@ -487,7 +497,7 @@ export default function CheckInScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={s.dateText}>{formatDate()}</Text>
+          <Text style={s.dateText}>{formatDate((key, opts) => t(key as any, opts))}</Text>
 
           {/* 地图卡片 */}
           <View style={s.mapCard}>
@@ -503,7 +513,7 @@ export default function CheckInScreen() {
               ) : (
                 <View style={s.mapFallback}>
                   <ActivityIndicator size="small" color={BLUE} />
-                  <Text style={s.mapFallbackText}>定位中...</Text>
+                  <Text style={s.mapFallbackText}>{t('attendance.locating')}</Text>
                 </View>
               )}
 
@@ -525,7 +535,7 @@ export default function CheckInScreen() {
               </View>
               <View style={s.locationTextWrap}>
                 <Text style={[s.locationName, locating && s.locationNameLocating]} numberOfLines={1}>
-                  {locating ? '正在重新定位...' : (locationDisplayName || '未知位置')}
+                  {locating ? t('attendance.relocate') : (locationDisplayName || t('attendance.unknownLocation'))}
                 </Text>
                 {!locating && !!locationAddress && (
                   <Text style={s.locationAddr} numberOfLines={1}>{locationAddress}</Text>
@@ -537,7 +547,7 @@ export default function CheckInScreen() {
           {/* 表单区域 */}
           <View style={s.formCard}>
             <Pressable style={s.formRow} onPress={() => setShowPhotoSheet(true)}>
-              <Text style={s.formLabel}>打卡照片</Text>
+              <Text style={s.formLabel}>{t('attendance.photoLabel')}</Text>
               <View style={s.formRight}>
                 {outsidePhotoUri ? (
                   <View style={s.photoThumbWrap}>
@@ -551,17 +561,17 @@ export default function CheckInScreen() {
                     </Pressable>
                   </View>
                 ) : (
-                  <Text style={s.formPlaceholder}>拍摄水印照片</Text>
+                  <Text style={s.formPlaceholder}>{t('attendance.photoPlaceholder')}</Text>
                 )}
                 <IconFA name="camera" size={16} color={TEXT_HINT} style={{ marginLeft: 8 }} />
               </View>
             </Pressable>
             <View style={s.formDivider} />
             <View style={s.formRow}>
-              <Text style={s.formLabel}>打卡备注</Text>
+              <Text style={s.formLabel}>{t('attendance.remarkLabel')}</Text>
               <SafeTextInput
                 style={s.remarkInput}
-                placeholder="填写备注"
+                placeholder={t('attendance.remarkPlaceholder')}
                 autoFocus={false}
                 placeholderTextColor={TEXT_HINT}
                 value={outsideRemark}
@@ -580,7 +590,7 @@ export default function CheckInScreen() {
                     <ActivityIndicator size="large" color="#fff" />
                   ) : (
                     <>
-                      <Text style={s.bigBtnLabel}>第 {outsideCount + 1} 次外出</Text>
+                      <Text style={s.bigBtnLabel}>{t('attendance.outsideNth', { n: outsideCount + 1 })}</Text>
                       <Text style={s.bigBtnTime}>{currentTime}</Text>
                     </>
                   )}
@@ -594,13 +604,13 @@ export default function CheckInScreen() {
             const roundLabels = getOutsideRoundLabels(outsideRecords);
             return (
               <View style={s.recordCard}>
-                <Text style={s.recordTitle}>外出记录</Text>
+                <Text style={s.recordTitle}>{t('attendance.outsideRecord')}</Text>
                 {outsideRecords.map((r, i) => (
                   <View key={i} style={[s.outsideRow, i < outsideRecords.length - 1 && s.outsideRowBorder]}>
                     <View style={[s.outsideDot, { backgroundColor: r.type === 3 ? BLUE : GREEN }]} />
                     <View style={s.outsideContent}>
                       <View style={s.outsideTop}>
-                        <Text style={s.outsideType}>第{roundLabels[i]}次 {TYPE_MAP[r.type]}</Text>
+                        <Text style={s.outsideType}>{t('attendance.outsideNthPrefix', { n: roundLabels[i] })} {t('attendance.' + (TYPE_KEYS[r.type] ?? 'typeGoOut'))}</Text>
                         <Text style={s.outsideTime}>{timeHHMM(r.checkTime)}</Text>
                       </View>
                       {r.address && !isCoordString(r.address) && (
@@ -623,15 +633,15 @@ export default function CheckInScreen() {
             <View style={s.sheetHandle} />
             <Pressable style={s.sheetItem} onPress={handleLaunchCamera}>
               <IconFA name="camera" size={18} color={TEXT_PRIMARY} />
-              <Text style={s.sheetItemText}>拍照</Text>
+              <Text style={s.sheetItemText}>{t('attendance.takePhoto')}</Text>
             </Pressable>
             <Pressable style={s.sheetItem} onPress={handleLaunchImageLibrary}>
               <IconFA name="image" size={18} color={TEXT_PRIMARY} />
-              <Text style={s.sheetItemText}>从相册选择</Text>
+              <Text style={s.sheetItemText}>{t('attendance.pickFromAlbum')}</Text>
             </Pressable>
             <View style={s.sheetDivider} />
             <Pressable style={s.sheetItem} onPress={() => setShowPhotoSheet(false)}>
-              <Text style={s.sheetCancelText}>取消</Text>
+              <Text style={s.sheetCancelText}>{t('settings.cancel')}</Text>
             </Pressable>
           </View>
         </View>
@@ -642,13 +652,13 @@ export default function CheckInScreen() {
 
 // ─── Header ──────────────────────────────────────────────────────
 
-function Header({ onBack }: { onBack?: () => void }) {
+function Header({ onBack, title }: { onBack?: () => void; title: string }) {
   return (
     <View style={s.header}>
       <Pressable onPress={onBack} style={s.headerBack} hitSlop={12}>
         <IconFA name="chevron-left" size={18} color={TEXT_PRIMARY} />
       </Pressable>
-      <Text style={s.headerTitle}>打卡</Text>
+      <Text style={s.headerTitle}>{title}</Text>
       <View style={s.headerRight} />
     </View>
   );
@@ -656,13 +666,13 @@ function Header({ onBack }: { onBack?: () => void }) {
 
 // ─── TabBar ──────────────────────────────────────────────────────
 
-function TabBar({ topTab, setTopTab }: { topTab: 'work' | 'outside'; setTopTab: (t: 'work' | 'outside') => void }) {
+function TabBar({ topTab, setTopTab, tabWorkLabel, tabOutsideLabel }: { topTab: 'work' | 'outside'; setTopTab: (t: 'work' | 'outside') => void; tabWorkLabel: string; tabOutsideLabel: string }) {
   return (
     <View style={s.tabBar}>
       <View style={s.tabTrack}>
         {(['work', 'outside'] as const).map((tab) => {
           const active = topTab === tab;
-          const label = tab === 'work' ? '上下班打卡' : '外出打卡';
+          const label = tab === 'work' ? tabWorkLabel : tabOutsideLabel;
           return (
             <Pressable key={tab} style={[s.tabItem, active && s.tabItemActive]} onPress={() => setTopTab(tab)}>
               <Text style={[s.tabText, active && s.tabTextActive]}>{label}</Text>
@@ -677,9 +687,10 @@ function TabBar({ topTab, setTopTab }: { topTab: 'work' | 'outside'; setTopTab: 
 
 // ─── TimelineRow ─────────────────────────────────────────────────
 
-function TimelineRow({ label, time, record, isLast }: { label: string; time?: string; record?: AttendanceRecord; isLast?: boolean }) {
+function TimelineRow({ t, label, time, record, isLast }: { t: (k: string) => string; label: string; time?: string; record?: AttendanceRecord; isLast?: boolean }) {
   const hasRecord = !!record;
-  const status = hasRecord ? STATUS_MAP[record.status] : null;
+  const style = hasRecord && record ? STATUS_STYLE[record.status] : null;
+  const statusLabel = hasRecord && record && STATUS_KEYS[record.status] ? t('attendance.' + STATUS_KEYS[record.status]) : null;
 
   return (
     <View style={[s.tlRow, !isLast && s.tlRowBorder]}>
@@ -691,17 +702,17 @@ function TimelineRow({ label, time, record, isLast }: { label: string; time?: st
         <View style={s.tlMain}>
           <Text style={s.tlLabel}>{label}</Text>
           {hasRecord ? (
-            <Text style={s.tlTime}>{timeHHMM(record.checkTime)}</Text>
+            <Text style={s.tlTime}>{timeHHMM(record!.checkTime)}</Text>
           ) : (
             <Text style={s.tlSchedule}>{time || '--:--'}</Text>
           )}
-          {status && (
-            <View style={[s.tlBadge, { backgroundColor: status.bg }]}>
-              <Text style={[s.tlBadgeText, { color: status.color }]}>{status.label}</Text>
+          {style && statusLabel && (
+            <View style={[s.tlBadge, { backgroundColor: style.bg }]}>
+              <Text style={[s.tlBadgeText, { color: style.color }]}>{statusLabel}</Text>
             </View>
           )}
         </View>
-        {!hasRecord && <Text style={s.tlPending}>未打卡</Text>}
+        {!hasRecord && <Text style={s.tlPending}>{t('attendance.notChecked')}</Text>}
         {hasRecord && record.address && !isCoordString(record.address) && (
           <Text style={s.tlAddr} numberOfLines={1}>{record.address}</Text>
         )}

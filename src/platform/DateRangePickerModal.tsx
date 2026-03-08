@@ -1,8 +1,9 @@
 /**
- * 日期范围选择弹层抽象：iOS/Android 用 react-native-paper-dates，鸿蒙用 DateRangeCalendar（同 iOS 风格）。
+ * 日期范围选择弹层抽象：iOS/Android 用 react-native-paper-dates，鸿蒙用 DateRangeCalendar（同 iOS 风格）；支持多语言
  */
 import React from 'react';
 import { Platform, Modal, View, Pressable, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import DateRangeCalendar from '@/src/components/DateRangeCalendar';
 
 export interface DateRangePickerModalProps {
@@ -32,27 +33,29 @@ function DateRangePickerModalExpo(props: DateRangePickerModalProps) {
 
 function DateRangePickerModalHarmony({
   visible,
-  title = '到达日期',
+  title,
   value,
   onConfirm,
   onClose,
 }: DateRangePickerModalProps) {
+  const { t } = useTranslation();
   if (!visible) return null;
 
   const startDate = value?.[0] ? keyToDate(value[0]) : undefined;
   const endDate = value?.[1] ? keyToDate(value[1]) : undefined;
+  const displayTitle = title ?? t('approval.filter.arriveDate');
 
   return (
     <Modal visible={visible} transparent animationType="none">
       <Pressable style={styles.overlay} onPress={onClose}>
         <View style={styles.wrapper} onStartShouldSetResponder={() => true}>
           <DateRangeCalendar
-            label={title}
+            label={displayTitle}
             startDate={startDate}
             endDate={endDate}
-            startLabel="开始"
-            endLabel="结束"
-            saveLabel="确定"
+            startLabel={t('common.start')}
+            endLabel={t('common.end')}
+            saveLabel={t('common.confirm')}
             onSelect={(s, e) => {
               const a = dateToKey(s);
               const b = dateToKey(e);

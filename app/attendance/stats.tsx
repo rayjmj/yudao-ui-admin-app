@@ -10,6 +10,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, rpx } from '@/constants/theme';
@@ -99,21 +100,21 @@ function getDatesInRange(start: Date, end: Date): string[] {
 }
 
 /** 上班状态文案：0=正常 1=迟到 3=缺卡 4=补卡 */
-function checkInStatusText(status: number, hasTime: boolean): string {
-  if (!hasTime || status === 3) return '未打卡';
-  if (status === 0) return '已打卡';
-  if (status === 1) return '迟到';
-  if (status === 4) return '补卡';
-  return '已打卡';
+function checkInStatusText(status: number, hasTime: boolean, t: (k: string) => string): string {
+  if (!hasTime || status === 3) return t('attendance.notChecked');
+  if (status === 0) return t('attendance.checked');
+  if (status === 1) return t('attendance.statusLate');
+  if (status === 4) return t('attendance.statusCorrection');
+  return t('attendance.checked');
 }
 
 /** 下班状态文案：0=正常 2=早退 3=缺卡 4=补卡 */
-function checkOutStatusText(status: number, hasTime: boolean): string {
-  if (!hasTime || status === 3) return '未打卡';
-  if (status === 0) return '已打卡';
-  if (status === 2) return '早退';
-  if (status === 4) return '补卡';
-  return '已打卡';
+function checkOutStatusText(status: number, hasTime: boolean, t: (k: string) => string): string {
+  if (!hasTime || status === 3) return t('attendance.notChecked');
+  if (status === 0) return t('attendance.checked');
+  if (status === 2) return t('attendance.statusEarly');
+  if (status === 4) return t('attendance.statusCorrection');
+  return t('attendance.checked');
 }
 
 function aggregateFromDailyList(
@@ -167,6 +168,7 @@ function aggregateFromDailyList(
 
 
 export default function StatsScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useAppRouter();
   const [periodType, setPeriodType] = useState<PeriodType>('day');
@@ -209,11 +211,11 @@ export default function StatsScreen() {
         setData(merged);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载失败');
+      setError(e instanceof Error ? e.message : t('attendance.loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [monthsToLoad]);
+  }, [monthsToLoad, t]);
 
   React.useEffect(() => {
     load();
@@ -387,7 +389,7 @@ export default function StatsScreen() {
       <Pressable onPress={prev} style={styles.navBtn} hitSlop={12}>
         <Text style={styles.navArrow}>{'‹'}</Text>
       </Pressable>
-      <Text style={styles.dateLabel}>{periodType === 'week' ? periodLabel : `${cursor.getFullYear()}年${periodLabel}`}</Text>
+      <Text style={styles.dateLabel}>{periodType === 'week' ? periodLabel : t('attendance.year', { y: cursor.getFullYear() }) + periodLabel}</Text>
       {showNextArrow ? (
         <Pressable onPress={next} style={styles.navBtn} hitSlop={12}>
           <Text style={styles.navArrow}>{'›'}</Text>
@@ -404,18 +406,19 @@ export default function StatsScreen() {
     const workHours = workHoursNum > 0 ? workHoursNum.toFixed(1) : '-';
     const checkInTime = item?.checkInTime ? formatTimeHm(item.checkInTime) : '';
     const checkOutTime = item?.checkOutTime ? formatTimeHm(item.checkOutTime) : '';
-    const inStatus = item ? checkInStatusText(item.checkInStatus, !!item.checkInTime) : '未打卡';
-    const outStatus = item ? checkOutStatusText(item.checkOutStatus, !!item.checkOutTime) : '未打卡';
-    const inAbnormal = inStatus === '未打卡' || item?.checkInStatus === 1 || item?.checkInStatus === 3;
-    const outAbnormal = outStatus === '未打卡' || item?.checkOutStatus === 2 || item?.checkOutStatus === 3;
+    const notCheckedStr = t('attendance.notChecked');
+    const inStatus = item ? checkInStatusText(item.checkInStatus, !!item.checkInTime, t) : notCheckedStr;
+    const outStatus = item ? checkOutStatusText(item.checkOutStatus, !!item.checkOutTime, t) : notCheckedStr;
+    const inAbnormal = inStatus === notCheckedStr || item?.checkInStatus === 1 || item?.checkInStatus === 3;
+    const outAbnormal = outStatus === notCheckedStr || item?.checkOutStatus === 2 || item?.checkOutStatus === 3;
 
     return (
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <View style={styles.card}>
           <View style={styles.cardHead}>
-            <Text style={styles.cardTitle}>上下班打卡 (工时-{workHours === '-' ? '' : `${workHours}h`})</Text>
+            <Text style={styles.cardTitle}>{workHours === '-' ? t('attendance.workTitleNoHours') : t('attendance.workTitle', { h: workHours })}</Text>
           </View>
-          <Text style={styles.ruleHint}>打卡规则：以当日考勤组为准</Text>
+          <Text style={styles.ruleHint}>{t('attendance.ruleHint')}</Text>
           <View style={styles.timeline}>
             <View style={styles.timelineLeftCol}>
               <View style={styles.timelineDot} />
@@ -424,11 +427,11 @@ export default function StatsScreen() {
             </View>
             <View style={styles.timelineRightCol}>
               <View style={styles.timelineBlock}>
-                <Text style={styles.timelineTime}>{checkInTime || '-'} 上班</Text>
+                <Text style={styles.timelineTime}>{checkInTime || '-'} {t('attendance.checkIn')}</Text>
                 <Text style={[styles.timelineStatus, inAbnormal && styles.timelineStatusRed]}>{inStatus}</Text>
               </View>
               <View style={styles.timelineBlock}>
-                <Text style={styles.timelineTime}>{checkOutTime || '-'} 下班</Text>
+                <Text style={styles.timelineTime}>{checkOutTime || '-'} {t('attendance.checkOut')}</Text>
                 <Text style={[styles.timelineStatus, outAbnormal && styles.timelineStatusRed]}>{outStatus}</Text>
               </View>
             </View>
@@ -442,24 +445,24 @@ export default function StatsScreen() {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
       <View style={styles.card}>
         <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>上下班打卡</Text>
+          <Text style={styles.cardTitle}>{t('attendance.workTitleNoHours')}</Text>
         </View>
         <View style={styles.ringWrap}>
           <View style={styles.ringLegend}>
             <View style={[styles.ringDot, { backgroundColor: '#07c160' }]} />
-            <Text style={styles.ringLabel}>正常天数 {stats.normalDays}</Text>
+            <Text style={styles.ringLabel}>{t('attendance.normalDays', { n: stats.normalDays })}</Text>
           </View>
           <View style={styles.ringLegend}>
             <View style={[styles.ringDot, { backgroundColor: '#ee0a24' }]} />
-            <Text style={styles.ringLabel}>异常天数 {stats.abnormalDays}</Text>
+            <Text style={styles.ringLabel}>{t('attendance.abnormalDays', { n: stats.abnormalDays })}</Text>
           </View>
         </View>
         <View style={styles.rowLabels}>
-          <Text style={styles.rowItem}>迟到/次</Text>
-          <Text style={styles.rowItem}>早退/次</Text>
-          <Text style={styles.rowItem}>缺卡/次</Text>
-          <Text style={styles.rowItem}>旷工/次</Text>
-          <Text style={styles.rowItem}>其他异常/次</Text>
+          <Text style={styles.rowItem}>{t('attendance.lateCount')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.earlyCount')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.absentCount')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.absentWorkCount')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.otherAbnormalCount')}</Text>
         </View>
         <View style={styles.rowValues}>
           <Text style={styles.rowVal}>{stats.lateTimes}</Text>
@@ -471,14 +474,14 @@ export default function StatsScreen() {
       </View>
       <View style={styles.card}>
         <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>假勤/次</Text>
+          <Text style={styles.cardTitle}>{t('attendance.leaveCount')}</Text>
         </View>
         <View style={styles.rowLabels}>
-          <Text style={styles.rowItem}>请假</Text>
-          <Text style={styles.rowItem}>补卡</Text>
-          <Text style={styles.rowItem}>外出</Text>
-          <Text style={styles.rowItem}>出差</Text>
-          <Text style={styles.rowItem}>外勤</Text>
+          <Text style={styles.rowItem}>{t('attendance.leaveItem')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.correctionItem')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.outsideItem')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.tripItem')}</Text>
+          <Text style={styles.rowItem}>{t('attendance.statusOutside')}</Text>
         </View>
         <View style={styles.rowValues}>
           <Text style={styles.rowVal}>{stats.leaveDays}</Text>
@@ -490,13 +493,13 @@ export default function StatsScreen() {
       </View>
       <View style={styles.card}>
         <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>加班/分钟</Text>
+          <Text style={styles.cardTitle}>{t('attendance.overtimeMinutes')}</Text>
         </View>
         <Text style={styles.singleVal}>{stats.overtimeMinutes}</Text>
       </View>
       <View style={styles.card}>
         <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>外出打卡/次</Text>
+          <Text style={styles.cardTitle}>{t('attendance.outsideCount')}</Text>
         </View>
         <Text style={styles.singleVal}>{stats.outsideCount}</Text>
       </View>
@@ -510,12 +513,12 @@ export default function StatsScreen() {
         <Pressable onPress={() => router.back()} style={styles.headerBack} hitSlop={12}>
           <Text style={styles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>我的统计</Text>
+        <Text style={styles.headerTitle}>{t('attendance.headerStats')}</Text>
         <View style={styles.headerRight} />
       </View>
       <View style={styles.toolbar}>
         <Text style={styles.yearText}>
-          {periodType === 'day' ? `${cursor.getFullYear()}年${cursor.getMonth() + 1}月` : `${cursor.getFullYear()}年`}
+          {periodType === 'day' ? t('attendance.yearMonth', { y: cursor.getFullYear(), m: cursor.getMonth() + 1 }) : t('attendance.year', { y: cursor.getFullYear() })}
         </Text>
         <View style={styles.segmented}>
           {(['day', 'week', 'month'] as const).map((p) => (
@@ -525,7 +528,7 @@ export default function StatsScreen() {
               onPress={() => setPeriodType(p)}
             >
               <Text style={[styles.segText, periodType === p && styles.segTextActive]}>
-                {p === 'day' ? '日' : p === 'week' ? '周' : '月'}
+                {p === 'day' ? t('attendance.day') : p === 'week' ? t('attendance.week') : t('attendance.month')}
               </Text>
             </Pressable>
           ))}
@@ -542,7 +545,7 @@ export default function StatsScreen() {
         <View style={styles.centered}>
           <Text style={styles.errorText}>{error}</Text>
           <Pressable style={styles.retryBtn} onPress={load}>
-            <Text style={styles.retryText}>重试</Text>
+            <Text style={styles.retryText}>{t('attendance.retry')}</Text>
           </Pressable>
         </View>
       ) : periodType === 'day' ? (

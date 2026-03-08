@@ -3,19 +3,21 @@
  */
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function MachineScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.page, { paddingTop: insets.top }]}>
       <View style={s.header}>
-        <Text style={s.title}>考勤机</Text>
+        <Text style={s.title}>{t('attendance.machine')}</Text>
       </View>
       <View style={s.body}>
         <Text style={s.icon}>📱</Text>
-        <Text style={s.text}>考勤机管理</Text>
-        <Text style={s.sub}>绑定考勤机、查看设备状态、推送打卡记录等功能即将上线</Text>
+        <Text style={s.text}>{t('attendance.machineTitle')}</Text>
+        <Text style={s.sub}>{t('attendance.machineSub')}</Text>
       </View>
     </View>
   );

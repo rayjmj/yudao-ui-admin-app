@@ -1,8 +1,12 @@
 import '@/src/suppressKeepAwakeError';
 
 import { Platform } from 'react-native';
+import { initI18n, getSavedLocale } from '@/src/i18n';
+import i18n from 'i18next';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { PaperProvider } from 'react-native-paper';
+
+initI18n();
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,6 +25,8 @@ import {
 } from '@/src/utils/notificationSetup';
 import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/utils/initPermissions';
 import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
+
+initI18n();
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -64,6 +70,12 @@ function RootLayoutNav() {
   // 尽早触发网络请求，以唤起 iOS「是否允许使用无线局域网与蜂窝数据」弹窗（恢复「两个弹窗」：网络+通知）
   useEffect(() => {
     triggerNetworkPermissionPrompt();
+  }, []);
+
+  useEffect(() => {
+    getSavedLocale().then((lng) => {
+      if (lng) i18n.changeLanguage(lng);
+    });
   }, []);
 
   useEffect(() => {
@@ -123,6 +135,7 @@ function RootLayoutNav() {
       <Stack.Screen name="report" options={{ headerShown: false }} />
       <Stack.Screen name="contact-detail" options={{ headerShown: false }} />
       <Stack.Screen name="org-structure" options={{ headerShown: false }} />
+      <Stack.Screen name="saved-groups" options={{ headerShown: false }} />
       <Stack.Screen name="group" options={{ headerShown: false }} />
       <Stack.Screen name="im" options={{ headerShown: false }} />
       <Stack.Screen name="notify" options={{ headerShown: false }} />

@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { Theme, ApprovalTheme, rpx } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -50,11 +51,11 @@ async function loadPostsMap(): Promise<Map<number | string, string>> {
 }
 
 export default function SelectApproversScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const params = useAppLocalSearchParams<{ nodeId?: string; nodeName?: string; initialIds?: string }>();
   const { pendingNode, setPendingNode, setSelectResult } = useApprovalSelect();
 
-  /** 优先用 context，无则从路由 params 解析（修复：setState 异步导致跳转时 pendingNode 尚未更新） */
   const effectiveNode = useMemo((): PendingApproverNode | null => {
     if (pendingNode) return pendingNode;
     if (!params?.nodeId) return null;
@@ -66,10 +67,10 @@ export default function SelectApproversScreen() {
       : [];
     return {
       nodeId: params.nodeId,
-      nodeName: params.nodeName ?? '审批人',
+      nodeName: params.nodeName ?? t('approval.selectApprovers.approver'),
       initialIds: ids,
     };
-  }, [pendingNode, params?.nodeId, params?.nodeName, params?.initialIds]);
+  }, [pendingNode, params?.nodeId, params?.nodeName, params?.initialIds, t]);
 
   const [depts, setDepts] = useState<DeptVO[]>([]);
   const [allUsers, setAllUsers] = useState<SystemUserVO[]>([]);
@@ -99,7 +100,7 @@ export default function SelectApproversScreen() {
       setAllUsers(list);
     } catch (e) {
       if (isUnauthorizedError(e)) return;
-      Alert.alert('提示', e instanceof Error ? e.message : '加载失败');
+      Alert.alert(t('settings.tip'), e instanceof Error ? e.message : t('approval.create.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -155,7 +156,7 @@ export default function SelectApproversScreen() {
       if (list.length > 0) {
         result.push({
           deptId,
-          deptName: '未分配部门',
+          deptName: t('common.unassignedDept'),
           users: list.sort((a, b) =>
             (a.nickname || a.username || '').localeCompare(b.nickname || b.username || '', 'zh-Hans')
           ),
@@ -164,7 +165,7 @@ export default function SelectApproversScreen() {
     });
 
     return result;
-  }, [depts, allUsers, searchKeyword]);
+  }, [depts, allUsers, searchKeyword, t]);
 
   const toggle = (user: SystemUserVO) => {
     setSelectedIds((prev) => {
@@ -191,18 +192,18 @@ export default function SelectApproversScreen() {
   };
 
   const getPostName = (postIds?: number[] | string[]) => {
-    if (!postIds || postIds.length === 0) return '员工';
+    if (!postIds || postIds.length === 0) return t('common.employee');
     const first = postIds[0];
-    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? '员工';
+    return postMap.get(first) ?? postMap.get(Number(first)) ?? postMap.get(String(first)) ?? t('common.employee');
   };
 
   if (!effectiveNode) {
     return (
       <View style={styles.page}>
         <View style={styles.emptyWrap}>
-          <Text style={styles.emptyText}>请从发起页进入选择审批人</Text>
+          <Text style={styles.emptyText}>{t('approval.selectApprovers.enterFromStart')}</Text>
           <Pressable style={styles.backBtn} onPress={() => router.back()}>
-            <Text style={styles.backBtnText}>返回</Text>
+            <Text style={styles.backBtnText}>{t('common.back')}</Text>
           </Pressable>
         </View>
       </View>
@@ -225,7 +226,7 @@ export default function SelectApproversScreen() {
         <IconFA name="search" size={18} color={Theme.textSecondary} style={styles.searchIcon} />
         <SafeTextInput
           style={styles.searchInput}
-          placeholder="搜索姓名"
+          placeholder={t('common.searchByName')}
           placeholderTextColor={Theme.textPlaceholder}
           value={searchKeyword}
           onChangeText={setSearchKeyword}
@@ -242,7 +243,7 @@ export default function SelectApproversScreen() {
         {sections.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyText}>
-              {searchKeyword.trim() ? '未找到匹配的联系人' : '暂无人员'}
+              {searchKeyword.trim() ? t('common.noMatch') : t('common.noMembers')}
             </Text>
           </View>
         ) : (
@@ -283,7 +284,7 @@ export default function SelectApproversScreen() {
 
       <View style={styles.footer}>
         <Pressable style={styles.confirmBtn} onPress={onConfirm}>
-          <Text style={styles.confirmBtnText}>确定（已选 {selectedIds.size} 人）</Text>
+          <Text style={styles.confirmBtnText}>{t('common.confirmSelect', { count: selectedIds.size })}</Text>
         </Pressable>
       </View>
     </View>
@@ -333,7 +334,7 @@ const styles = StyleSheet.create({
     paddingVertical: rpx(20),
     paddingHorizontal: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Theme.border,
+    borderBottomColor: 'rgba(0,0,0,0.06)',
   },
   userAvatar: {
     width: rpx(80),

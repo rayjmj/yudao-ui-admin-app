@@ -18,6 +18,7 @@ import {
   Easing,
   Image,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PopoverOrModal } from '@/src/platform/PopoverOrModal';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -91,7 +92,10 @@ function shouldCacheLastMsg(
 }
 
 /** 从 lastMessage 对象提取预览文案（兼容 msg/message/text/content 及附件类型；RC 与后端多种结构） */
-function extractLastMessagePreview(lm: Record<string, unknown> | undefined): string {
+function extractLastMessagePreview(
+  lm: Record<string, unknown> | undefined,
+  t: (key: string) => string
+): string {
   if (!lm || typeof lm !== 'object') return '';
   // 兼容多种字段名（RC 原始 / 后端 enrich 后）
   const raw = (lm.msg ?? lm.message ?? lm.text ?? lm.content) as string | undefined;
@@ -105,16 +109,16 @@ function extractLastMessagePreview(lm: Record<string, unknown> | undefined): str
     const hasFile = atts.some(
       (a) => a && (a.title_link || a.title) && !a.image_url && !a.audio_url
     );
-    if (hasImg) return '[图片]';
-    if (hasAud) return '[语音]';
-    if (hasFile) return '[文件]';
-    return '[附件]';
+    if (hasImg) return t('im.imageLabel');
+    if (hasAud) return t('im.voiceLabel');
+    if (hasFile) return t('im.fileLabel');
+    return t('im.attachmentLabel');
   }
   return '';
 }
 
 /** 微信风格时间：今天/昨天 HH:mm，本周显示星期X，更早显示日期 */
-function formatTimeWeChat(ts?: string): string {
+function formatTimeWeChat(ts: string | undefined, t: (key: string) => string): string {
   if (!ts) return '';
   try {
     const d = new Date(ts);
@@ -126,11 +130,10 @@ function formatTimeWeChat(ts?: string): string {
     const mm = d.getMinutes();
     const timeStr = (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
     if (msgDay.getTime() === today.getTime()) return timeStr;
-    if (msgDay.getTime() === yesterday.getTime()) return `昨天 ${timeStr}`;
+    if (msgDay.getTime() === yesterday.getTime()) return `${t('im.yesterday')} ${timeStr}`;
     const diffDays = Math.floor((today.getTime() - msgDay.getTime()) / 86400000);
     if (diffDays < 7 && d.getDay() !== now.getDay()) {
-      const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-      return weekdays[d.getDay()];
+      return t(`im.weekday${d.getDay()}`);
     }
     if (d.getFullYear() === now.getFullYear()) {
       return `${d.getMonth() + 1}/${d.getDate()}`;
@@ -147,13 +150,12 @@ const TRIGGER_TEXT_COLOR = '#909399';
 const PAGE_BG_NEAR_WHITE = '#f7f8fa';
 const FILTER_BORDER_COLOR = '#e8e9eb';
 
-/** 筛选项：黑色镂空简约图标（-o 为 outline），选中时高亮色 */
-const FILTER_OPTIONS: { key: string; label: string; icon: string; badge?: boolean }[] = [
-  { key: 'all', label: '全部', icon: 'comments-o', badge: true },
-  { key: 'unread', label: '未读', icon: 'square-o', badge: true },
-  { key: 'at', label: '@我', icon: 'at' },
-  { key: 'single', label: '单聊', icon: 'user-o' },
-  { key: 'group', label: '群聊', icon: 'users' },
+const FILTER_OPTION_KEYS: { key: string; i18nKey: string; icon: string; badge?: boolean }[] = [
+  { key: 'all', i18nKey: 'filterAll', icon: 'comments-o', badge: true },
+  { key: 'unread', i18nKey: 'filterUnread', icon: 'square-o', badge: true },
+  { key: 'at', i18nKey: 'filterAt', icon: 'at' },
+  { key: 'single', i18nKey: 'filterSingle', icon: 'user-o' },
+  { key: 'group', i18nKey: 'filterGroup', icon: 'users' },
 ];
 
 function getDropdownWidth(screenWidth: number) {
@@ -310,9 +312,10 @@ function SwipeableRow({
     [translateX, rowId, openRowRid, onOpenChange, snapToEnd]
   );
 
-  const firstLabel = hasUnread ? '标为已读' : '标为未读';
+  const { t } = useTranslation();
+  const firstLabel = hasUnread ? t('message.markRead') : t('message.markUnread');
   const firstHandler = hasUnread ? onMarkRead : onMarkUnread;
-  const actionLabels = [firstLabel, '不显示', '删除'] as const;
+  const actionLabels = [firstLabel, t('message.hide'), t('message.delete')] as const;
   const handlers = [firstHandler, onHide, onDelete];
 
   return (
@@ -354,6 +357,7 @@ function SwipeableRow({
 const TAB_BAR_HEIGHT = 49;
 
 export default function MessageScreen() {
+  const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
   const { client, isConnected } = useRcRealtime();
@@ -363,6 +367,10 @@ export default function MessageScreen() {
   const filterBarPaddingH = useMemo(
     () => Math.min(rpx(24), screenWidth * 0.065),
     [screenWidth]
+  );
+  const filterOptions = useMemo(
+    () => FILTER_OPTION_KEYS.map(({ i18nKey, ...rest }) => ({ ...rest, label: t(`message.${i18nKey}`) })),
+    [t]
   );
   const [list, setList] = useState<RcSubscription[]>([]);
   const [loading, setLoading] = useState(true);
@@ -418,10 +426,10 @@ export default function MessageScreen() {
       const r = recalledRidsRef.current;
       if (r.size === 0) return map;
       const next = { ...map };
-      for (const rid of r) next[rid] = { msg: '你撤回了一条消息' };
+      for (const rid of r) next[rid] = { msg: t('im.recallMessage') };
       return next;
     },
-    []
+    [t]
   );
 
   // 从本地加载「不显示」列表
@@ -464,7 +472,7 @@ export default function MessageScreen() {
     if (sub.t === 'p' || sub.t === 'c') {
       const stored = groupDisplayNames[sub.rid];
       if (stored) return stored;
-      return sub.fname || sub.name || '群聊';
+      return sub.fname || sub.name || t('message.groupChat');
     }
     const name = sub.fname || sub.name;
     if (name?.startsWith('yu_')) {
@@ -484,10 +492,10 @@ export default function MessageScreen() {
       if (recent != null && String(recent).trim() !== '') return String(recent).trim();
       const fromMap = lastMessageMap[sub.rid]?.msg;
       if (fromMap != null && String(fromMap).trim() !== '') return String(fromMap).trim();
-      const preview = extractLastMessagePreview(sub.lastMessage as Record<string, unknown> | undefined);
-      return preview || '暂无消息';
+      const preview = extractLastMessagePreview(sub.lastMessage as Record<string, unknown> | undefined, t);
+      return preview || t('message.noMessage');
     },
-    [lastMessageMap, recentSentMap]
+    [lastMessageMap, recentSentMap, t]
   );
 
   /** 列表项预览：有草稿显示草稿（红色），否则显示最后一条消息 */
@@ -509,7 +517,7 @@ export default function MessageScreen() {
       if (draftMap[rid]) return;
       if (recentSentMap[rid]?.msg) return;
       if (lastMessageMap[rid]?.msg) return;
-      if (extractLastMessagePreview(sub.lastMessage as Record<string, unknown> | undefined)) return;
+      if (extractLastMessagePreview(sub.lastMessage as Record<string, unknown> | undefined, t)) return;
       loadingLastMsgRidsRef.current.add(rid);
       const roomType = sub.t || 'd';
       getRoomLastMessage(rid, roomType)
@@ -518,10 +526,10 @@ export default function MessageScreen() {
           let text = (msg.msg ?? '').trim();
           if (!text && msg.attachments?.length) {
             const a = msg.attachments[0];
-            if (a?.image_url || a?.image_type) text = '[图片]';
-            else if (a?.audio_url || a?.audio_type) text = '[语音]';
-            else if (a?.title_link || a?.title || msg.file) text = '[文件]';
-            else text = '[附件]';
+            if (a?.image_url || a?.image_type) text = t('im.imageLabel');
+            else if (a?.audio_url || a?.audio_type) text = t('im.voiceLabel');
+            else if (a?.title_link || a?.title || msg.file) text = t('im.fileLabel');
+            else text = t('im.attachmentLabel');
           }
           if (text) {
             setLastMessageMap((prev) => {
@@ -534,7 +542,7 @@ export default function MessageScreen() {
         .catch(() => {})
         .finally(() => loadingLastMsgRidsRef.current.delete(rid));
     },
-    [draftMap, recentSentMap, lastMessageMap]
+    [draftMap, recentSentMap, lastMessageMap, t]
   );
 
   /** 群头像懒加载：进入可视区时再拉 members，避免首屏批量请求 */
@@ -727,7 +735,7 @@ export default function MessageScreen() {
         const lastMsgMap: Record<string, { msg: string; ts?: string }> = {};
         data.forEach((s) => {
           const lm = s.lastMessage as Record<string, unknown> | undefined;
-          const msg = extractLastMessagePreview(lm);
+          const msg = extractLastMessagePreview(lm, t);
           const ts = (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
           lastMsgMap[s.rid] = { msg, ts };
         });
@@ -790,7 +798,7 @@ export default function MessageScreen() {
         const lastMsgMap: Record<string, { msg: string; ts?: string }> = {};
         data.forEach((s) => {
           const lm = s.lastMessage as Record<string, unknown> | undefined;
-          const msg = extractLastMessagePreview(lm);
+          const msg = extractLastMessagePreview(lm, t);
           const ts = (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
           lastMsgMap[s.rid] = { msg, ts };
         });
@@ -812,7 +820,7 @@ export default function MessageScreen() {
           const latest = notifyList!.reduce((a, b) =>
             (a.createTime && b.createTime && new Date(b.createTime) > new Date(a.createTime) ? b : a)
           );
-          setNotifyLatestTime(formatTimeWeChat(latest.createTime));
+          setNotifyLatestTime(formatTimeWeChat(latest.createTime, t));
         } else {
           setNotifyLatestTime('');
         }
@@ -827,14 +835,14 @@ export default function MessageScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loadUserMap, mergeRecalledIntoLastMsg]);
+  }, [loadUserMap, mergeRecalledIntoLastMsg, t]);
 
   const applyRecalledRids = useCallback((rids: string[]) => {
     if (rids.length === 0) return;
     for (const rid of rids) recalledRidsRef.current.add(rid);
     setLastMessageMap((prev) => {
       const next = { ...prev };
-      for (const rid of rids) next[rid] = { msg: '你撤回了一条消息' };
+      for (const rid of rids) next[rid] = { msg: t('im.recallMessage') };
       return next;
     });
     setRecentSentMap((prev) => {
@@ -843,7 +851,7 @@ export default function MessageScreen() {
       return next;
     });
     rids.forEach((rid) => clearRecentSent(rid));
-  }, []);
+  }, [t]);
 
   const isFocusedRef = useRef(true);
 
@@ -885,7 +893,7 @@ export default function MessageScreen() {
         const lastMsgMap: Record<string, { msg: string; ts?: string }> = {};
         data.forEach((s) => {
           const lm = s.lastMessage as Record<string, unknown> | undefined;
-          const msg = extractLastMessagePreview(lm);
+          const msg = extractLastMessagePreview(lm, t);
           const ts = (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
           lastMsgMap[s.rid] = { msg, ts };
         });
@@ -900,7 +908,7 @@ export default function MessageScreen() {
         // 忽略
       }
     }, 300);
-  }, [mergeRecalledIntoLastMsg]);
+  }, [mergeRecalledIntoLastMsg, t]);
 
   // 订阅 RC 实时：会话列表变更时刷新（仅焦点时生效）
   useEffect(() => {
@@ -964,7 +972,7 @@ export default function MessageScreen() {
           const userId = parseInt(key.slice(4), 10);
           if (!Number.isNaN(userId)) {
             const user = userMapRef.current.get(userId);
-            const displayName = user?.nickname || user?.username || `用户${userId}`;
+            const displayName = user?.nickname || user?.username || t('message.userDisplay', { id: userId });
             arr = [{ rid: key, t: 'd', name: `yu_${userId}`, fname: displayName, _id: key } as RcSubscription, ...arr];
           }
         }
@@ -1004,11 +1012,11 @@ export default function MessageScreen() {
       return;
     }
     Alert.alert(
-      '不显示聊天',
-      '不会删除聊天记录，当有新消息时会重新显示，也可以通过搜索找回这个聊天。',
+      t('message.hideConfirmTitle'),
+      t('message.hideConfirmMessage'),
       [
         {
-          text: '我知道了',
+          text: t('message.gotIt'),
           onPress: () => {
             setHiddenRids((prev) => {
               const next = new Set(prev).add(rid);
@@ -1019,7 +1027,7 @@ export default function MessageScreen() {
         },
       ]
     );
-  }, []);
+  }, [t]);
   const onDelete = useCallback(async (item: RcSubscription) => {
     if (item.rid.startsWith('new:')) {
       await clearDraft(item.rid);
@@ -1034,7 +1042,7 @@ export default function MessageScreen() {
     });
   }, []);
 
-  const currentLabel = FILTER_OPTIONS.find((o) => o.key === filterKey)?.label ?? '全部';
+  const currentLabel = filterOptions.find((o) => o.key === filterKey)?.label ?? t('message.filterAll');
   const badgeVal = filterKey === 'all' ? unreadCount : filterKey === 'unread' ? unreadCount : undefined;
 
   const onItemPress = (item: RcSubscription) => {
@@ -1042,7 +1050,7 @@ export default function MessageScreen() {
       const userId = item.rid.slice(4);
       router.push({
         pathname: '/im/room/new',
-        params: { roomType: 'd', name: item.fname || item.name || '会话', otherUserId: userId },
+        params: { roomType: 'd', name: item.fname || item.name || t('message.session'), otherUserId: userId },
       });
       return;
     }
@@ -1105,7 +1113,7 @@ export default function MessageScreen() {
           animationConfig={{ duration: 0 }}
         >
           <View style={[styles.dropdown, { width: dropdownWidth }]}>
-            {FILTER_OPTIONS.map((opt, index) => {
+            {filterOptions.map((opt, index) => {
               const isActive = filterKey === opt.key;
               const iconColor = isActive ? SELECTED_COLOR : '#333';
               const badge = opt.badge ? (opt.key === 'unread' ? unreadCount : unreadCount) : undefined;
@@ -1115,7 +1123,7 @@ export default function MessageScreen() {
                   style={[
                     styles.dropdownItem,
                     isActive && styles.dropdownItemActive,
-                    index < FILTER_OPTIONS.length - 1 && styles.dropdownItemBorder,
+                    index < filterOptions.length - 1 && styles.dropdownItemBorder,
                   ]}
                   onPress={() => {
                     setFilterKey(opt.key);
@@ -1146,8 +1154,8 @@ export default function MessageScreen() {
 
       {rcUnavailable ? (
         <View style={styles.centered}>
-          <Text style={styles.emptyText}>IM 未配置或未就绪</Text>
-          <Text style={styles.emptyHint}>请在后台开启 Rocket.Chat 并配置地址与管理员账号</Text>
+          <Text style={styles.emptyText}>{t('message.imNotReady')}</Text>
+          <Text style={styles.emptyHint}>{t('message.imNotReadyHint')}</Text>
         </View>
       ) : (
         <View style={styles.listWrap}>
@@ -1178,7 +1186,7 @@ export default function MessageScreen() {
                       <View style={styles.itemBody}>
                         <View style={styles.itemHead}>
                           <Text style={styles.itemTitle} numberOfLines={1}>
-                            工作通知
+                            {t('message.workNotify')}
                           </Text>
                           <View style={styles.itemRight}>
                             <View style={styles.itemRightTop}>
@@ -1198,7 +1206,7 @@ export default function MessageScreen() {
                           </View>
                         </View>
                         <Text style={styles.itemPreview} numberOfLines={1}>
-                          工作待办与提醒
+                          {t('message.workNotifySub')}
                         </Text>
                       </View>
                     </View>
@@ -1209,7 +1217,7 @@ export default function MessageScreen() {
                     style={styles.listEmptyWrap}
                     onPress={() => { if (openRowRid != null) setOpenRowRid(null); }}
                   >
-                    <Text style={styles.emptyText}>暂无会话</Text>
+                    <Text style={styles.emptyText}>{t('message.noConversation')}</Text>
                   </Pressable>
                 ) : null}
               </>
@@ -1286,7 +1294,7 @@ export default function MessageScreen() {
                         <View style={styles.itemRight}>
                           <View style={styles.itemRightTop}>
                             <Text style={styles.itemTime}>
-                              {formatTimeWeChat(recentSentMap[item.rid]?.ts ?? lastMessageMap[item.rid]?.ts ?? item.lastMessage?.ts ?? item.ts)}
+                              {formatTimeWeChat(recentSentMap[item.rid]?.ts ?? lastMessageMap[item.rid]?.ts ?? item.lastMessage?.ts ?? item.ts, t)}
                             </Text>
                             {(item.unread ?? 0) > 0 && (
                               <View style={styles.unreadBadge}>
@@ -1310,7 +1318,7 @@ export default function MessageScreen() {
                       </View>
                       {preview.isDraft ? (
                         <Text style={styles.itemPreview} numberOfLines={1} ellipsizeMode="tail">
-                          <Text style={styles.itemPreviewDraftTag}>[草稿] </Text>
+                          <Text style={styles.itemPreviewDraftTag}>{t('message.draftTag')}</Text>
                           <Text style={styles.itemPreviewDraftContent}>{preview.text}</Text>
                         </Text>
                       ) : (
