@@ -24,12 +24,16 @@ import {
   getSavedGroupRooms,
   getGroupDisplayNames,
   getGroupMembers,
+  getHiddenRoomIds,
+  setHiddenRoomIds,
   type RcSubscription,
 } from '@/src/services/im/rocketChat';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
 import { isUnauthorizedError } from '@/src/services/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const ACCENT = '#1890ff';
+const IM_HIDDEN_RIDS_KEY = 'im_hidden_rids';
 /** 占位与九宫格一致的中性灰，避免头像加载前后蓝→灰闪动 */
 const AVATAR_PLACEHOLDER_BG = '#eeeeee';
 
@@ -89,6 +93,35 @@ export default function SavedGroupsScreen() {
 
   const onRefresh = useCallback(() => load(true), [load]);
 
+  /** 重新从「已保存群聊」进入群时，若之前在消息列表中被设置为「不显示」，这里主动取消隐藏 */
+  const ensureRoomUnhidden = useCallback(async (rid: string) => {
+    if (!rid) return;
+    try {
+      // 1. 先同步服务端的隐藏列表
+      const serverHidden = await getHiddenRoomIds();
+      let list = Array.isArray(serverHidden) ? serverHidden : [];
+      // 2. 再合并本地（避免服务端未开接口时仍然只依赖本地）
+      const rawLocal = await AsyncStorage.getItem(IM_HIDDEN_RIDS_KEY);
+      if (rawLocal) {
+        try {
+          const localArr = JSON.parse(rawLocal) as string[];
+          if (Array.isArray(localArr)) {
+            list = Array.from(new Set([...list, ...localArr]));
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (!list.includes(rid)) return;
+      const next = list.filter((x) => x !== rid);
+      await AsyncStorage.setItem(IM_HIDDEN_RIDS_KEY, JSON.stringify(next));
+      // 服务端接口可能不存在，失败忽略即可
+      setHiddenRoomIds(next).catch(() => {});
+    } catch {
+      // 忽略错误，不影响进群
+    }
+  }, []);
+
   const resolveGroupName = useCallback(
     (item: RcSubscription) =>
       groupDisplayNames[item.rid] || item.fname || item.name || item.rid,
@@ -103,6 +136,8 @@ export default function SavedGroupsScreen() {
 
   const openRoom = useCallback(
     (item: RcSubscription) => {
+      // 不等待取消隐藏完成，先触发，消息列表下次进入/刷新即可重新显示
+      ensureRoomUnhidden(item.rid);
       router.push({
         pathname: '/im/room/[roomId]',
         params: {
@@ -112,7 +147,7 @@ export default function SavedGroupsScreen() {
         },
       } as any);
     },
-    [router, resolveGroupName]
+    [router, resolveGroupName, ensureRoomUnhidden]
   );
 
   /** 群头像懒加载：进入可视区时拉取成员并拼九宫格，与消息列表一致 */

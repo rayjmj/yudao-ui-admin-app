@@ -420,6 +420,43 @@ export default function MessageScreen() {
   const MIN_LOAD_INTERVAL_MS = 15000; // 15 秒内不重复全量拉取（限流）
   const LOAD_RETRY_DELAYS_MS = [600, 1600]; // token 为空时两次重试延迟
 
+  /** 有内容/未读的会话应当重新出现在列表中（即使之前被「不显示」过） */
+  const shouldUnhide = useCallback(
+    (sub: RcSubscription): boolean => {
+      const unread = sub.unread ?? 0;
+      if (unread > 0) return true;
+      const lm = sub.lastMessage as Record<string, unknown> | undefined;
+      const preview = extractLastMessagePreview(lm, t);
+      return !!preview && preview.trim().length > 0;
+    },
+    [t]
+  );
+
+  /** 根据最新订阅列表，把已经有内容/未读的房间从 hiddenRids 中移除（含持久化），用于「再次发消息后自动恢复到列表」 */
+  const unhideRoomsWithContent = useCallback((subs: RcSubscription[]) => {
+    if (!hiddenRidsLoaded.current) return;
+    const unhideSet = new Set<string>();
+    subs.forEach((s) => {
+      if (shouldUnhide(s) && hiddenRids.has(s.rid)) {
+        unhideSet.add(s.rid);
+      }
+    });
+    if (unhideSet.size === 0) return;
+    setHiddenRids((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      unhideSet.forEach((rid) => {
+        if (next.delete(rid)) changed = true;
+      });
+      if (changed) {
+        const arr = [...next];
+        AsyncStorage.setItem(IM_HIDDEN_RIDS_KEY, JSON.stringify(arr)).catch(() => {});
+        setHiddenRoomIds(arr).catch(() => {});
+      }
+      return changed ? next : prev;
+    });
+  }, [hiddenRids, shouldUnhide]);
+
   const registerSwipeMenuClose = useRegisterSwipeMenuClose();
   useEffect(() => {
     if (!registerSwipeMenuClose) return;
@@ -711,6 +748,8 @@ export default function MessageScreen() {
         updateTokenFromInit(init);
         const data = init.subscriptions.filter((s) => s.rid && s.name);
         setList(data);
+        // 如果用户在「我的群聊」等入口重新发了消息（会话已有内容/未读），则自动取消隐藏，让其重新回到消息列表
+        unhideRoomsWithContent(data);
         const roomIds = data.map((s) => s.rid);
         const normalized: Record<string, { mute?: boolean; pin?: boolean }> = {};
         if (init.roomSettings && typeof init.roomSettings === 'object') {
@@ -763,6 +802,8 @@ export default function MessageScreen() {
         }
         const data = await getSubscriptions();
         setList(data);
+        // 同上：有内容/未读的房间自动从隐藏列表恢复
+        unhideRoomsWithContent(data);
         const roomIds = data.map((s) => s.rid);
         try {
           const [batch, overrides] = await Promise.all([
@@ -863,7 +904,8 @@ export default function MessageScreen() {
   useAppFocusEffect(
     useCallback(() => {
       isFocusedRef.current = true;
-      load().finally(() => {
+      // 切回消息 Tab 时强制全量刷新一次，保证新建/重新出现的会话立刻可见
+      load(true).finally(() => {
         applyRecalledRids(consumePendingRecalledRids());
       });
       const loadDrafts = () => getDraftMap().then(setDraftMap);
@@ -909,6 +951,8 @@ export default function MessageScreen() {
         if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
         clearRecentSentForRids(data.map((s) => s.rid));
         prefetchRoomHistories(data); // 增量刷新后也预取，保持顶部会话就绪
+        // WebSocket 增量更新时，同步恢复有内容的隐藏会话
+        unhideRoomsWithContent(data);
       } catch {
         // 忽略
       }

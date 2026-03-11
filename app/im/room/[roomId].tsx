@@ -408,11 +408,34 @@ function ImRoomContent() {
         if (loadId !== loadIdRef.current || timedOut) return;
         const placeholders = await getRecallPlaceholders(roomId);
         if (loadId !== loadIdRef.current || timedOut) return;
-        const merged = mergePlaceholdersWithHistory(list, placeholders) as RcMessage[];
-        setMessages(merged);
+        const mergedFromServer = mergePlaceholdersWithHistory(list, placeholders) as RcMessage[];
+        // 与当前内存中的消息做一次去重合并，避免覆盖本地刚发送但服务端历史暂时还没有的消息
+        setMessages((prev) => {
+          if (!prev.length) {
+            setCachedRoomMessages(roomId, type, mergedFromServer);
+            setRoomMessagesMemory(roomId, type, mergedFromServer);
+            return mergedFromServer;
+          }
+          const byId = new Map<string, RcMessage>();
+          for (const m of prev) byId.set(m._id, m);
+          for (const m of mergedFromServer) {
+            const existing = byId.get(m._id);
+            if (!existing) {
+              byId.set(m._id, m);
+            } else {
+              const existingTs = new Date(existing.ts).getTime();
+              const newTs = new Date(m.ts).getTime();
+              if (newTs > existingTs) byId.set(m._id, m);
+            }
+          }
+          const mergedAll = Array.from(byId.values()).sort(
+            (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+          );
+          setCachedRoomMessages(roomId, type, mergedAll);
+          setRoomMessagesMemory(roomId, type, mergedAll);
+          return mergedAll;
+        });
         setHasMoreHistory(list.length >= 50);
-        setCachedRoomMessages(roomId, type, list);
-        setRoomMessagesMemory(roomId, type, list); // 写入内存，下次点开即显
         lastLoadHistoryAtRef.current = Date.now();
         setLoadFailed(false);
         // 仅占位无真实消息且非重试：可能是 token 未就绪，延迟重试一次
@@ -523,6 +546,13 @@ function ImRoomContent() {
     if (effectiveRoomId && effectiveRoomId !== 'new') markRoomRead(effectiveRoomId);
   }, [loadHistory, roomId, effectiveRoomId, isNewChat]);
 
+  // 消息变更时同步更新内存缓存，避免切换页面后仅展示旧缓存导致「新发消息消失」
+  useEffect(() => {
+    if (!effectiveRoomId || effectiveRoomId === 'new') return;
+    if (!messages.length) return;
+    setRoomMessagesMemory(effectiveRoomId, type, messages);
+  }, [effectiveRoomId, type, messages]);
+
   // 重新聚焦时按节流拉取：避免频繁请求导致 RC 429，正式环境多用户更稳
   useAppFocusEffect(
     useCallback(() => {
@@ -559,7 +589,13 @@ function ImRoomContent() {
         if (sentRoomId === rid) {
           setMessages((p) => {
             if (p.some((m) => m._id === msg._id)) return p;
-            return [msg, ...p];
+            const next = [msg, ...p];
+            if (rid) {
+              const roomType = type || 'd';
+              setRoomMessagesMemory(rid, roomType, next);
+              setCachedRoomMessages(rid, roomType, next);
+            }
+            return next;
           });
           saveRecentSent(sentRoomId, msg.msg, msg.ts).catch(() => {});
         }
@@ -611,7 +647,11 @@ function ImRoomContent() {
     const unsub = client.subscribeRoom(effectiveRoomId, (msg) => {
       setMessages((prev) => {
         if (prev.some((m) => m._id === msg._id)) return prev;
-        return [msg, ...prev];
+        const next = [msg, ...prev];
+        const roomType = type || 'd';
+        setRoomMessagesMemory(effectiveRoomId, roomType, next);
+        setCachedRoomMessages(effectiveRoomId, roomType, next);
+        return next;
       });
     });
     return unsub;
@@ -704,14 +744,16 @@ function ImRoomContent() {
       }
       const msg = await sendMessage(rid, textToSend);
       if (msg) {
-        setMessages((p) => [msg, ...p]);
+        setMessages((p) => {
+          const next = [msg, ...p];
+          const roomType = type || 'd';
+          setRoomMessagesMemory(rid, roomType, next);
+          setCachedRoomMessages(rid, roomType, next);
+          return next;
+        });
         clearDraft(rid);
         if (otherUserId) clearDraft(`new:${otherUserId}`);
         saveRecentSent(rid, textToSend, msg.ts);
-        if (isNewChat) {
-          setRoomMessagesMemory(rid, 'd', [msg]);
-          setCachedRoomMessages(rid, 'd', [msg]);
-        }
       } else {
         addToSendQueue(rid, textToSend).catch(() => {});
         setInput('');
@@ -725,7 +767,16 @@ function ImRoomContent() {
   // ---------- 上传后追加 ----------
   const appendUploaded = (msg: RcMessage | null, rid?: string) => {
     if (msg) {
-      setMessages((p) => [msg, ...p]);
+      setMessages((p) => {
+        const next = [msg, ...p];
+        const roomRidInner = rid ?? (effectiveRoomId !== 'new' ? effectiveRoomId : null);
+        if (roomRidInner) {
+          const roomType = type || 'd';
+          setRoomMessagesMemory(roomRidInner, roomType, next);
+          setCachedRoomMessages(roomRidInner, roomType, next);
+        }
+        return next;
+      });
       const roomRid = rid ?? (effectiveRoomId !== 'new' ? effectiveRoomId : null);
       if (roomRid) {
         const preview = msg.msg?.trim() || (msg.attachments?.some((a) => a.image_url) ? t('im.imageLabel') : t('im.fileLabel'));
@@ -1675,7 +1726,7 @@ function ImRoomContent() {
             onPress={() => router.push({ pathname: '/im/group/[roomId]', params: { roomId: roomId!, name: headerName } })}
             style={s.headerBack}
           >
-            <IconIon name="ellipsis-horizontal" size={22} color="#333" />
+            <IconIon name="ellipsis-horizontal" size={22} color="#666" />
           </TouchableOpacity>
         ) : type === 'd' ? (
           <TouchableOpacity
@@ -1687,7 +1738,7 @@ function ImRoomContent() {
             }
             style={s.headerBack}
           >
-            <IconIon name="ellipsis-horizontal" size={22} color="#333" />
+            <IconIon name="ellipsis-horizontal" size={22} color="#666" />
           </TouchableOpacity>
         ) : (
           <View style={s.headerBack} />
