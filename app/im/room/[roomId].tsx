@@ -1,7 +1,7 @@
 /**
  * IM 聊天室页 — 企业微信风格
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -55,8 +55,10 @@ import {
   deleteMessage,
   updateMessage,
   getMessageReadReceipts,
+  sendCustomMessage,
   type RcMessage,
 } from '@/src/services/im/rocketChat';
+import { getMeetingsByConversationRid, type MeetingResp } from '@/src/services/meeting/online';
 import { getRcRealtimeClient } from '@/src/services/im/rocketChatRealtime';
 import { useRcRealtime } from '@/src/hooks/useRcRealtime';
 import { getSimpleUserList } from '@/src/services/systemUser';
@@ -80,7 +82,10 @@ import { isPrefetchInFlight } from '@/src/services/im/prefetchRoomHistories';
 import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForwardPayload';
 import { getVoiceDurations, saveVoiceDurations } from '@/src/utils/imVoiceDurations';
 import { getUserId, getToken } from '@/src/store/auth';
+import { getCachedUserProfile } from '@/src/store/userProfile';
 import { recognizeSpeechByUrl } from '@/src/services/speech';
+import { startCall } from '@/src/services/im/imCall';
+import { joinGroupCall } from '@/src/services/meeting/online';
 
 // ═══════════════════════════════════════════════════
 // 常量 & 工具函数
@@ -275,6 +280,38 @@ function ImRoomContent() {
 
   // ---------- 消息（inverted FlatList：数据最新在前，列表从底部渲染） ----------
   const [messages, setMessages] = useState<RcMessage[]>(() => memMessages ?? []);
+
+  const endedCallIds = useMemo(() => {
+    const ids = new Set<number>();
+    const endedCallIdsByExtra = new Set<number>();
+    const endTimestamps: number[] = [];
+
+    for (const m of messages) {
+      if (m.t === 'group_call_ended' || m.t === 'call_ended' || m.t === 'call_missed') {
+        const cId = Number(m.extra?.callId ?? 0);
+        if (cId > 0) endedCallIdsByExtra.add(cId);
+        const ts = new Date(m.ts).getTime();
+        if (ts > 0) endTimestamps.push(ts);
+      }
+    }
+
+    const latestEndTs = endTimestamps.length > 0 ? Math.max(...endTimestamps) : 0;
+    const now = Date.now();
+    const MAX_ACTIVE_AGE = 2 * 60 * 60 * 1000;
+
+    for (const m of messages) {
+      if (m.t !== 'group_call_started' && m.t !== 'call_started') continue;
+      const cId = Number(m.extra?.callId ?? 0);
+      if (cId <= 0) continue;
+
+      if (endedCallIdsByExtra.has(cId)) { ids.add(cId); continue; }
+
+      const startTs = new Date(m.ts).getTime();
+      if (latestEndTs > 0 && startTs < latestEndTs) { ids.add(cId); continue; }
+      if (startTs > 0 && now - startTs > MAX_ACTIVE_AGE) { ids.add(cId); continue; }
+    }
+    return ids;
+  }, [messages]);
   const [loading, setLoading] = useState(() => !(memMessages && memMessages.length > 0));
   const [loadingMore, setLoadingMore] = useState(false);
   /** 加载失败（超时或网络错误且无缓存），用于展示重试入口 */
@@ -657,6 +694,72 @@ function ImRoomContent() {
     return unsub;
   }, [effectiveRoomId, isConnected, client]);
 
+  // 群通话来电：监听 realtime incoming call 信号
+  const [incomingGroupCallData, setIncomingGroupCallData] = useState<{
+    callId: number;
+    mode: 'audio' | 'video';
+    callerName: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isConnected) return;
+    const myUserId = getUserId();
+    const unsub = client.onIncomingCall((payload) => {
+      if (payload.callerId === myUserId) return;
+      if (!payload.isGroupCall) {
+        router.push({
+          pathname: '/im/incoming-call',
+          params: {
+            callId: String(payload.callId),
+            callerName: payload.callerName,
+            callerId: String(payload.callerId),
+            mode: payload.mode,
+            conversationId: payload.conversationId,
+          },
+        });
+        return;
+      }
+      if (payload.conversationId !== effectiveRoomId) return;
+      setIncomingGroupCallData({
+        callId: payload.callId,
+        mode: payload.mode,
+        callerName: payload.callerName,
+      });
+    });
+    return unsub;
+  }, [isConnected, client, effectiveRoomId, router]);
+
+  const handleDismissGroupCallBanner = useCallback(() => {
+    setIncomingGroupCallData(null);
+  }, []);
+
+  const handleJoinFromBanner = useCallback(async () => {
+    if (!incomingGroupCallData) return;
+    const { callId, mode } = incomingGroupCallData;
+    setIncomingGroupCallData(null);
+    setJoiningGroupCall(true);
+    try {
+      const resp = await joinGroupCall(callId);
+      router.push({
+        pathname: '/im/call',
+        params: {
+          callId: String(resp.callId),
+          roomName: resp.roomName,
+          token: resp.token,
+          serverUrl: resp.serverUrl,
+          mode: resp.mode,
+          otherName: headerName,
+          isGroupCall: 'true',
+        },
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : t('im.callStartFailed');
+      Alert.alert(t('common.tip'), msg);
+    } finally {
+      setJoiningGroupCall(false);
+    }
+  }, [incomingGroupCallData, headerName, router, t]);
+
   // 已读回执：私聊时拉取自己消息的已读状态（限最近 3 条 + 2s 防抖 + 15s 冷却，避免 429）
   const READ_RECEIPT_LIMIT = 3;
   const READ_RECEIPT_DEBOUNCE_MS = 2000;
@@ -814,7 +917,7 @@ function ImRoomContent() {
     setSending(true);
     setUploadProgress(0);
     try {
-      const msg = await uploadFile(rid, a.uri, a.fileName || 'image.jpg', a.mimeType || 'image/jpeg', undefined, onUploadProgress);
+      const msg = await uploadFile(rid, a.uri, a.fileName || 'image.jpg', (a as { mimeType?: string }).mimeType || 'image/jpeg', undefined, onUploadProgress);
       appendUploaded(msg, rid);
     } catch {
       Alert.alert(t('common.tip'), t('im.imageUploadFailed'));
@@ -843,7 +946,7 @@ function ImRoomContent() {
     setSending(true);
     setUploadProgress(0);
     try {
-      const msg = await uploadFile(rid, a.uri, a.fileName || `photo_${Date.now()}.jpg`, a.mimeType || 'image/jpeg', undefined, onUploadProgress);
+      const msg = await uploadFile(rid, a.uri, a.fileName || `photo_${Date.now()}.jpg`, (a as { mimeType?: string }).mimeType || 'image/jpeg', undefined, onUploadProgress);
       appendUploaded(msg, rid);
     } catch {
       Alert.alert(t('common.tip'), t('im.captureFailed'));
@@ -1007,24 +1110,20 @@ function ImRoomContent() {
     closeMenu();
     if (!msg || !roomId || roomId === 'new') return;
     const self = msg.u?._id === currentRcUserId;
-    const canRecall = self && canRecallOrEdit(msg);
-    if (canRecall && !isOnline) {
+    if (!self) {
+      Alert.alert(t('common.tip'), t('im.onlyDeleteOwn'));
+      return;
+    }
+    if (!isOnline) {
       Alert.alert(t('common.tip'), t('im.networkUnavailable'));
       return;
     }
-    if (canRecall) {
-      try {
-        const ok = await deleteMessage(msg._id, roomId);
-        if (ok) {
-          setMessages((p) => p.filter((m) => m._id !== msg._id));
-        } else {
-          Alert.alert(t('common.tip'), t('im.deleteFailed'));
-        }
-      } catch {
-        Alert.alert(t('common.tip'), t('im.deleteFailed'));
-      }
-    } else {
-      setMessages((p) => p.filter((m) => m._id !== msg._id));
+    try {
+      const ok = await deleteMessage(msg._id, roomId);
+      if (ok) setMessages((p) => p.filter((m) => m._id !== msg._id));
+    } catch (e) {
+      const msgText = e instanceof Error && e.message && e.message !== 'DELETE_FAILED' ? e.message : t('im.deleteFailed');
+      Alert.alert(t('common.tip'), msgText);
     }
   }, [longPressMsg, closeMenu, roomId, currentRcUserId, isOnline]);
 
@@ -1320,6 +1419,8 @@ function ImRoomContent() {
   // ---------- 底部面板 & 键盘 ----------
   const [showPanel, setShowPanel] = useState(false);
   const [showEmojiPanel, setShowEmojiPanel] = useState(false);
+  const [showCallTypeSheet, setShowCallTypeSheet] = useState(false);
+  const [callStarting, setCallStarting] = useState(false);
 
   useEffect(() => {
     const ev = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -1430,6 +1531,159 @@ function ImRoomContent() {
           </View>
         );
       }
+      if (item.t === 'group_call_started') {
+        const extra = item.extra;
+        const gcCallId = Number(extra?.callId ?? 0);
+        const gcMode = extra?.mode === 'video' ? 'video' : 'audio';
+        const callerName = item.u?.name || item.u?.username || '?';
+        const ended = endedCallIds.has(gcCallId);
+        return (
+          <View>
+            {showTime && (
+              <View style={s.timeDivider}>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
+              </View>
+            )}
+            {ended ? (
+              <View style={[s.groupCallCard, { opacity: 0.6 }]}>
+                <View style={s.groupCallCardIcon}>
+                  <IconIon name={gcMode === 'video' ? 'videocam' : 'call'} size={24} color="#999" />
+                </View>
+                <View style={s.groupCallCardContent}>
+                  <Text style={[s.groupCallCardTitle, { color: '#999' }]}>{t('im.groupCallEnded')}</Text>
+                  <Text style={s.groupCallCardSub}>{callerName} {t('im.initiated')}</Text>
+                </View>
+              </View>
+            ) : (
+              <Pressable
+                style={s.groupCallCard}
+                onPress={() => handleJoinGroupCall(gcCallId, gcMode)}
+              >
+                <View style={s.groupCallCardIcon}>
+                  <IconIon name={gcMode === 'video' ? 'videocam' : 'call'} size={24} color="#07c160" />
+                </View>
+                <View style={s.groupCallCardContent}>
+                  <Text style={s.groupCallCardTitle}>
+                    {gcMode === 'video' ? t('im.groupVideoCallInProgress') : t('im.groupCallInProgress')}
+                  </Text>
+                  <Text style={s.groupCallCardSub}>
+                    {callerName} {t('im.initiated')}
+                  </Text>
+                </View>
+                <IconIon name="chevron-forward" size={18} color="#999" />
+              </Pressable>
+            )}
+          </View>
+        );
+      }
+      if (item.t === 'group_call_ended') {
+        return (
+          <View>
+            {showTime && (
+              <View style={s.timeDivider}>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
+              </View>
+            )}
+            <View style={s.systemMsgWrap}>
+              <Text style={s.systemMsgText}>{t('im.groupCallEnded')}</Text>
+            </View>
+          </View>
+        );
+      }
+      if (item.t === 'call_started') {
+        const extra = item.extra;
+        const callMode = extra?.mode === 'video' ? 'video' : 'audio';
+        const callerName = item.u?.name || item.u?.username || '?';
+        const callLabel = callMode === 'video' ? t('im.videoCallMsg') : t('im.voiceCallMsg');
+        const cId = Number(extra?.callId ?? 0);
+        const ended = endedCallIds.has(cId);
+        return (
+          <View>
+            {showTime && (
+              <View style={s.timeDivider}>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
+              </View>
+            )}
+            <View style={[s.groupCallCard, ended && { opacity: 0.6 }]}>
+              <View style={s.groupCallCardIcon}>
+                <IconIon name={callMode === 'video' ? 'videocam' : 'call'} size={24} color={ended ? '#999' : '#07c160'} />
+              </View>
+              <View style={s.groupCallCardContent}>
+                <Text style={[s.groupCallCardTitle, ended && { color: '#999' }]}>
+                  {ended ? t('im.callEnded') : callLabel}
+                </Text>
+                <Text style={s.groupCallCardSub}>{callerName} {t('im.initiated')}</Text>
+              </View>
+            </View>
+          </View>
+        );
+      }
+      if (item.t === 'call_ended') {
+        return null;
+      }
+      if (item.t === 'call_missed') {
+        const extra = item.extra;
+        const callMode = extra?.mode === 'video' ? 'video' : 'audio';
+        const callerName = item.u?.name || item.u?.username || '?';
+        return (
+          <View>
+            {showTime && (
+              <View style={s.timeDivider}>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
+              </View>
+            )}
+            <View style={[s.groupCallCard, { opacity: 0.6 }]}>
+              <View style={s.groupCallCardIcon}>
+                <IconIon name={callMode === 'video' ? 'videocam' : 'call'} size={24} color="#999" />
+              </View>
+              <View style={s.groupCallCardContent}>
+                <Text style={[s.groupCallCardTitle, { color: '#999' }]}>{t('im.callMissed')}</Text>
+                <Text style={s.groupCallCardSub}>{callerName} {t('im.initiated')}</Text>
+              </View>
+            </View>
+          </View>
+        );
+      }
+      if (item.t === 'meeting_invite') {
+        const extra = item.extra;
+        const meetingId = Number(extra?.meetingId ?? 0);
+        const inviterName = (extra?.inviterName as string) || item.u?.name || item.u?.username || '?';
+        const meetingTitle = (extra?.meetingTitle as string) || t('im.meeting');
+        const inviterId = Number(extra?.inviterId ?? 0);
+        return (
+          <View>
+            {showTime && (
+              <View style={s.timeDivider}>
+                <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
+              </View>
+            )}
+            <Pressable
+              style={s.groupCallCard}
+              onPress={() => {
+                if (meetingId > 0) {
+                  router.push({
+                    pathname: '/meeting/online-detail',
+                    params: { id: String(meetingId), invitedBy: inviterId > 0 ? String(inviterId) : undefined },
+                  });
+                }
+              }}
+            >
+              <View style={s.groupCallCardIcon}>
+                <IconIon name="videocam" size={24} color="#1890ff" />
+              </View>
+              <View style={s.groupCallCardContent}>
+                <Text style={s.groupCallCardTitle}>{t('im.meetingInviteTitle')}</Text>
+                <Text style={s.groupCallCardSub}>
+                  {inviterName} {t('im.invitedToJoinMeetingShort', { title: meetingTitle })}
+                </Text>
+              </View>
+              {meetingId > 0 && (
+                <Text style={s.meetingInviteJoinText}>{t('im.joinMeeting')}</Text>
+              )}
+            </Pressable>
+          </View>
+        );
+      }
       return null;
     }
 
@@ -1474,13 +1728,11 @@ function ImRoomContent() {
     const displayName = showSenderName
       ? (nameMapRef.current[rcUsername] || item.u?.name || item.u?.username || '?')
       : '';
-    const AvatarBlock = showSenderName ? (
+    // 群聊样式对齐微信：头像单独占一列，昵称显示在气泡上方
+    const AvatarBlock = (
       <View style={s.avatarCol}>
-        <Text style={s.senderName} numberOfLines={1}>{displayName}</Text>
         {AvatarWrap}
       </View>
-    ) : (
-      AvatarWrap
     );
 
     const isSelected = multiSelectMode && selectedMsgIds.has(item._id);
@@ -1521,6 +1773,7 @@ function ImRoomContent() {
           style={[
             s.msgRow,
             self && s.msgRowSelf,
+            isGroup && !self && s.msgRowGroupOther,
             isSelected && s.msgRowSelected,
             multiSelectMode && s.msgRowMultiSelect,
           ]}
@@ -1534,6 +1787,10 @@ function ImRoomContent() {
             onLongPress={handleMsgLongPress}
             delayLongPress={400}
           >
+            {/* 群聊他人：昵称显示在气泡上方 */}
+            {showSenderName && (
+              <Text style={s.senderName} numberOfLines={1}>{displayName}</Text>
+            )}
             {/* 文本气泡（作为首个内容时用于菜单定位测量） */}
             {hasText && (
               <View
@@ -1684,11 +1941,132 @@ function ImRoomContent() {
   // 操作面板项
   // ═══════════════════════════════════════════════════
 
+  const canStartCall = type === 'd' && !!otherUserId && !!effectiveRoomId && effectiveRoomId !== 'new';
+  const canStartGroupCall = type === 'p' && !!effectiveRoomId && effectiveRoomId !== 'new';
+  const canStartMeeting = !!effectiveRoomId && effectiveRoomId !== 'new';
+
+  const [meetings, setMeetings] = useState<MeetingResp[]>([]);
+  useEffect(() => {
+    if (!effectiveRoomId || effectiveRoomId === 'new') return;
+    getMeetingsByConversationRid(effectiveRoomId)
+      .then(setMeetings)
+      .catch(() => setMeetings([]));
+  }, [effectiveRoomId]);
+
+  const handleOpenCallTypeSheet = useCallback(() => {
+    setShowPanel(false);
+    setShowCallTypeSheet(true);
+  }, []);
+
+  const handleOpenGroupCallInvite = useCallback(
+    (mode: 'audio' | 'video') => {
+      setShowCallTypeSheet(false);
+      if (!effectiveRoomId || effectiveRoomId === 'new') return;
+      router.push({
+        pathname: '/im/group-call-invite',
+        params: {
+          roomId: effectiveRoomId,
+          roomName: headerName,
+          mode,
+        },
+      });
+    },
+    [effectiveRoomId, headerName, router]
+  );
+
+  const handleStartMeeting = useCallback(() => {
+    setShowPanel(false);
+    router.push({
+      pathname: '/meeting/online-create',
+      params: { conversationRid: effectiveRoomId || '', conversationName: headerName },
+    });
+  }, [effectiveRoomId, headerName, router]);
+
   const actionItems: { icon: string; label: string; onPress: () => void }[] = [
     { icon: 'image-outline', label: t('im.photo'), onPress: handlePickImage },
     { icon: 'camera-outline', label: t('im.camera'), onPress: handleCamera },
     { icon: 'folder-outline', label: t('im.file'), onPress: handlePickFile },
+    ...(canStartCall
+      ? [{ icon: 'videocam-outline' as const, label: t('im.videoCall'), onPress: handleOpenCallTypeSheet }]
+      : []),
+    ...(canStartGroupCall
+      ? [{ icon: 'call-outline' as const, label: t('im.voiceCall'), onPress: handleOpenCallTypeSheet }]
+      : []),
+    ...(canStartMeeting
+      ? [{ icon: 'calendar-outline' as const, label: t('im.startMeeting'), onPress: handleStartMeeting }]
+      : []),
   ];
+
+  const handleStartCall = useCallback(
+    async (mode: 'audio' | 'video') => {
+      if (!effectiveRoomId || effectiveRoomId === 'new' || !otherUserId) return;
+      setShowCallTypeSheet(false);
+      setCallStarting(true);
+      try {
+        const resp = await startCall(effectiveRoomId, Number(otherUserId), mode);
+        const profile = getCachedUserProfile();
+        sendCustomMessage(effectiveRoomId, 'call_started', '', {
+          callId: resp.callId,
+          roomName: resp.roomName,
+          mode: resp.mode,
+          callerName: profile?.nickname || profile?.username || '',
+          callerId: getUserId() ?? 0,
+          serverUrl: resp.serverUrl,
+        }).catch(() => {});
+        router.push({
+          pathname: '/im/call',
+          params: {
+            callId: String(resp.callId),
+            roomName: resp.roomName,
+            token: resp.token,
+            serverUrl: resp.serverUrl,
+            mode: resp.mode,
+            otherName: headerName,
+            conversationId: effectiveRoomId,
+          },
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : t('im.callStartFailed');
+        Alert.alert(t('common.tip'), msg);
+      } finally {
+        setCallStarting(false);
+      }
+    },
+    [effectiveRoomId, otherUserId, headerName, router, t]
+  );
+
+  const [joiningGroupCall, setJoiningGroupCall] = useState(false);
+  const handleJoinGroupCall = useCallback(
+    async (callId: number, mode: 'audio' | 'video') => {
+      if (callId <= 0 || joiningGroupCall) return;
+      if (endedCallIds.has(callId)) {
+        Alert.alert(t('common.tip'), t('im.groupCallAlreadyEnded'));
+        return;
+      }
+      setJoiningGroupCall(true);
+      try {
+        const resp = await joinGroupCall(callId);
+        router.push({
+          pathname: '/im/call',
+          params: {
+            callId: String(resp.callId),
+            roomName: resp.roomName,
+            token: resp.token,
+            serverUrl: resp.serverUrl,
+            mode: resp.mode,
+            otherName: headerName,
+            isGroupCall: 'true',
+            conversationId: effectiveRoomId || '',
+          },
+        });
+      } catch {
+        Alert.alert(t('common.tip'), t('im.groupCallAlreadyEnded'));
+      } finally {
+        setJoiningGroupCall(false);
+      }
+    },
+    [joiningGroupCall, headerName, router, t, effectiveRoomId, endedCallIds]
+  );
 
   // ═══════════════════════════════════════════════════
   // 主渲染
@@ -1726,7 +2104,7 @@ function ImRoomContent() {
             onPress={() => router.push({ pathname: '/im/group/[roomId]', params: { roomId: roomId!, name: headerName } })}
             style={s.headerBack}
           >
-            <IconIon name="ellipsis-horizontal" size={22} color="#666" />
+            <IconIon name="ellipsis-horizontal-outline" size={22} color="#666" />
           </TouchableOpacity>
         ) : type === 'd' ? (
           <TouchableOpacity
@@ -1738,7 +2116,7 @@ function ImRoomContent() {
             }
             style={s.headerBack}
           >
-            <IconIon name="ellipsis-horizontal" size={22} color="#666" />
+            <IconIon name="ellipsis-horizontal-outline" size={22} color="#666" />
           </TouchableOpacity>
         ) : (
           <View style={s.headerBack} />
@@ -1756,6 +2134,58 @@ function ImRoomContent() {
           <Text style={s.systemMsgText}>{t('im.groupMembersFormat', { names: groupMemberNames.join('、') })}</Text>
         </View>
       )}
+
+      {/* ========== 本会话关联会议 ========== */}
+      {!loading && canStartMeeting && meetings.length > 0 && (
+        <View style={s.membersBlockTop}>
+          <Text style={s.systemMsgText}>{t('im.relatedMeetings')}:</Text>
+          {meetings.slice(0, 3).map((m) => (
+            <TouchableOpacity
+              key={m.id}
+              style={{ marginTop: 4, paddingVertical: 4, paddingHorizontal: 8, backgroundColor: 'rgba(64,158,255,0.15)', borderRadius: 6 }}
+              onPress={() => router.push({ pathname: '/meeting/online-detail', params: { id: String(m.id) } })}
+            >
+              <Text style={[s.systemMsgText, { color: '#409eff', fontSize: 13 }]} numberOfLines={1}>
+                {m.title} · {m.status}
+              </Text>
+            </TouchableOpacity>
+          ))}
+          {meetings.length > 3 && (
+            <TouchableOpacity
+              style={{ marginTop: 4 }}
+              onPress={() => router.push({ pathname: '/meeting/online-list', params: { conversationRid: effectiveRoomId } })}
+            >
+              <Text style={[s.systemMsgText, { color: '#409eff', fontSize: 12 }]}>{t('im.viewAllMeetings')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* ========== 群通话来电横幅 ========== */}
+      {incomingGroupCallData && (
+        <Pressable style={s.groupCallBanner} onPress={handleJoinFromBanner}>
+          <View style={s.groupCallBannerIcon}>
+            <IconIon
+              name={incomingGroupCallData.mode === 'video' ? 'videocam' : 'call'}
+              size={20}
+              color="#fff"
+            />
+          </View>
+          <View style={s.groupCallBannerContent}>
+            <Text style={s.groupCallBannerTitle}>
+              {t('im.incomingGroupCallDesc', {
+                name: incomingGroupCallData.callerName,
+                mode: incomingGroupCallData.mode === 'video' ? t('im.videoCall') : t('im.voiceCall'),
+              })}
+            </Text>
+            <Text style={s.groupCallBannerSub}>{t('im.tapToJoinGroupCall')}</Text>
+          </View>
+          <Pressable onPress={handleDismissGroupCallBanner} hitSlop={8}>
+            <IconIon name="close" size={18} color="rgba(255,255,255,0.7)" />
+          </Pressable>
+        </Pressable>
+      )}
+
       {/* ========== 消息列表 ========== */}
       {loading ? (
         <View style={s.skeletonWrap}>
@@ -1896,20 +2326,30 @@ function ImRoomContent() {
                 const m = messages.find((mm) => mm._id === id);
                 return m?.u?._id === currentRcUserId;
               });
-              const canRecall = self && ids.every((id) => {
-                const m = messages.find((mm) => mm._id === id);
-                return m && canRecallOrEdit(m);
-              });
-              if (canRecall && isOnline && roomId && roomId !== 'new') {
-                for (const id of ids) {
-                  const ok = await deleteMessage(id, roomId);
-                  if (ok) setMessages((p) => p.filter((m) => m._id !== id));
-                }
-              } else {
-                setMessages((p) => p.filter((m) => !selectedMsgIds.has(m._id)));
+              if (!self) {
+                Alert.alert(t('common.tip'), t('im.onlyDeleteOwn'));
+                return;
               }
+              if (!isOnline) {
+                Alert.alert(t('common.tip'), t('im.networkUnavailable'));
+                return;
+              }
+              if (!roomId || roomId === 'new') return;
+              const deletedIds: string[] = [];
+              let failureMsg: string | null = null;
+              for (const id of ids) {
+                try {
+                  const ok = await deleteMessage(id, roomId);
+                  if (ok) deletedIds.push(id);
+                  else failureMsg = failureMsg ?? t('im.deleteFailed');
+                } catch (e) {
+                  failureMsg = e instanceof Error && e.message && e.message !== 'DELETE_FAILED' ? e.message : t('im.deleteFailed');
+                }
+              }
+              setMessages((p) => p.filter((m) => !deletedIds.includes(m._id)));
               setMultiSelectMode(false);
               setSelectedMsgIds(new Set());
+              if (failureMsg) Alert.alert(t('common.tip'), failureMsg);
             }}
           >
             <Text style={[s.multiSelectBtnText, { color: '#fff' }]}>{t('im.delete')}</Text>
@@ -2037,6 +2477,34 @@ function ImRoomContent() {
           </View>
         </View>
       )}
+
+      {/* ========== 视频/语音通话选择弹窗 ========== */}
+      <Modal visible={showCallTypeSheet} transparent animationType="none">
+        <Pressable style={s.callSheetOverlay} onPress={() => setShowCallTypeSheet(false)} />
+        <View style={[s.callSheetPanel, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <TouchableOpacity
+            style={s.callSheetItem}
+            onPress={() => canStartGroupCall ? handleOpenGroupCallInvite('video') : handleStartCall('video')}
+            disabled={callStarting}
+          >
+            <IconIon name="videocam-outline" size={24} color="#000" style={s.callSheetIcon} />
+            <Text style={s.callSheetLabel}>{t('im.videoCall')}</Text>
+          </TouchableOpacity>
+          <View style={s.callSheetDivider} />
+          <TouchableOpacity
+            style={s.callSheetItem}
+            onPress={() => canStartGroupCall ? handleOpenGroupCallInvite('audio') : handleStartCall('audio')}
+            disabled={callStarting}
+          >
+            <IconIon name="call-outline" size={24} color="#000" style={s.callSheetIcon} />
+            <Text style={s.callSheetLabel}>{t('im.voiceCall')}</Text>
+          </TouchableOpacity>
+          <View style={s.callSheetDivider} />
+          <TouchableOpacity style={s.callSheetItem} onPress={() => setShowCallTypeSheet(false)} disabled={callStarting}>
+            <Text style={[s.callSheetLabel, s.callSheetCancel]}>{t('im.callTypeSheetCancel')}</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
 
       {/* ========== 表情面板 ========== */}
       {showEmojiPanel && (
@@ -2316,14 +2784,97 @@ const s = StyleSheet.create({
   systemMsgText: { fontSize: 12, color: '#999', textAlign: 'center' },
   recallReEditText: { fontSize: 12, color: '#576B95' },
 
+  groupCallCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginVertical: 10,
+    marginHorizontal: 40,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  groupCallCardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#e8f8ef',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  groupCallCardContent: {
+    flex: 1,
+  },
+  groupCallCardTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  groupCallCardSub: {
+    fontSize: 12,
+    color: '#999',
+  },
+  meetingInviteJoinText: {
+    fontSize: 13,
+    color: '#1890ff',
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+
+  groupCallBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#07c160',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginHorizontal: 12,
+    marginVertical: 6,
+    borderRadius: 10,
+  },
+  groupCallBannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  groupCallBannerContent: {
+    flex: 1,
+  },
+  groupCallBannerTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+    marginBottom: 2,
+  },
+  groupCallBannerSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.8)',
+  },
+
   // -------- 消息行 --------
   msgRow: {
     flexDirection: 'row',
+    // 顶部对齐：头像顶与昵称/气泡顶齐
     alignItems: 'flex-start',
     marginBottom: 16,
     position: 'relative',
   },
   msgRowSelf: { justifyContent: 'flex-end' },
+  // 群聊左侧他人消息：行间距稍大一些，避免头像+昵称+气泡显得太挤
+  msgRowGroupOther: {
+    marginBottom: 20,
+  },
   msgRowSelected: { backgroundColor: 'rgba(7,193,96,0.08)', borderRadius: 4 },
   msgRowMultiSelect: { paddingLeft: 32 },
   msgCheckWrap: {
@@ -2347,6 +2898,8 @@ const s = StyleSheet.create({
   senderName: {
     fontSize: 11,
     color: '#888',
+    // 再往上提一些，让昵称+气泡顶部与头像顶部更齐
+    marginTop: -12,
     marginBottom: 2,
     textAlign: 'center',
     maxWidth: AVATAR_SIZE,
@@ -2694,6 +3247,41 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   actionLabel: { fontSize: 12, color: '#666' },
+
+  // -------- 视频/语音通话选择弹窗 --------
+  callSheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  callSheetPanel: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    paddingTop: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
+  },
+  callSheetItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+  },
+  callSheetIcon: {
+    marginRight: 10,
+  },
+  callSheetLabel: {
+    fontSize: 17,
+    color: '#000',
+  },
+  callSheetDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#E5E5E5',
+  },
+  callSheetCancel: {
+    textAlign: 'center',
+    width: '100%',
+  },
 
   // -------- 表情面板 --------
   emojiPanel: {

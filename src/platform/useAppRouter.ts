@@ -49,6 +49,14 @@ function useAppRouterHarmony() {
         navigation.navigate('im-room-detail', merged);
         return;
       }
+      if (path === '/im/incoming-call') {
+        navigation.navigate('im-incoming-call', merged);
+        return;
+      }
+      if (path === '/im/group-call-invite') {
+        navigation.navigate('im-group-call-invite', merged);
+        return;
+      }
       if (path === '/im/forward') {
         navigation.navigate('im-forward');
         return;
@@ -182,9 +190,62 @@ function useAppRouterHarmony() {
         navigation.navigate('meeting-my', merged);
         return;
       }
+      if (path === '/meeting/online-room' || path.startsWith('/meeting/online-room')) {
+        navigation.navigate('harmony-call', {
+          type: 'meeting',
+          roomName: merged.roomName ?? '',
+          token: merged.token ?? '',
+          serverUrl: merged.serverUrl ?? '',
+          mode: merged.mode === 'video' ? 'video' : 'audio',
+          title: merged.title ?? '',
+          meetingId: merged.meetingId ?? '',
+          ...merged,
+        });
+        return;
+      }
+      if (path === '/im/call' || path.startsWith('/im/call')) {
+        navigation.navigate('harmony-call', {
+          type: 'call',
+          roomName: merged.roomName ?? '',
+          token: merged.token ?? '',
+          serverUrl: merged.serverUrl ?? '',
+          mode: merged.mode === 'video' ? 'video' : 'audio',
+          otherName: merged.otherName ?? '',
+          callId: merged.callId ?? '',
+          conversationId: merged.conversationId ?? '',
+          isGroupCall: merged.isGroupCall ?? 'false',
+          ...merged,
+        });
+        return;
+      }
       if (path.startsWith('/meeting/book/')) {
         const roomId = path.split('/').pop();
         navigation.navigate('meeting-book', { roomId: roomId ?? '', ...merged });
+        return;
+      }
+      if (path === '/meeting/online-list') {
+        navigation.navigate('meeting-online-list', merged);
+        return;
+      }
+      if (path === '/meeting/online-create') {
+        navigation.navigate('meeting-online-create', merged);
+        return;
+      }
+      if (path.startsWith('/meeting/select-participants')) {
+        navigation.navigate('meeting-select-participants', merged);
+        return;
+      }
+      if (path === '/meeting/online-invite' || path.startsWith('/meeting/online-invite')) {
+        navigation.navigate('meeting-online-invite', merged);
+        return;
+      }
+      if (path.startsWith('/meeting/online-detail')) {
+        const id = merged.id ?? path.split('/').pop();
+        navigation.navigate('meeting-online-detail', { id: id ?? '', ...merged });
+        return;
+      }
+      if (path === '/meeting/online-summary') {
+        navigation.navigate('meeting-online-summary', merged);
         return;
       }
       if (path.startsWith('/contact-detail/')) {
@@ -195,8 +256,25 @@ function useAppRouterHarmony() {
       const name = path.replace(/^\//, '').split('/')[0];
       if (name) navigation.navigate(name, merged);
     },
-    replace: (path: string) => {
+    replace: (pathOrObj: string | { pathname: string; params?: PushParams }, params?: PushParams) => {
+      const path = typeof pathOrObj === 'string' ? pathOrObj : pathOrObj.pathname;
+      const merged = params ?? (typeof pathOrObj === 'object' ? pathOrObj.params : undefined) ?? {};
       const { CommonActions } = require('@react-navigation/native');
+      if (path === '/im/call' || path.startsWith('/im/call')) {
+        navigation.navigate('harmony-call', {
+          type: 'call',
+          roomName: merged.roomName ?? '',
+          token: merged.token ?? '',
+          serverUrl: merged.serverUrl ?? '',
+          mode: merged.mode === 'video' ? 'video' : 'audio',
+          otherName: merged.otherName ?? '',
+          callId: merged.callId ?? '',
+          conversationId: merged.conversationId ?? '',
+          isGroupCall: merged.isGroupCall ?? 'false',
+          ...merged,
+        });
+        return;
+      }
       if (path === '/(tabs)/message' || path === '/(tabs)') {
         try {
           if (typeof navigation.replace === 'function') navigation.replace('message');

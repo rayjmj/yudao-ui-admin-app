@@ -28,6 +28,12 @@ import NotifyDetailScreen from '../../app/notify/detail/[id]';
 import MeetingRoomListScreen from '../../app/meeting/index';
 import MeetingBookScreen from '../../app/meeting/book/[roomId]';
 import MeetingMyScreen from '../../app/meeting/my';
+import MeetingOnlineListScreen from '../../app/meeting/online-list';
+import MeetingOnlineCreateScreen from '../../app/meeting/online-create';
+import MeetingSelectParticipantsScreen from '../../app/meeting/select-participants';
+import MeetingOnlineInviteScreen from '../../app/meeting/online-invite';
+import MeetingOnlineDetailScreen from '../../app/meeting/online-detail';
+import MeetingOnlineSummaryScreen from '../../app/meeting/online-summary';
 import CloudScreen from '../../app/cloud/index';
 import AnnouncementListScreen from '../../app/announcement/index';
 import AnnouncementDetailScreen from '../../app/announcement/[id]';
@@ -48,12 +54,15 @@ import SettingsLocaleScreen from '../../app/settings/locale';
 import ModalScreen from '../../app/modal';
 import ImRoomScreen from '../../app/im/room/[roomId]';
 import ImGroupScreen from '../../app/im/group/[roomId]';
+import ImIncomingCallScreen from '../../app/im/incoming-call';
+import ImGroupCallInviteScreen from '../../app/im/group-call-invite';
 import ImRoomDetailScreen from '../../app/im/room-detail';
 import ImForwardScreen from '../../app/im/forward';
 import ImSearchInRoomScreen from '../../app/im/search-in-room';
 import ImGroupSearchMembersScreen from '../../app/im/group-search-members';
 import AddGroupMembersScreen from '../../app/im/group/add-members/[roomId]';
 import GroupCreateScreen from '../../app/group/create';
+import { HarmonyCallWebViewScreen } from '../../src/components/HarmonyCallWebView';
 
 const Stack = createStackNavigator();
 
@@ -129,6 +138,9 @@ export function MainStack() {
       <Stack.Screen name="group-add-members" component={AddGroupMembersScreen} />
       <Stack.Screen name="im-room" component={ImRoomScreen} />
       <Stack.Screen name="im-group" component={ImGroupScreen} />
+      <Stack.Screen name="im-incoming-call" component={ImIncomingCallScreen} />
+      <Stack.Screen name="im-group-call-invite" component={ImGroupCallInviteScreen} />
+      <Stack.Screen name="harmony-call" component={HarmonyCallWebViewScreen} />
       <Stack.Screen name="im-room-detail" component={ImRoomDetailScreen} />
       <Stack.Screen name="im-forward" component={ImForwardScreen} />
       <Stack.Screen name="im-search-in-room" component={ImSearchInRoomScreen} />
@@ -138,6 +150,12 @@ export function MainStack() {
       <Stack.Screen name="meeting" component={MeetingRoomListScreen} />
       <Stack.Screen name="meeting-book" component={MeetingBookScreen} />
       <Stack.Screen name="meeting-my" component={MeetingMyScreen} />
+      <Stack.Screen name="meeting-online-list" component={MeetingOnlineListScreen} />
+      <Stack.Screen name="meeting-online-create" component={MeetingOnlineCreateScreen} />
+      <Stack.Screen name="meeting-select-participants" component={MeetingSelectParticipantsScreen} />
+      <Stack.Screen name="meeting-online-invite" component={MeetingOnlineInviteScreen} />
+      <Stack.Screen name="meeting-online-detail" component={MeetingOnlineDetailScreen} />
+      <Stack.Screen name="meeting-online-summary" component={MeetingOnlineSummaryScreen} />
       <Stack.Screen name="cloud" component={CloudScreen} />
       <Stack.Screen name="announcement" component={AnnouncementListScreen} />
       <Stack.Screen name="announcement-detail" component={AnnouncementDetailScreen} />

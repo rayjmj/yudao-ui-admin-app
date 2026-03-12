@@ -19,6 +19,7 @@ const ION_NAME_MAP: Record<string, string> = {
   'chatbubble-outline': 'chatbubbleOutline',
   'document-outline': 'documentOutline',
   'ellipsis-horizontal': 'ellipsisHorizontal',
+  'ellipsis-horizontal-outline': 'ellipsisHorizontalOutline',
   'chevron-down': 'chevronDown',
   'arrow-up': 'arrowUp',
   'mic': 'mic',

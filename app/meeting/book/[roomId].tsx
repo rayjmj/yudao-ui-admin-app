@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
   TouchableOpacity,
+  Switch,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
@@ -77,6 +78,7 @@ export default function BookRoomScreen() {
   const [showEndPicker, setShowEndPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [occupiedSlots, setOccupiedSlots] = useState<MeetingBookingByRoomVO[]>([]);
+  const [syncCreateOnline, setSyncCreateOnline] = useState(false);
 
   const dateStr = toDateOnly(bookingDate);
   const startStr = toTimeHHMM(startTime);
@@ -112,6 +114,7 @@ export default function BookRoomScreen() {
         startTime: startISO,
         endTime: endISO,
         remark: remark.trim() || undefined,
+        syncCreateOnline: syncCreateOnline || undefined,
       });
       Alert.alert(t('meeting.bookSuccess'), '', [
         { text: t('common.confirm'), onPress: () => router.replace('/meeting') },
@@ -121,7 +124,7 @@ export default function BookRoomScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [roomId, title, remark, dateStr, startStr, endStr, router, t]);
+  }, [roomId, title, remark, dateStr, startStr, endStr, syncCreateOnline, router, t]);
 
   return (
     <View style={styles.page}>
@@ -188,6 +191,18 @@ export default function BookRoomScreen() {
           <Pressable style={styles.pickerBtn} onPress={() => setShowEndPicker(true)}>
             <Text style={styles.pickerBtnText}>{endStr}</Text>
           </Pressable>
+        </View>
+        <View style={styles.field}>
+          <View style={styles.switchRow}>
+            <Text style={styles.label}>{t('meeting.syncCreateOnline')}</Text>
+            <Switch
+              value={syncCreateOnline}
+              onValueChange={setSyncCreateOnline}
+              trackColor={{ false: '#e5e5e5', true: MEETING_TEAL }}
+              thumbColor="#fff"
+            />
+          </View>
+          <Text style={styles.switchHint}>{t('meeting.syncCreateOnlineHint')}</Text>
         </View>
         <View style={styles.field}>
           <Text style={styles.label}>{t('meeting.remarkLabel')}</Text>
@@ -310,6 +325,8 @@ const styles = StyleSheet.create({
   occupiedItem: { fontSize: rpx(24), color: '#e65100', marginBottom: rpx(6) },
   occupiedHint: { fontSize: rpx(22), color: '#f57c00', fontWeight: '500' },
   availableHint: { fontSize: rpx(26), color: '#2e7d32', fontWeight: '500' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: rpx(8) },
+  switchHint: { fontSize: rpx(22), color: Theme.textSecondary, marginTop: rpx(4) },
   submitBtn: {
     backgroundColor: MEETING_TEAL,
     borderRadius: rpx(8),

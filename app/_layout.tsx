@@ -1,6 +1,31 @@
 import '@/src/suppressKeepAwakeError';
 
-import { Platform } from 'react-native';
+import { LogBox, Platform } from 'react-native';
+
+// Hermes 缺少 Web API，须在 LiveKit 加载前补齐，否则内部引用 WebSocket.CLOSING 等会崩溃
+if (typeof globalThis.Event === 'undefined') {
+  (globalThis as any).Event = class Event {
+    type: string;
+    constructor(type: string) { this.type = type; }
+  };
+}
+if (typeof WebSocket !== 'undefined') {
+  const WS = WebSocket as any;
+  if (WS.CONNECTING === undefined) WS.CONNECTING = 0;
+  if (WS.OPEN === undefined) WS.OPEN = 1;
+  if (WS.CLOSING === undefined) WS.CLOSING = 2;
+  if (WS.CLOSED === undefined) WS.CLOSED = 3;
+}
+
+// LiveKit RN 需在首屏加载时注册 WebRTC 全局（仅 iOS/Android，鸿蒙使用 WebView H5 方案）
+if ((Platform.OS as string) !== 'harmony') {
+  try {
+    const { registerGlobals } = require('@livekit/react-native');
+    if (typeof registerGlobals === 'function') registerGlobals();
+  } catch {
+    // 未安装 @livekit/react-native 或开发环境未 link 时忽略
+  }
+}
 import { initI18n, getSavedLocale } from '@/src/i18n';
 import i18n from 'i18next';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
@@ -27,6 +52,11 @@ import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/ut
 import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
 
 initI18n();
+
+// 过滤 LiveKit 在未拿到视频尺寸时的噪音日志（不影响实际功能）
+LogBox.ignoreLogs([
+  'could not determine track dimensions, using defaults',
+]);
 
 export {
   // Catch any errors thrown by the Layout component.

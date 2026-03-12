@@ -1,0 +1,34 @@
+# 商业级部署可增加 redis、livekit-egress 等
+# 详见 docs/p3-implementation-guide.md
+version: '3.8'
+
+services:
+  livekit-egress:
+    image: livekit/egress:latest
+    container_name: livekit-egress
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: ws://livekit-server:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: 4a1a0c9f7d2e4f88b1c3e2d5f7a9c4e0
+    depends_on:
+      - livekit-server
+
+  livekit-server:
+    image: livekit/livekit-server:latest
+    container_name: livekit-server
+    restart: unless-stopped
+    environment:
+      LIVEKIT_KEYS: "devkey: 4a1a0c9f7d2e4f88b1c3e2d5f7a9c4e0"
+      LIVEKIT_PORT: 7880
+      LIVEKIT_LOG_LEVEL: info
+      LIVEKIT_RTC_UDP_PORT_RANGE: 50000-50050
+      LIVEKIT_RTC_TCP_PORT: 7881
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "50000-50050:50000-50050/udp"
+    volumes:
+      - ./livekit-config:/config
+      - ./livekit-data:/var/lib/livekit
+

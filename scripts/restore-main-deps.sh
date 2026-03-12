@@ -75,6 +75,7 @@ echo "  Main branch deps restored successfully"
 echo "========================================="
 echo ""
 echo "若需完整重建 iOS 原生壳: ./scripts/restore-main-deps.sh --ios"
+echo "通话等原生功能需用开发构建: 新开终端执行 npm run ios（模拟器，无需签名），用启动的 App 连本机 Metro（勿用 Expo Go）"
 echo ""
 
 # ---------- 9. 启动 Metro ----------

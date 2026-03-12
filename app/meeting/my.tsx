@@ -23,6 +23,7 @@ import {
   signInBooking,
   type MeetingBookingVO,
 } from '@/src/services/meeting/booking';
+import { getMeetingToken } from '@/src/services/meeting/online';
 
 const MEETING_TEAL = '#0d9488';
 
@@ -213,6 +214,30 @@ export default function MyBookingsScreen() {
                     {t(STATUS_KEYS[effectiveStatus] ?? 'common.unknown')}
                   </Text>
                   <View style={styles.actionRow}>
+                    {item.meetingId && (
+                      <Pressable
+                        onPress={async () => {
+                          try {
+                            const resp = await getMeetingToken(item.meetingId!);
+                            router.push({
+                              pathname: '/meeting/online-room',
+                              params: {
+                                meetingId: String(item.meetingId),
+                                roomName: resp.roomName,
+                                token: resp.token,
+                                serverUrl: resp.serverUrl,
+                                title: item.title || '',
+                              },
+                            } as any);
+                          } catch (e) {
+                            Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.meetingStartFailed'));
+                          }
+                        }}
+                        style={styles.joinOnlineBtn}
+                      >
+                        <Text style={styles.joinOnlineBtnText}>{t('meeting.joinOnlineMeeting')}</Text>
+                      </Pressable>
+                    )}
                     {showSignIn && (
                       <Pressable onPress={() => handleSignIn(item)} style={styles.signInBtn}>
                         <Text style={styles.signInBtnText}>{t('meeting.signIn')}</Text>
@@ -280,6 +305,8 @@ const styles = StyleSheet.create({
   statusBooked: { color: MEETING_TEAL },
   statusOther: { color: Theme.textSecondary },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: rpx(16) },
+  joinOnlineBtn: { paddingVertical: rpx(8), paddingHorizontal: rpx(16), backgroundColor: '#409eff', borderRadius: rpx(8) },
+  joinOnlineBtnText: { fontSize: rpx(26), color: '#fff' },
   signInBtn: { paddingVertical: rpx(8), paddingHorizontal: rpx(16), backgroundColor: MEETING_TEAL, borderRadius: rpx(8) },
   signInBtnText: { fontSize: rpx(26), color: '#fff' },
   cancelBtn: { paddingVertical: rpx(8), paddingHorizontal: rpx(16) },

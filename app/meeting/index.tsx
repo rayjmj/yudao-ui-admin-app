@@ -23,8 +23,11 @@ import { Theme, rpx } from '@/constants/theme';
 import { getUserId } from '@/src/store/auth';
 import { getMeetingRoomPage, type MeetingRoomVO } from '@/src/services/meeting/room';
 import { listByRoom, type MeetingBookingByRoomVO } from '@/src/services/meeting/booking';
+import { getMeetingToken } from '@/src/services/meeting/online';
+import { OnlineMeetingContent } from './online-list';
 
 const MEETING_TEAL = '#0d9488';
+const TAB_ACTIVE_COLOR = '#409eff';  // Tab 选中与右上角按钮统一蓝色
 const AVAILABLE_GRAY = '#e2e8f0';  // 可预约
 const BOOKED_GRAY = '#909399';      // 已预订
 const PENDING_ORANGE = '#e6a23c';   // 审核中
@@ -73,6 +76,7 @@ export default function MeetingRoomListScreen() {
   const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
+  const [activeTab, setActiveTab] = useState<'room' | 'online'>('room');
   const [list, setList] = useState<MeetingRoomVO[]>([]);
   const [bookingsByRoom, setBookingsByRoom] = useState<Record<number, MeetingBookingByRoomVO[]>>({});
   const [selectedDate, setSelectedDate] = useState(() => getTodayStr());
@@ -336,16 +340,47 @@ export default function MeetingRoomListScreen() {
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{t('meeting.title')}</Text>
           <TouchableOpacity
-            onPress={() => router.push('/meeting/my')}
+            onPress={() =>
+              activeTab === 'room'
+                ? router.push('/meeting/my')
+                : router.push('/meeting/online-create' as any)
+            }
             activeOpacity={0.5}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.rightBtn}
           >
-            <Text style={styles.rightText}>{t('meeting.myBookings')}</Text>
+            <Text style={[styles.rightText, { color: TAB_ACTIVE_COLOR }]}>
+              {activeTab === 'room' ? t('meeting.myBookings') : t('im.createMeeting')}
+            </Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Tab 栏：会议室 / 在线会议 */}
+        <View style={styles.tabBar}>
+          <Pressable
+            style={styles.tab}
+            onPress={() => setActiveTab('room')}
+          >
+            <Text style={[styles.tabText, activeTab === 'room' && styles.tabTextActive]}>
+              {t('meeting.roomTab')}
+            </Text>
+            {activeTab === 'room' && <View style={styles.tabIndicator} />}
+          </Pressable>
+          <Pressable
+            style={styles.tab}
+            onPress={() => setActiveTab('online')}
+          >
+            <Text style={[styles.tabText, activeTab === 'online' && styles.tabTextActive]}>
+              {t('im.onlineMeetingTab')}
+            </Text>
+            {activeTab === 'online' && <View style={styles.tabIndicator} />}
+          </Pressable>
         </View>
       </View>
 
+      {activeTab === 'online' && <OnlineMeetingContent />}
+
+      {activeTab === 'room' && (<>
       {/* 日历组件 - 左右分栏布局 + 左右滑动 */}
       <View style={styles.calendarSection}>
         {/* 左侧：月份年份（固定） */}
@@ -532,6 +567,34 @@ export default function MeetingRoomListScreen() {
                     <Text style={styles.detailValue}>{selectedBooking.bookingData.remark}</Text>
                   </View>
                 )}
+                {selectedBooking.bookingData?.meetingId && (
+                  <TouchableOpacity
+                    style={styles.joinOnlineBtn}
+                    onPress={async () => {
+                      const mid = selectedBooking.bookingData.meetingId;
+                      if (!mid) return;
+                      closeDetailModal();
+                      try {
+                        const resp = await getMeetingToken(mid);
+                        router.push({
+                          pathname: '/meeting/online-room',
+                          params: {
+                            meetingId: String(mid),
+                            roomName: resp.roomName,
+                            token: resp.token,
+                            serverUrl: resp.serverUrl,
+                            title: selectedBooking.title || '',
+                          },
+                        } as any);
+                      } catch (e) {
+                        Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.meetingStartFailed'));
+                      }
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.joinOnlineBtnText}>{t('meeting.joinOnlineMeeting')}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
             <TouchableOpacity 
@@ -543,6 +606,7 @@ export default function MeetingRoomListScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
+      </>)}
     </View>
   );
 }
@@ -557,12 +621,14 @@ const styles = StyleSheet.create({
     height: 44,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
   },
   backBtn: {
     width: 32,
     alignItems: 'flex-start',
     justifyContent: 'center',
+    zIndex: 1,
   },
   backArrow: {
     fontSize: 32,
@@ -571,7 +637,9 @@ const styles = StyleSheet.create({
     fontWeight: '300',
   },
   headerTitle: {
-    flex: 1,
+    position: 'absolute',
+    left: 0,
+    right: 0,
     textAlign: 'center',
     fontSize: 17,
     fontWeight: '600',
@@ -580,10 +648,40 @@ const styles = StyleSheet.create({
   rightBtn: {
     paddingHorizontal: 8,
     justifyContent: 'center',
+    zIndex: 1,
   },
   rightText: {
     fontSize: 14,
-    color: Theme.primary,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e5e5e5',
+  },
+  tab: {
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    marginRight: 28,
+    alignItems: 'center',
+    position: 'relative',
+  },
+  tabText: {
+    fontSize: 15,
+    color: '#909399',
+  },
+  tabTextActive: {
+    color: TAB_ACTIVE_COLOR,
+  },
+  tabIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: TAB_ACTIVE_COLOR,
+    borderRadius: 1,
   },
   
   // 日历组件 - 左右分栏布局
@@ -836,6 +934,18 @@ const styles = StyleSheet.create({
     fontSize: rpx(24),
     color: Theme.bgWhite,
     fontWeight: '500',
+  },
+  joinOnlineBtn: {
+    backgroundColor: TAB_ACTIVE_COLOR,
+    borderRadius: rpx(8),
+    paddingVertical: rpx(12),
+    alignItems: 'center',
+    marginTop: rpx(16),
+  },
+  joinOnlineBtnText: {
+    fontSize: rpx(28),
+    color: Theme.bgWhite,
+    fontWeight: '600',
   },
   modalCloseButton: {
     backgroundColor: MEETING_TEAL,

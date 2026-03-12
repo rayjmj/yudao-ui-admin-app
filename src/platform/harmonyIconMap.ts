@@ -68,6 +68,7 @@ export const ION_TO_EMOJI: Record<string, string> = {
   'chatbubble-outline': '💬',
   'document-outline': '📄',
   'ellipsis-horizontal': '⋯',
+  'ellipsis-horizontal-outline': '⋯',
   'arrow-up': '↑',
   'mic': '🎤',
   'copy-outline': '📋',

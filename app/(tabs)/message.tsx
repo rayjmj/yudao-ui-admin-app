@@ -47,6 +47,7 @@ import {
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
 import { getUnreadNotifyMessageList } from '@/src/services/notify';
 import { useRcRealtime } from '@/src/hooks/useRcRealtime';
+import { getUserId } from '@/src/store/auth';
 import { getDraftMap, clearDraft, type DraftMap } from '@/src/utils/imDrafts';
 import { getRecentSentMap, clearRecentSentForRids, clearRecentSent } from '@/src/utils/imRecentSent';
 import { onMessageRecalled, consumePendingRecalledRids } from '@/src/utils/imRecallNotify';
@@ -66,6 +67,16 @@ import { prefetchRoomHistories, prefetchRoomHistoryLazy } from '@/src/services/i
 import { useRegisterSwipeMenuClose } from '@/src/contexts/SwipeMenuContext';
 
 const IM_HIDDEN_RIDS_KEY = 'im_hidden_rids';
+
+/** 判断会话项是否实质未变（用于合并时保留引用，减少列表重排） */
+function isSubscriptionSame(a: RcSubscription, b: RcSubscription): boolean {
+  if (a.rid !== b.rid) return false;
+  if ((a.unread ?? 0) !== (b.unread ?? 0)) return false;
+  if (a.ts !== b.ts) return false;
+  const am = a.lastMessage as { ts?: string } | undefined;
+  const bm = b.lastMessage as { ts?: string } | undefined;
+  return (am?.ts ?? '') === (bm?.ts ?? '');
+}
 
 /** 合并 lastMessage 映射：新数据有有效预览则覆盖，否则保留旧值，避免用空数据覆盖导致「暂无消息」 */
 function mergeLastMsgMap(
@@ -92,17 +103,34 @@ function shouldCacheLastMsg(
   return nonEmpty >= Math.max(1, listLength * 0.15);
 }
 
+/** 自定义消息类型 → 预览文案（统一用于列表预览和懒加载补齐） */
+function customMsgPreview(msgType: string | undefined, tr: (key: string) => string): string {
+  if (!msgType) return '';
+  const map: Record<string, string> = {
+    group_call_started: tr('im.groupCallInProgress'),
+    group_call_ended: tr('im.groupCallEnded'),
+    call_started: tr('im.voiceCallMsg'),
+    call_ended: tr('im.callEnded'),
+    call_missed: tr('im.callMissed'),
+    recalled: tr('im.recallMessage'),
+  };
+  return map[msgType] || '';
+}
+
 /** 从 lastMessage 对象提取预览文案（兼容 msg/message/text/content 及附件类型；RC 与后端多种结构） */
 function extractLastMessagePreview(
   lm: Record<string, unknown> | undefined,
   t: (key: string) => string
 ): string {
   if (!lm || typeof lm !== 'object') return '';
-  // 兼容多种字段名（RC 原始 / 后端 enrich 后）
+
+  const preview = customMsgPreview(lm.t as string | undefined, t);
+  if (preview) return preview;
+
   const raw = (lm.msg ?? lm.message ?? lm.text ?? lm.content) as string | undefined;
   const text = typeof raw === 'string' ? raw.trim() : String(raw ?? '').trim();
   if (text) return text;
-  // 附件：支持嵌套结构（attachments[0] 可能是对象）
+
   const atts = lm.attachments as Array<Record<string, unknown> | undefined> | undefined;
   if (Array.isArray(atts) && atts.length > 0) {
     const hasImg = atts.some((a) => a && (a.image_url || a.image_type));
@@ -565,7 +593,8 @@ export default function MessageScreen() {
       getRoomLastMessage(rid, roomType)
         .then((msg) => {
           if (!msg) return;
-          let text = (msg.msg ?? '').trim();
+          let text = customMsgPreview(msg.t, t);
+          if (!text) text = (msg.msg ?? '').trim();
           if (!text && msg.attachments?.length) {
             const a = msg.attachments[0];
             if (a?.image_url || a?.image_type) text = t('im.imageLabel');
@@ -945,7 +974,19 @@ export default function MessageScreen() {
           lastMsgMap[s.rid] = { msg, ts };
         });
         const merged = mergeRecalledIntoLastMsg(lastMsgMap);
-        setList([...data]);
+        setList((prev) => {
+          const newMap = new Map(data.map((s) => [s.rid, s]));
+          const result: RcSubscription[] = [];
+          for (const item of prev) {
+            const next = newMap.get(item.rid);
+            if (next) {
+              result.push(isSubscriptionSame(item, next) ? item : next);
+              newMap.delete(item.rid);
+            }
+          }
+          for (const s of newMap.values()) result.push(s);
+          return result;
+        });
         setLastMessageMap((prev) => mergeLastMsgMap(prev, merged));
         setCachedList(data);
         if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
@@ -971,6 +1012,28 @@ export default function MessageScreen() {
       }
     };
   }, [refreshSubscriptionsOnly, isConnected, client]);
+
+  // 全局来电监听：在消息列表页检测来电信号并跳转接听页
+  useEffect(() => {
+    if (!isConnected) return;
+    const myUserId = getUserId();
+    const unsub = client.onIncomingCall((payload) => {
+      if (payload.callId <= 0) return;
+      if (payload.callerId === myUserId) return;
+      if (payload.isGroupCall) return;
+      router.push({
+        pathname: '/im/incoming-call',
+        params: {
+          callId: String(payload.callId),
+          callerName: payload.callerName,
+          callerId: String(payload.callerId),
+          mode: payload.mode,
+          conversationId: payload.conversationId,
+        },
+      } as any);
+    });
+    return unsub;
+  }, [isConnected, client, router]);
 
   // 订阅撤回通知：聊天室撤回成功后更新列表预览为「你撤回了一条消息」
   useEffect(() => {
@@ -1038,7 +1101,10 @@ export default function MessageScreen() {
       // 同区域按最后活动时间倒序：有新消息的排在最上
       const ta = getLastActivityTs(a);
       const tb = getLastActivityTs(b);
-      return tb - ta;
+      const diff = tb - ta;
+      // 时间相同时按 rid 稳定排序，避免刷新时同时间会话乱窜
+      if (diff !== 0) return diff;
+      return (a.rid || '').localeCompare(b.rid || '');
     });
   }, [list, filterKey, hiddenRids, roomSettingsMap, draftMap, getLastActivityTs]);
 

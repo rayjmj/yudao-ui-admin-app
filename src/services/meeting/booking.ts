@@ -16,6 +16,7 @@ export type MeetingBookingVO = {
   repeatEndDate?: string;
   status: number; // 0=已取消 1=已预约 2=已签到 3=已结束
   remark?: string;
+  meetingId?: number; // 关联的线上会议ID，同步创建时有值
   createTime?: string;
 };
 
@@ -48,6 +49,7 @@ export function createBooking(data: {
   repeatType?: number;
   repeatEndDate?: string;
   remark?: string;
+  syncCreateOnline?: boolean; // 同步创建线上会议
 }): Promise<number> {
   return post<number>('/meeting-booking/create', data);
 }
@@ -70,6 +72,7 @@ export type MeetingBookingByRoomVO = {
   startTime: string;
   endTime: string;
   status: number;
+  meetingId?: number; // 关联的线上会议ID
 };
 
 export function listByRoom(params: {

@@ -1,0 +1,180 @@
+/**
+ * 鸿蒙通话/会议 WebView 页
+ * 加载 H5 内联 HTML，使用 LiveKit Web SDK，与 RN 通过 postMessage 通信
+ */
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View,
+  StyleSheet,
+  ActivityIndicator,
+  Text,
+  StatusBar,
+  useWindowDimensions,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { leaveMeeting, leaveGroupCall } from '@/src/services/meeting/online';
+import { endCall } from '@/src/services/im/imCall';
+import { getMeetingCallHtml } from './meetingCallHtml';
+
+type HarmonyCallParams = {
+  type: 'call' | 'meeting';
+  roomName: string;
+  token: string;
+  serverUrl: string;
+  mode: 'audio' | 'video';
+  title?: string;
+  meetingId?: string;
+  callId?: string;
+  conversationId?: string;
+  isGroupCall?: string;
+};
+
+function toWsUrl(url: string): string {
+  let s = (url || '').trim() || 'http://localhost:7880';
+  if (s.startsWith('wss://') || s.startsWith('ws://')) return s;
+  if (s.startsWith('https://')) return 'wss://' + s.slice(8);
+  if (s.startsWith('http://')) return 'ws://' + s.slice(7);
+  return s;
+}
+
+export function HarmonyCallWebViewScreen() {
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const route = useRoute<RouteProp<{ params: HarmonyCallParams }, 'params'>>();
+  const params = (route.params ?? {}) as HarmonyCallParams;
+  const { width } = useWindowDimensions();
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const leavingRef = useRef(false);
+  const webViewRef = useRef<WebView>(null);
+
+  const type = params.type ?? 'meeting';
+  const roomName = params.roomName ?? '';
+  const token = params.token ?? '';
+  const serverUrl = toWsUrl(params.serverUrl ?? '');
+  const mode = (params.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+  const meetingId = params.meetingId ? Number(params.meetingId) : 0;
+  const callId = params.callId ? Number(params.callId) : 0;
+  const isGroup = params.isGroupCall === 'true';
+
+  const handleLeave = useCallback(async () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    try {
+      if (type === 'meeting' && meetingId > 0) {
+        await leaveMeeting(meetingId);
+      } else if (type === 'call' && callId > 0) {
+        if (isGroup) {
+          await leaveGroupCall(callId);
+        } else {
+          await endCall(callId);
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      if ((navigation as any).goBack) (navigation as any).goBack();
+      else navigation.navigate('message' as never);
+    }
+  }, [type, meetingId, callId, isGroup, navigation]);
+
+  const handleMessage = useCallback(
+    (event: { nativeEvent: { data: string } }) => {
+      try {
+        const data = JSON.parse(event.nativeEvent.data);
+        if (data?.type === 'call-ended') {
+          handleLeave();
+        }
+      } catch {
+        // ignore
+      }
+    },
+    [handleLeave]
+  );
+
+  useEffect(() => {
+    if (!roomName || !token) {
+      setError('缺少房间或凭证');
+      setLoading(false);
+    }
+  }, [roomName, token]);
+
+  if (error) {
+    return (
+      <View style={[styles.root, { paddingTop: insets.top }]}>
+        <StatusBar barStyle="light-content" />
+        <View style={styles.center}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  const html = getMeetingCallHtml(roomName, token, serverUrl, mode, params.title);
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar barStyle="light-content" />
+      {loading && (
+        <View style={[styles.loading, { top: insets.top + 20 }]}>
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.loadingText}>连接中…</Text>
+        </View>
+      )}
+      <WebView
+        ref={webViewRef}
+        source={{ html }}
+        style={[styles.webview, { width }]}
+        onLoadEnd={() => setLoading(false)}
+        onError={(e) => {
+          setError(e.nativeEvent?.description ?? '加载失败');
+          setLoading(false);
+        }}
+        onMessage={handleMessage}
+        javaScriptEnabled
+        domStorageEnabled
+        mediaPlaybackRequiresUserAction={false}
+        allowsInlineMediaPlayback
+        scrollEnabled={false}
+        originWhitelist={['*']}
+        mixedContentMode="always"
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#0d1117',
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  errorText: {
+    fontSize: 16,
+    color: '#8b949e',
+    paddingHorizontal: 24,
+  },
+  loading: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.7)',
+    marginTop: 8,
+  },
+  webview: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+});

@@ -4,6 +4,9 @@ export default function ImLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="room/[roomId]" />
+      <Stack.Screen name="call" />
+      <Stack.Screen name="incoming-call" />
+      <Stack.Screen name="group-call-invite" />
       <Stack.Screen name="forward" />
       <Stack.Screen name="group/[roomId]" />
       <Stack.Screen name="group/add-members/[roomId]" />

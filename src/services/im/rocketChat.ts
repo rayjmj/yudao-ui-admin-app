@@ -221,6 +221,7 @@ export interface RcMessage {
   editedAt?: string;
   attachments?: RcAttachment[];
   file?: RcFile;
+  extra?: Record<string, unknown>;
 }
 
 interface HistoryRes {
@@ -299,6 +300,35 @@ export async function sendMessage(roomId: string, text: string): Promise<RcMessa
   return msg;
 }
 
+/**
+ * Send a custom-typed message (e.g. group_call_started) with extra data.
+ * Uses RC's chat.sendMessage with a `t` field for custom message type.
+ */
+export async function sendCustomMessage(
+  roomId: string,
+  type: string,
+  text: string,
+  extra?: Record<string, unknown>,
+): Promise<RcMessage | null> {
+  const previewMap: Record<string, string> = {
+    group_call_started: '[群通话]',
+    group_call_ended: '[群通话结束]',
+    call_started: extra?.mode === 'video' ? '[视频通话]' : '[语音通话]',
+    call_ended: '[通话结束]',
+    call_missed: '[未接来电]',
+    meeting_invite: '[会议邀请]',
+  };
+  const res = await rcProxy<SendMessageRes>('/chat.sendMessage', {
+    method: 'POST',
+    body: { message: { rid: roomId, msg: text || previewMap[type] || `[${type}]`, t: type, extra } },
+  });
+  const msg = res?.message ?? null;
+  if (msg) {
+    notifyMessageSent(roomId, previewMap[type] || text || `[${type}]`, msg.ts).catch(() => {});
+  }
+  return msg;
+}
+
 /** 发送消息后通知后端更新 lastMessage 缓存（列表返回时立即可见） */
 export async function notifyMessageSent(
   roomId: string,
@@ -318,15 +348,12 @@ export async function notifyMessageSent(
   }
 }
 
-/** 撤回/删除消息（仅本人消息可撤回，走后端） */
+/** 删除消息（走后端）；成功返回 true。失败时抛出 Error（message 为后端返回的说明，便于展示给用户） */
 export async function deleteMessage(msgId: string, roomId: string): Promise<boolean> {
-  try {
-    const qs = `msgId=${encodeURIComponent(msgId)}&roomId=${encodeURIComponent(roomId)}`;
-    const res = await post<boolean>(`/system/rocket-chat/message-delete?${qs}`, undefined);
-    return res === true;
-  } catch {
-    return false;
-  }
+  const qs = `msgId=${encodeURIComponent(msgId)}&roomId=${encodeURIComponent(roomId)}`;
+  const res = await post<boolean>(`/system/rocket-chat/message-delete?${qs}`, undefined);
+  if (res === true) return true;
+  throw new Error('DELETE_FAILED');
 }
 
 /** 已读回执项（RC chat.getMessageReadReceipts 返回） */
