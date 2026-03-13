@@ -1,8 +1,15 @@
-# 商业级部署可增加 redis、livekit-egress 等
-# 详见 docs/p3-implementation-guide.md
+# 商业级部署：含 redis 多节点、livekit-egress
+# 详见 docs/livekit-multilang-meeting-design.md
 version: '3.8'
 
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: livekit-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
   livekit-egress:
     image: livekit/egress:latest
     container_name: livekit-egress
@@ -18,12 +25,17 @@ services:
     image: livekit/livekit-server:latest
     container_name: livekit-server
     restart: unless-stopped
+    command: ["--config", "/config/livekit.yaml"]
     environment:
       LIVEKIT_KEYS: "devkey: 4a1a0c9f7d2e4f88b1c3e2d5f7a9c4e0"
       LIVEKIT_PORT: 7880
       LIVEKIT_LOG_LEVEL: info
       LIVEKIT_RTC_UDP_PORT_RANGE: 50000-50050
       LIVEKIT_RTC_TCP_PORT: 7881
+      # 商业级：启用 Redis 后自动切换多节点分布式模式
+      LIVEKIT_REDIS_URL: "redis://redis:6379"
+    depends_on:
+      - redis
     ports:
       - "7880:7880"
       - "7881:7881"

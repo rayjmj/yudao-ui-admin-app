@@ -281,7 +281,15 @@
     "collapseParticipants": "閉じる",
     "noRecordings": "録画ファイルがありません",
     "searchPlaceholder": "会議タイトルで検索",
-    "noSearchResults": "該当する会議がありません"
+    "noSearchResults": "該当する会議がありません",
+    "chat": {
+      "uploadImage": "画像",
+      "uploadFile": "ファイル",
+      "saveToMyCloud": "マイクラウドに保存",
+      "savedToMyCloud": "マイクラウドに保存しました",
+      "fileTooBig": "ファイルが大きすぎます。画像は10MB、ファイルは50MBまで",
+      "file": "ファイル"
+    }
   },
   "notify": {
     "title": "仕事通知",
@@ -290,6 +298,7 @@
     "tabApproval": "承認",
     "tabAttendance": "打刻",
     "tabReport": "レポート",
+    "tabMeeting": "会議",
     "tabOther": "その他",
     "noMessage": "メッセージがありません",
     "noCategoryMessage": "{{label}}はありません",
@@ -565,6 +574,7 @@
     "meetingDetail": "会議詳細",
     "meetingRoom": "会議室",
     "meetingSummary": "会議記録",
+    "meetingSummaryTab": "会議議事録",
     "meetingTranscription": "文字起こし",
     "joinMeeting": "会議に参加",
     "endMeeting": "会議を終了",
@@ -608,6 +618,8 @@
     "noTranscriptions": "文字起こしはありません",
     "noTranscriptionCannotGenerate": "現在、文字起こしがありません。会議で文字起こしを有効にし、内容が記録されてからお試しください。",
     "speaker": "発言者",
+    "speakerView": "スピーカー",
+    "galleryView": "ギャラリー",
     "screenShare": "画面共有",
     "subtitles": "字幕",
     "startMeeting": "会議を開始",
@@ -725,12 +737,12 @@
     "approvalSub": "承認タスク、社内メッセージ",
     "attendance": "出退勤リマインダー",
     "attendanceSub": "出退勤時間前に通知",
-    "reportReceived": "レポート受信",
+    "reportReceived": "レポートリマインダー",
     "reportReceivedSub": "他者からレポートを受信した時",
-    "reportCommented": "レポートへのコメント",
+    "reportCommented": "レポートコメントリマインダー",
     "reportCommentedSub": "自分のレポートにコメントされた時",
-    "meetingRemind": "会議開始リマインダー",
-    "meetingRemindSub": "予定会議の5分前に通知",
+    "meetingRemind": "会議リマインダー",
+    "meetingRemindSub": "会議招待と開始前リマインダー",
     "announcementNews": "お知らせとニュース",
     "announcementNewsSub": "新規お知らせ・ニュースの全員通知",
     "saveFailed": "保存に失敗しました。ネットワークを確認してください"

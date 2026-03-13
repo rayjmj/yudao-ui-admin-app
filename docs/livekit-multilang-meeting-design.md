@@ -462,6 +462,43 @@ CREATE TABLE IF NOT EXISTS `system_im_call` (
 
 ---
 
+### 九点五、商业级百人会议改造（已实现）
+
+#### 配置常量
+
+| 常量 | 值 | 说明 |
+|------|-----|------|
+| MAX_SUBSCRIBED_VIDEOS | 16 | 最大订阅视频轨道数 |
+| MAX_RENDERED_VIDEOS | 16 | 最大渲染视频数 |
+| SPEAKER_THUMBNAIL_COUNT | 9 | 主讲模式缩略图数量 |
+
+#### 客户端（Web + App）
+
+- **选择性订阅**：`autoSubscribe: false`，按优先级订阅：屏幕共享 > 主讲人 > 发言人 > 置顶 > 举手 > 补足至 N
+- **渲染限制**：仅渲染前 K 路，按优先级排序
+- **主讲模式**：主画面 + 缩略图条，支持置顶
+
+#### 服务端
+
+- **参与人分页**：`GET /system/meeting/participants?id=&pageNo=&pageSize=`
+- **聊天限流**：单用户 5 条/秒，单会议 200 条/分钟
+
+#### LiveKit 服务端配置（已实现）
+
+- **room_max_participants**：`livekit-config/livekit.yaml` 中 `room.max_participants: 200`，防止单房间人数超限
+- **docker-compose**：`livekit-server` 通过 `--config /config/livekit.yaml` 加载配置
+
+#### LiveKit 多节点（可选）
+
+- 配置 Redis 后自动切换分布式模式
+- 在 `livekit-config` 中增加 `redis.address`
+
+#### 举手防抖（已实现）
+
+- App：`toggleRaiseHand` 500ms 防抖，减少频繁举手/放下时的 `setAttributes` 调用
+
+---
+
 ### 十、前端路由与页面设计（基于 `yudao-ui-admin-app`）
 
 #### 10.1 路由结构建议

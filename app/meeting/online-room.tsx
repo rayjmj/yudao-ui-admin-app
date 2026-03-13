@@ -33,6 +33,7 @@ import {
   Keyboard,
   ScrollView,
   TouchableOpacity,
+  Image,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -50,15 +51,26 @@ import {
   getRecordingStatus,
   sendMeetingChatMessage,
   getMeetingChatMessages,
+  uploadMeetingChatFile,
 } from '@/src/services/meeting/online';
 import type {
   MeetingTranscriptionResp,
   MeetingChatMessageResp,
 } from '@/src/services/meeting/online';
 import { getUserId } from '@/src/store/auth';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { saveToMyCloud } from '@/src/platform/meetingChatFile';
 
 const isHarmony = (Platform.OS as string) === 'harmony';
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
+const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+/** 商业级：最大订阅/渲染视频数 */
+const MAX_SUBSCRIBED_VIDEOS = 16;
+const MAX_RENDERED_VIDEOS = 16;
+const SPEAKER_THUMBNAIL_COUNT = 9;
 
 function toWsUrl(serverUrl: string): string {
   let s = (serverUrl || '').trim();
@@ -270,8 +282,49 @@ function ParticipantsPanel({
     [meetingId, removing, t]
   );
 
+  const renderParticipant = useCallback(
+    ({ item: p }: { item: any }) => (
+      <View style={[S.panelItem, S.panelItemWithActions]}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+          <IconIon name="person-outline" size={16} color="#fff" />
+          <Text style={S.panelItemText}>{p.identity}</Text>
+          {raisedHandParticipants.has(p.identity) && <Text style={S.raiseHandEmoji}> 🙌</Text>}
+        </View>
+        {isHost && (
+          <View style={S.panelActions}>
+            <Pressable
+              style={S.panelActionBtn}
+              onPress={() => handleMute(p.identity)}
+              disabled={!!muting}
+            >
+              {muting === p.identity ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <IconIon name="mic-off-outline" size={16} color="#fff" />
+              )}
+            </Pressable>
+            <Pressable
+              style={[S.panelActionBtn, S.panelActionBtnDanger]}
+              onPress={() => handleRemove(p.identity)}
+              disabled={!!removing}
+            >
+              {removing === p.identity ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <IconIon name="person-remove-outline" size={16} color="#fff" />
+              )}
+            </Pressable>
+          </View>
+        )}
+      </View>
+    ),
+    [isHost, muting, removing, raisedHandParticipants, handleMute, handleRemove]
+  );
+
+  const panelMaxHeight = SCREEN_HEIGHT * 0.6;
+
   return (
-    <View style={[S.participantsPanel, { top: insets.top + 56 }]}>
+    <View style={[S.participantsPanel, { top: insets.top + 56, maxHeight: panelMaxHeight }]}>
       <Text style={S.panelTitle}>
         {t('im.participants')} ({pCount})
       </Text>
@@ -280,41 +333,17 @@ function ParticipantsPanel({
         <Text style={S.panelItemText}>{localIdentity}</Text>
         {raisedHandParticipants.has(localIdentity) && <Text style={S.raiseHandEmoji}> 🙌</Text>}
       </View>
-      {participants.map((p: any) => (
-        <View key={p.sid} style={[S.panelItem, S.panelItemWithActions]}>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-            <IconIon name="person-outline" size={16} color="#fff" />
-            <Text style={S.panelItemText}>{p.identity}</Text>
-            {raisedHandParticipants.has(p.identity) && <Text style={S.raiseHandEmoji}> 🙌</Text>}
-          </View>
-          {isHost && (
-            <View style={S.panelActions}>
-              <Pressable
-                style={S.panelActionBtn}
-                onPress={() => handleMute(p.identity)}
-                disabled={!!muting}
-              >
-                {muting === p.identity ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <IconIon name="mic-off-outline" size={16} color="#fff" />
-                )}
-              </Pressable>
-              <Pressable
-                style={[S.panelActionBtn, S.panelActionBtnDanger]}
-                onPress={() => handleRemove(p.identity)}
-                disabled={!!removing}
-              >
-                {removing === p.identity ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <IconIon name="person-remove-outline" size={16} color="#fff" />
-                )}
-              </Pressable>
-            </View>
-          )}
-        </View>
-      ))}
+      <FlatList
+        data={participants}
+        keyExtractor={(p) => p.sid}
+        renderItem={renderParticipant}
+        style={S.participantsList}
+        contentContainerStyle={participants.length === 0 ? undefined : S.participantsListContent}
+        showsVerticalScrollIndicator={true}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={5}
+      />
     </View>
   );
 }
@@ -322,10 +351,10 @@ function ParticipantsPanel({
 // ═══════════════════════════════════════
 // RoomContent — rendered inside LiveKitRoom once connected
 // ═══════════════════════════════════════
-function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, isHost }: {
+function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, isHost, hostIdentity }: {
   room: any; title: string; duration: number;
   onEndMeeting: () => void; insets: { top: number; bottom: number };
-  meetingId: number; isHost: boolean;
+  meetingId: number; isHost: boolean; hostIdentity: string | null;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -334,7 +363,7 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
   const lk = getLk()!;
   const { useTracks, VideoTrack, isTrackReference, Track, RoomEvent, AudioSession } = lk;
 
-  const allTracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare]);
+  const allTracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare], { onlySubscribed: true });
   const [muted, setMuted] = useState(false);
   const [camOn, setCamOn] = useState(true);
   const [speaker, setSpeaker] = useState(true);
@@ -353,11 +382,95 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
   const [chatInput, setChatInput] = useState('');
   const [lastReadMessageId, setLastReadMessageId] = useState<number>(0);
   const [chatSending, setChatSending] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [chatFileSaving, setChatFileSaving] = useState<string | null>(null);
   const [showEmojiPanel, setShowEmojiPanel] = useState(false);
   const [raisedHand, setRaisedHand] = useState(false);
   const [raisedHandParticipants, setRaisedHandParticipants] = useState<Set<string>>(new Set());
+  const [pinnedIdentity, setPinnedIdentity] = useState<string | null>(null);
+  const [dominantSpeakerIdentity, setDominantSpeakerIdentity] = useState<string | null>(null);
+  const [layoutMode, setLayoutMode] = useState<'speaker' | 'gallery'>('speaker');
   const chatListRef = useRef<FlatList>(null);
   const facingRef = useRef<'user' | 'environment'>('user');
+  const raiseHandDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** 商业级：计算应订阅视频的 identity 集合 */
+  const getIdentitiesToSubscribeVideo = useCallback(() => {
+    if (!room) return new Set<string>();
+    const want = new Set<string>();
+    const localId = room.localParticipant?.identity;
+    if (localId) want.add(localId);
+    const remotes = Array.from(room.remoteParticipants?.values() ?? []);
+    remotes.forEach((p: any) => {
+      const hasScreen = Array.from(p.videoTrackPublications?.values() ?? []).some(
+        (pub: any) => pub.source === Track.Source.ScreenShare
+      );
+      if (hasScreen) want.add(p.identity);
+    });
+    if (hostIdentity) want.add(hostIdentity);
+    if (dominantSpeakerIdentity) want.add(dominantSpeakerIdentity);
+    if (pinnedIdentity) want.add(pinnedIdentity);
+    remotes.forEach((p: any) => {
+      if (p.attributes?.raiseHand === 'true' || p.attributes?.raisedHand === 'true') want.add(p.identity);
+    });
+    remotes.forEach((p: any) => {
+      if (want.size >= MAX_SUBSCRIBED_VIDEOS) return;
+      if (!want.has(p.identity)) want.add(p.identity);
+    });
+    return want;
+  }, [room, hostIdentity, dominantSpeakerIdentity, pinnedIdentity]);
+
+  const applySelectiveSubscription = useCallback(() => {
+    if (!room) return;
+    const wantVideo = getIdentitiesToSubscribeVideo();
+    const process = (p: any) => {
+      p.audioTrackPublications?.forEach((pub: any) => { try { pub.setSubscribed?.(true); } catch { /* */ } });
+      p.videoTrackPublications?.forEach((pub: any) => {
+        const isScreen = pub.source === Track.Source.ScreenShare;
+        const shouldSub = isScreen || wantVideo.has(p.identity);
+        try { pub.setSubscribed?.(shouldSub); } catch { /* */ }
+      });
+    };
+    if (room.localParticipant) process(room.localParticipant);
+    room.remoteParticipants?.forEach((p: any) => process(p));
+  }, [room, getIdentitiesToSubscribeVideo]);
+
+  useEffect(() => {
+    if (!room) return;
+    const onTrackPublished = (publication: any, participant: any) => {
+      if (!participant || !publication) return;
+      const wantVideo = getIdentitiesToSubscribeVideo();
+      const isVideo = publication.kind === 'video';
+      const isScreen = publication.source === Track.Source.ScreenShare;
+      if (isVideo) {
+        const shouldSub = isScreen || wantVideo.has(participant.identity);
+        try { publication.setSubscribed?.(shouldSub); } catch { /* */ }
+      } else {
+        try { publication.setSubscribed?.(true); } catch { /* */ }
+      }
+    };
+    room.on(RoomEvent.TrackPublished, onTrackPublished);
+    return () => { room.off(RoomEvent.TrackPublished, onTrackPublished); };
+  }, [room, getIdentitiesToSubscribeVideo]);
+
+  useEffect(() => {
+    if (!room) return;
+    applySelectiveSubscription();
+  }, [room, applySelectiveSubscription]);
+
+  useEffect(() => {
+    if (!room) return;
+    const onActiveSpeakers = (speakers: any[]) => {
+      const first = speakers?.[0];
+      setDominantSpeakerIdentity(first?.identity ?? null);
+    };
+    room.on(RoomEvent.ActiveSpeakersChanged, onActiveSpeakers);
+    return () => { room.off(RoomEvent.ActiveSpeakersChanged, onActiveSpeakers); };
+  }, [room]);
+
+  useEffect(() => {
+    applySelectiveSubscription();
+  }, [dominantSpeakerIdentity, pinnedIdentity, raisedHandParticipants, applySelectiveSubscription]);
 
   // ── Poll transcriptions (when agent pushes to callback) ──
   useEffect(() => {
@@ -451,7 +564,7 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
 
   // ── Raise hand (participant attributes) ──
   const isRaised = (p: { identity: string; attributes?: Readonly<Record<string, string>>; metadata?: string }) => {
-    if (p?.attributes?.raisedHand === 'true') return true;
+    if (p?.attributes?.raisedHand === 'true' || p?.attributes?.raiseHand === 'true') return true;
     if (p?.metadata) {
       try {
         const m = JSON.parse(p.metadata) as { raisedHand?: boolean };
@@ -475,7 +588,10 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
   useEffect(() => {
     if (!room) return;
     syncRaisedHand();
-    const onSync = () => syncRaisedHand();
+    const onSync = () => {
+      syncRaisedHand();
+      applySelectiveSubscription();
+    };
     room.on(RoomEvent.ParticipantAttributesChanged, onSync);
     room.on(RoomEvent.ParticipantMetadataChanged, onSync);
     room.on(RoomEvent.ParticipantConnected, onSync);
@@ -486,7 +602,17 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
       room.off(RoomEvent.ParticipantConnected, onSync);
       room.off(RoomEvent.ParticipantDisconnected, onSync);
     };
-  }, [room, RoomEvent, syncRaisedHand]);
+  }, [room, RoomEvent, syncRaisedHand, applySelectiveSubscription]);
+
+  // 举手防抖：组件卸载时清理定时器
+  useEffect(() => {
+    return () => {
+      if (raiseHandDebounceRef.current) {
+        clearTimeout(raiseHandDebounceRef.current);
+        raiseHandDebounceRef.current = null;
+      }
+    };
+  }, []);
 
   // ═══════════ Button handlers ═══════════
 
@@ -593,6 +719,112 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
     setChatInput((prev) => prev + emoji);
   }, []);
 
+  const onUploadProgress = useCallback((loaded: number, total: number) => {
+    if (total > 0) setUploadProgress(Math.round((loaded / total) * 100));
+  }, []);
+
+  const handlePickImage = useCallback(async () => {
+    if (!meetingId || meetingId <= 0 || chatSending) return;
+    setShowEmojiPanel(false);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const a = result.assets[0];
+      const fileSize = (a as { fileSize?: number }).fileSize ?? 0;
+      if (fileSize > MAX_IMAGE_SIZE) {
+        Alert.alert(t('common.tip'), t('meeting.chat.fileTooBig'));
+        return;
+      }
+      setChatSending(true);
+      setUploadProgress(0);
+      const uploadResult = await uploadMeetingChatFile(
+        meetingId,
+        a.uri,
+        a.fileName || 'image.jpg',
+        (a as { mimeType?: string }).mimeType || 'image/jpeg',
+        onUploadProgress
+      );
+      if (!uploadResult) {
+        Alert.alert(t('common.tip'), t('common.failed'));
+        return;
+      }
+      await sendMeetingChatMessage(meetingId, '', {
+        msgType: 'IMAGE',
+        attachmentUrl: uploadResult.url,
+        attachmentName: uploadResult.name,
+        attachmentSize: uploadResult.size,
+        attachmentMime: uploadResult.mimeType,
+      });
+      const list = await getMeetingChatMessages(meetingId, { limit: 100 });
+      setChatMessages(list);
+    } catch {
+      Alert.alert(t('common.tip'), t('common.failed'));
+    } finally {
+      setChatSending(false);
+      setUploadProgress(0);
+    }
+  }, [meetingId, chatSending, onUploadProgress, t]);
+
+  const handlePickFile = useCallback(async () => {
+    if (!meetingId || meetingId <= 0 || chatSending) return;
+    setShowEmojiPanel(false);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.[0]) return;
+      const a = result.assets[0];
+      const fileSize = a.size ?? 0;
+      if (fileSize > MAX_FILE_SIZE) {
+        Alert.alert(t('common.tip'), t('meeting.chat.fileTooBig'));
+        return;
+      }
+      setChatSending(true);
+      setUploadProgress(0);
+      const uploadResult = await uploadMeetingChatFile(
+        meetingId,
+        a.uri,
+        a.name || 'file',
+        a.mimeType || 'application/octet-stream',
+        onUploadProgress
+      );
+      if (!uploadResult) {
+        Alert.alert(t('common.tip'), t('common.failed'));
+        return;
+      }
+      await sendMeetingChatMessage(meetingId, a.name || '', {
+        msgType: 'FILE',
+        attachmentUrl: uploadResult.url,
+        attachmentName: uploadResult.name,
+        attachmentSize: uploadResult.size,
+        attachmentMime: uploadResult.mimeType,
+      });
+      const list = await getMeetingChatMessages(meetingId, { limit: 100 });
+      setChatMessages(list);
+    } catch {
+      Alert.alert(t('common.tip'), t('common.failed'));
+    } finally {
+      setChatSending(false);
+      setUploadProgress(0);
+    }
+  }, [meetingId, chatSending, onUploadProgress, t]);
+
+  const handleSaveToMyCloud = useCallback(async (url: string, fileName: string) => {
+    if (!url || chatFileSaving) return;
+    setChatFileSaving(fileName);
+    try {
+      const result = await saveToMyCloud(url, fileName);
+      if (result.ok) {
+        Alert.alert(t('common.tip'), t('meeting.chat.savedToMyCloud'));
+      } else {
+        Alert.alert(t('common.tip'), result.error);
+      }
+    } finally {
+      setChatFileSaving(null);
+    }
+  }, [chatFileSaving, t]);
+
   const sendChat = useCallback(async () => {
     const text = chatInput.trim();
     if (!text || !meetingId || meetingId <= 0 || chatSending) return;
@@ -612,7 +844,7 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
 
   const chatUnreadCount = chatMessages.filter((m) => m.id > lastReadMessageId).length;
 
-  const toggleRaiseHand = useCallback(async () => {
+  const toggleRaiseHand = useCallback(() => {
     if (!room?.localParticipant) return;
     const next = !raisedHand;
     setRaisedHand(next);
@@ -624,28 +856,33 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
       else nextSet.delete(identity);
       return nextSet;
     });
-    try {
-      if (typeof room.localParticipant.setAttributes === 'function') {
-        await room.localParticipant.setAttributes({ raisedHand: next ? 'true' : '' });
-      } else if (typeof room.localParticipant.setMetadata === 'function') {
-        await room.localParticipant.setMetadata(JSON.stringify({ raisedHand: next }));
+    // 举手防抖：500ms 后同步到服务端，减少频繁举手/放下
+    if (raiseHandDebounceRef.current) clearTimeout(raiseHandDebounceRef.current);
+    raiseHandDebounceRef.current = setTimeout(async () => {
+      raiseHandDebounceRef.current = null;
+      try {
+        if (typeof room.localParticipant.setAttributes === 'function') {
+          await room.localParticipant.setAttributes({ raisedHand: next ? 'true' : '' });
+        } else if (typeof room.localParticipant.setMetadata === 'function') {
+          await room.localParticipant.setMetadata(JSON.stringify({ raisedHand: next }));
+        }
+      } catch (e: any) {
+        setRaisedHand(next ? false : true);
+        setRaisedHandParticipants((prev) => {
+          const identity = room.localParticipant?.identity;
+          if (!identity) return prev;
+          const nextSet = new Set(prev);
+          if (next) nextSet.delete(identity);
+          else nextSet.add(identity);
+          return nextSet;
+        });
+        const msg = e?.message ?? t('common.failed');
+        const hint = /permission|metadata|unauthorized/i.test(String(msg))
+          ? '\n' + t('im.raiseHandHint')
+          : '';
+        Alert.alert('', t('im.raiseHand') + ': ' + msg + hint);
       }
-    } catch (e: any) {
-      setRaisedHand(next ? false : true);
-      setRaisedHandParticipants((prev) => {
-        const identity = room.localParticipant?.identity;
-        if (!identity) return prev;
-        const nextSet = new Set(prev);
-        if (next) nextSet.delete(identity);
-        else nextSet.add(identity);
-        return nextSet;
-      });
-      const msg = e?.message ?? t('common.failed');
-      const hint = /permission|metadata|unauthorized/i.test(String(msg))
-        ? '\n' + t('im.raiseHandHint')
-        : '';
-      Alert.alert('', t('im.raiseHand') + ': ' + msg + hint);
-    }
+    }, 500);
   }, [room, raisedHand, t]);
 
   const handleInvite = useCallback(() => {
@@ -668,9 +905,23 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
     ? Array.from(room.remoteParticipants.values())
     : [];
 
-  const displayTracks = [...screenTracks, ...cameraTracks];
+  const priority = (tr: any) => {
+    const identity = tr?.participant?.identity;
+    const isScreen = tr?.source === Track.Source.ScreenShare;
+    if (isScreen) return 0;
+    if (identity === pinnedIdentity) return 1;
+    if (identity === hostIdentity) return 2;
+    if (identity === dominantSpeakerIdentity) return 3;
+    if (raisedHandParticipants.has(identity)) return 4;
+    return 5;
+  };
+  const sorted = [...screenTracks, ...cameraTracks].sort((a, b) => priority(a) - priority(b));
+  const displayTracks = sorted.slice(0, MAX_RENDERED_VIDEOS);
+  const mainTrack = displayTracks[0];
+  const thumbnailTracks = displayTracks.slice(1, 1 + SPEAKER_THUMBNAIL_COUNT);
   const gridCols = displayTracks.length <= 1 ? 1 : displayTracks.length <= 4 ? 2 : 3;
   const tileSize = (SCREEN_WIDTH - 16) / gridCols - 8;
+  const showLayoutToggle = displayTracks.length > 1;
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -695,22 +946,61 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
         </View>
       </View>
 
-      {/* Raised hand banner — 始终显示谁举手了 */}
+      {/* Raised hand — 悬浮显示，不挤占视频区域 */}
       {raisedHandParticipants.size > 0 && (
-        <View style={S.raisedHandBanner}>
-          <IconIon name="hand-left-outline" size={18} color="#facc15" />
-          <Text style={S.raisedHandBannerText}>
+        <View style={[S.raisedHandBanner, { top: insets.top + 52 }]}>
+          <IconIon name="hand-left-outline" size={16} color="#facc15" />
+          <Text style={S.raisedHandBannerText} numberOfLines={1}>
             {Array.from(raisedHandParticipants).join(', ')} {t('im.raisedHandList')}
           </Text>
         </View>
       )}
 
-      {/* Video grid */}
+      {/* Video area: speaker (main+thumbnails) or gallery (grid) */}
       <View style={S.videoGrid}>
         {displayTracks.length === 0 ? (
           <View style={S.noVideoWrap}>
             <IconIon name="videocam-off-outline" size={48} color="#666" />
             <Text style={S.noVideoText}>{t('im.participantCount', { n: pCount })}</Text>
+          </View>
+        ) : layoutMode === 'speaker' && displayTracks.length > 1 ? (
+          <View style={S.speakerLayout}>
+            <View style={S.speakerMain}>
+              {mainTrack && isTrackReference(mainTrack) && (
+                <>
+                  <VideoTrack trackRef={mainTrack} style={StyleSheet.absoluteFill} />
+                  <View style={S.videoLabel}>
+                    <Text style={S.videoLabelText} numberOfLines={1}>
+                      {(mainTrack as any).participant?.identity}
+                      {raisedHandParticipants.has((mainTrack as any).participant?.identity) ? ' 🙌' : ''}
+                    </Text>
+                  </View>
+                </>
+              )}
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.thumbnailStrip} contentContainerStyle={S.thumbnailStripContent}>
+              {thumbnailTracks.map((trackRef, i) => {
+                if (!isTrackReference(trackRef)) return null;
+                const identity = (trackRef as any).participant?.identity ?? '';
+                const src = (trackRef as any).source ?? '';
+                const isScreen = src === Track.Source.ScreenShare;
+                const isPinned = identity === pinnedIdentity;
+                return (
+                  <Pressable
+                    key={`${identity}-${src}-${i}`}
+                    style={[S.thumbnailTile, isPinned && S.thumbnailTilePinned]}
+                    onPress={() => setPinnedIdentity((prev) => (prev === identity ? null : identity))}
+                  >
+                    <VideoTrack trackRef={trackRef} style={StyleSheet.absoluteFill} />
+                    <View style={S.videoLabel}>
+                      {isScreen && <IconIon name="desktop-outline" size={10} color="#fff" style={{ marginRight: 2 }} />}
+                      <Text style={S.videoLabelText} numberOfLines={1}>{identity}</Text>
+                      {raisedHandParticipants.has(identity) && <Text style={S.raiseHandEmoji}> 🙌</Text>}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
         ) : (
           <FlatList
@@ -725,14 +1015,17 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
               const isScreen = (trackRef as { source: string }).source === Track.Source.ScreenShare;
               const isRaised = raisedHandParticipants.has(identity);
               return (
-                <View style={[S.videoTile, { width: tileSize, height: tileSize * 0.75 }]}>
+                <Pressable
+                  style={[S.videoTile, { width: tileSize, height: tileSize * 0.75 }]}
+                  onPress={() => layoutMode === 'gallery' && setPinnedIdentity((prev) => (prev === identity ? null : identity))}
+                >
                   <VideoTrack trackRef={trackRef} style={StyleSheet.absoluteFill} />
                   <View style={S.videoLabel}>
                     {isScreen && <IconIon name="desktop-outline" size={10} color="#fff" style={{ marginRight: 3 }} />}
                     <Text style={S.videoLabelText} numberOfLines={1}>{identity}</Text>
                     {isRaised && <Text style={S.raiseHandEmoji}> 🙌</Text>}
                   </View>
-                </View>
+                </Pressable>
               );
             }}
           />
@@ -782,6 +1075,14 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
           <Ctrl icon={camOn ? 'videocam' : 'videocam-off'} label={camOn ? t('im.cameraOff') : t('im.cameraOn')} active={!camOn} onPress={toggleCam} />
           <Ctrl icon={screenSharing ? 'stop-circle-outline' : 'share-outline'} label={t('im.screenShare')} active={screenSharing} onPress={toggleScreenShare} />
           <Ctrl icon="person-add-outline" label={t('im.invite')} onPress={handleInvite} />
+          {showLayoutToggle && (
+            <Ctrl
+              icon={layoutMode === 'speaker' ? 'grid-outline' : 'videocam-outline'}
+              label={layoutMode === 'speaker' ? t('meeting.galleryView') : t('meeting.speakerView')}
+              active={layoutMode === 'gallery'}
+              onPress={() => setLayoutMode((m) => (m === 'speaker' ? 'gallery' : 'speaker'))}
+            />
+          )}
           <Ctrl
             icon="ellipsis-horizontal"
             label={t('im.more')}
@@ -923,11 +1224,70 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
               renderItem={({ item }) => (
                 <View style={S.chatBubble}>
                   <Text style={S.chatBubbleSender}>{item.senderName || String(item.senderId)}</Text>
-                  <Text style={S.chatBubbleContent}>{item.content}</Text>
+                  {item.msgType === 'IMAGE' && item.attachmentUrl ? (
+                    <>
+                      <Image
+                        source={{ uri: item.attachmentUrl }}
+                        style={S.chatBubbleImage}
+                        resizeMode="cover"
+                      />
+                      {item.content ? <Text style={S.chatBubbleContent}>{item.content}</Text> : null}
+                      <Pressable
+                        style={S.chatSaveBtn}
+                        onPress={() => handleSaveToMyCloud(item.attachmentUrl!, item.attachmentName || 'image.jpg')}
+                        disabled={!!chatFileSaving}
+                      >
+                        <IconIon name="cloud-upload-outline" size={16} color="#7dd3fc" />
+                        <Text style={S.chatSaveBtnText}>
+                          {chatFileSaving === (item.attachmentName || 'image.jpg')
+                            ? t('common.loading')
+                            : t('meeting.chat.saveToMyCloud')}
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : item.msgType === 'FILE' && item.attachmentUrl ? (
+                    <>
+                      <Pressable
+                        style={S.chatFileRow}
+                        onPress={() => handleSaveToMyCloud(item.attachmentUrl!, item.attachmentName || 'file')}
+                        disabled={!!chatFileSaving}
+                      >
+                        <IconIon name="document-outline" size={24} color="#7dd3fc" />
+                        <Text style={S.chatFileLabel} numberOfLines={1}>
+                          {item.attachmentName || item.content || t('meeting.chat.file')}
+                        </Text>
+                        <Text style={S.chatSaveBtnText}>
+                          {chatFileSaving === (item.attachmentName || 'file')
+                            ? t('common.loading')
+                            : t('meeting.chat.saveToMyCloud')}
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : (
+                    <Text style={S.chatBubbleContent}>{item.content}</Text>
+                  )}
                 </View>
               )}
             />
             <View style={S.chatInputRow}>
+              <TouchableOpacity
+                style={S.chatEmojiBtn}
+                onPress={handlePickImage}
+                activeOpacity={0.6}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                disabled={chatSending}
+              >
+                <IconIon name="image-outline" size={24} color="#888" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={S.chatEmojiBtn}
+                onPress={handlePickFile}
+                activeOpacity={0.6}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                disabled={chatSending}
+              >
+                <IconIon name="document-outline" size={24} color="#888" />
+              </TouchableOpacity>
               <TouchableOpacity
                 style={S.chatEmojiBtn}
                 onPress={() => setShowEmojiPanel((p) => !p)}
@@ -958,7 +1318,13 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
                 disabled={!chatInput.trim() || chatSending}
               >
                 {chatSending ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <View style={S.chatSendProgress}>
+                    {uploadProgress > 0 && uploadProgress < 100 ? (
+                      <Text style={S.chatSendProgressText}>{uploadProgress}%</Text>
+                    ) : (
+                      <ActivityIndicator size="small" color="#fff" />
+                    )}
+                  </View>
                 ) : (
                   <IconIon name="send" size={20} color="#fff" />
                 )}
@@ -1018,6 +1384,7 @@ export default function OnlineMeetingRoomScreen() {
   const [err, setErr] = useState<string | null>(null);
   const [audioReady, setAudioReady] = useState(false);
   const [isHost, setIsHost] = useState(false);
+  const [hostIdentity, setHostIdentity] = useState<string | null>(null);
   const roomRef = useRef<any>(null);
   const durRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioRef = useRef(false);
@@ -1034,12 +1401,15 @@ export default function OnlineMeetingRoomScreen() {
     });
   }
 
-  // Fetch meeting to determine host
+  // Fetch meeting to determine host and hostIdentity for selective subscription
   useEffect(() => {
     if (meetingId <= 0) return;
     getMeeting(meetingId)
-      .then((m) => setIsHost(m.organizerId === getUserId()))
-      .catch(() => setIsHost(false));
+      .then((m) => {
+        setIsHost(m.organizerId === getUserId());
+        setHostIdentity(m.organizerId ? `admin:${m.organizerId}` : null);
+      })
+      .catch(() => { setIsHost(false); setHostIdentity(null); });
   }, [meetingId]);
 
   // Duration timer
@@ -1186,6 +1556,7 @@ export default function OnlineMeetingRoomScreen() {
         connect={true}
         audio={roomReady}
         video={roomReady}
+        connectOptions={{ autoSubscribe: false }}
         onConnected={onLkConnected}
         onDisconnected={onLkDisconnected}
         onError={onLkError}
@@ -1199,6 +1570,7 @@ export default function OnlineMeetingRoomScreen() {
             insets={insets}
             meetingId={meetingId}
             isHost={isHost}
+            hostIdentity={hostIdentity}
           />
         ) : null}
       </LiveKitRoom>
@@ -1261,6 +1633,12 @@ const S = StyleSheet.create({
 
   videoGrid: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   gridContent: { padding: 8, gap: 8 },
+  speakerLayout: { flex: 1, padding: 8 },
+  speakerMain: { flex: 1, borderRadius: 8, overflow: 'hidden', backgroundColor: '#222', marginBottom: 8 },
+  thumbnailStrip: { maxHeight: 100 },
+  thumbnailStripContent: { flexDirection: 'row', gap: 8, paddingHorizontal: 8 },
+  thumbnailTile: { width: 80, height: 60, borderRadius: 6, overflow: 'hidden', backgroundColor: '#333' },
+  thumbnailTilePinned: { borderWidth: 2, borderColor: '#4ade80' },
   videoTile: { borderRadius: 8, overflow: 'hidden', backgroundColor: '#222', margin: 4 },
   videoLabel: {
     position: 'absolute', bottom: 4, left: 4,
@@ -1272,23 +1650,26 @@ const S = StyleSheet.create({
   noVideoWrap: { alignItems: 'center', justifyContent: 'center' },
   noVideoText: { marginTop: 12, fontSize: 14, color: '#666' },
   raisedHandBanner: {
+    position: 'absolute',
+    left: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: 'rgba(250,204,21,0.2)',
-    marginHorizontal: 12,
-    marginBottom: 8,
-    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    borderRadius: 20,
+    zIndex: 10,
+    maxWidth: SCREEN_WIDTH - 80,
   },
-  raisedHandBannerText: { fontSize: 13, color: '#facc15', fontWeight: '500' },
+  raisedHandBannerText: { fontSize: 12, color: '#facc15', fontWeight: '500' },
 
   participantsPanel: {
     position: 'absolute', right: 12, width: 200,
     backgroundColor: 'rgba(0,0,0,0.85)', borderRadius: 12, padding: 12,
   },
+  participantsList: { flex: 1, minHeight: 0 },
+  participantsListContent: { paddingBottom: 8 },
   panelTitle: { fontSize: 14, fontWeight: '600', color: '#fff', marginBottom: 8 },
   panelItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   panelItemWithActions: { justifyContent: 'space-between' },
@@ -1411,6 +1792,19 @@ const S = StyleSheet.create({
   },
   chatBubbleSender: { fontSize: 12, color: '#7dd3fc', marginBottom: 4 },
   chatBubbleContent: { fontSize: 15, color: '#fff' },
+  chatBubbleImage: { width: 160, height: 120, borderRadius: 8, marginVertical: 4 },
+  chatFileRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', marginTop: 4,
+  },
+  chatFileLabel: { flex: 1, fontSize: 14, color: '#fff' },
+  chatSaveBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8,
+    backgroundColor: 'rgba(125,211,252,0.2)', borderRadius: 8,
+  },
+  chatSaveBtnText: { fontSize: 12, color: '#7dd3fc' },
+  chatSendProgress: { minWidth: 24, alignItems: 'center' },
+  chatSendProgressText: { fontSize: 10, color: '#fff' },
   chatInputRow: {
     flexDirection: 'row', alignItems: 'flex-end', padding: 12, gap: 8,
     borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)',

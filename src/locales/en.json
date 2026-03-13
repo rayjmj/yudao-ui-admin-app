@@ -281,7 +281,15 @@
     "collapseParticipants": "Collapse",
     "noRecordings": "No recordings yet",
     "searchPlaceholder": "Search meeting title",
-    "noSearchResults": "No matching meetings found"
+    "noSearchResults": "No matching meetings found",
+    "chat": {
+      "uploadImage": "Image",
+      "uploadFile": "File",
+      "saveToMyCloud": "Save to My Cloud",
+      "savedToMyCloud": "Saved to My Cloud",
+      "fileTooBig": "File too large. Image max 10MB, file max 50MB",
+      "file": "File"
+    }
   },
   "notify": {
     "title": "Work notifications",
@@ -290,6 +298,7 @@
     "tabApproval": "Approval",
     "tabAttendance": "Attendance",
     "tabReport": "Report",
+    "tabMeeting": "Meeting",
     "tabOther": "Other",
     "noMessage": "No messages",
     "noCategoryMessage": "No {{label}} messages",
@@ -565,6 +574,7 @@
     "meetingDetail": "Meeting Record Detail",
     "meetingRoom": "Meeting Room",
     "meetingSummary": "Meeting Record",
+    "meetingSummaryTab": "Meeting Minutes",
     "meetingTranscription": "Transcription",
     "joinMeeting": "Join Meeting",
     "endMeeting": "End Meeting",
@@ -608,6 +618,8 @@
     "noTranscriptions": "No transcriptions",
     "noTranscriptionCannotGenerate": "No transcription records yet. Please ensure the meeting has transcription enabled and content before generating.",
     "speaker": "Speaker",
+    "speakerView": "Speaker",
+    "galleryView": "Gallery",
     "screenShare": "Share Screen",
     "subtitles": "Subtitles",
     "startMeeting": "Start Meeting",
@@ -725,12 +737,12 @@
     "approvalSub": "Approval tasks, in-app messages",
     "attendance": "Attendance Reminders",
     "attendanceSub": "Before clock-in/out time",
-    "reportReceived": "Reports Received",
+    "reportReceived": "Report Reminder",
     "reportReceivedSub": "When others send me reports",
-    "reportCommented": "Report Comments",
+    "reportCommented": "Report Comment Reminder",
     "reportCommentedSub": "When my reports are commented",
     "meetingRemind": "Meeting Reminder",
-    "meetingRemindSub": "5 minutes before scheduled meeting",
+    "meetingRemindSub": "Meeting invitations and reminders before start",
     "announcementNews": "Announcements & News",
     "announcementNewsSub": "New announcements and news",
     "saveFailed": "Save failed, please check network"

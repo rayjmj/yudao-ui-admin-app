@@ -29,6 +29,7 @@ export function navigateFromNotificationExtras(extras: Record<string, unknown>):
   const name = (extras?.name as string) || '会话';
   const roomType = (extras?.type as string) || 'd';
   const reportId = extras?.reportId as string | undefined;
+  const meetingId = extras?.meetingId as string | number | undefined;
   const meetingRoomId = extras?.meetingRoomId as string | undefined;
   const announcementId = extras?.announcementId as string | undefined;
   const newsId = extras?.newsId as string | undefined;
@@ -43,6 +44,10 @@ export function navigateFromNotificationExtras(extras: Record<string, unknown>):
   }
   if (reportId) {
     nav.navigate('report' as never, { screen: 'report-detail', params: { id: reportId } } as never);
+    return;
+  }
+  if (meetingId != null && Number(meetingId) > 0) {
+    nav.navigate('meeting-online-detail' as never, { id: String(meetingId) } as never);
     return;
   }
   if (meetingRoomId) {

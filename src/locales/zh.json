@@ -281,7 +281,15 @@
     "collapseParticipants": "收起",
     "noRecordings": "暂无录制文件",
     "searchPlaceholder": "搜索会议标题",
-    "noSearchResults": "未找到匹配的会议"
+    "noSearchResults": "未找到匹配的会议",
+    "chat": {
+      "uploadImage": "图片",
+      "uploadFile": "文件",
+      "saveToMyCloud": "保存到我的云盘",
+      "savedToMyCloud": "已保存到我的云盘",
+      "fileTooBig": "文件过大，图片限 10MB、文件限 50MB",
+      "file": "文件"
+    }
   },
   "notify": {
     "title": "工作通知",
@@ -290,6 +298,7 @@
     "tabApproval": "审批",
     "tabAttendance": "打卡",
     "tabReport": "汇报",
+    "tabMeeting": "会议",
     "tabOther": "其他",
     "noMessage": "暂无消息",
     "noCategoryMessage": "暂无{{label}}类消息",
@@ -565,6 +574,7 @@
     "meetingDetail": "会议详情",
     "meetingRoom": "会议室",
     "meetingSummary": "会议记录",
+    "meetingSummaryTab": "会议纪要",
     "meetingTranscription": "会议转写",
     "joinMeeting": "加入会议",
     "endMeeting": "结束会议",
@@ -608,6 +618,8 @@
     "noTranscriptions": "暂无转写记录",
     "noTranscriptionCannotGenerate": "当前会议暂无转写记录，无法生成有效纪要。请确保会议已开启转写并产生内容后再试。",
     "speaker": "发言人",
+    "speakerView": "主讲",
+    "galleryView": "画廊",
     "screenShare": "共享屏幕",
     "subtitles": "字幕",
     "startMeeting": "发起会议",
@@ -725,12 +737,12 @@
     "approvalSub": "审批待办、站内信提醒",
     "attendance": "上下班打卡提醒",
     "attendanceSub": "上班/下班时间前推送",
-    "reportReceived": "收到汇报",
+    "reportReceived": "汇报提醒",
     "reportReceivedSub": "他人发给我汇报时",
-    "reportCommented": "我的汇报被评论",
+    "reportCommented": "汇报评论提醒",
     "reportCommentedSub": "我提交的汇报被他人评论时",
-    "meetingRemind": "会议开始前提醒",
-    "meetingRemindSub": "预约会议开始前 5 分钟",
+    "meetingRemind": "会议提醒",
+    "meetingRemindSub": "会议邀请、预约会议开始前提醒",
     "announcementNews": "新公告和新闻",
     "announcementNewsSub": "新公告、新闻发布时全员通知",
     "saveFailed": "保存失败，请检查网络"

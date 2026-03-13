@@ -19,6 +19,7 @@ import {
   updateAllNotifyMessageRead,
   parseNotifyBpmParams,
   parseNotifyReportParams,
+  parseNotifyMeetingParams,
   getNotifyCategory,
   isApprovalCompleted,
   formatNotifyContent,
@@ -31,6 +32,7 @@ const TABS: { key: 'all' | NotifyCategory; i18nKey: string }[] = [
   { key: 'approval', i18nKey: 'notify.tabApproval' },
   { key: 'attendance', i18nKey: 'notify.tabAttendance' },
   { key: 'report', i18nKey: 'notify.tabReport' },
+  { key: 'meeting', i18nKey: 'notify.tabMeeting' },
   { key: 'other', i18nKey: 'notify.tabOther' },
 ];
 
@@ -38,6 +40,7 @@ const CATEGORY_LABEL_KEYS: Record<NotifyCategory, string> = {
   approval: 'notify.tabApproval',
   attendance: 'notify.tabAttendance',
   report: 'notify.tabReport',
+  meeting: 'notify.tabMeeting',
   other: 'notify.tabOther',
 };
 
@@ -46,6 +49,7 @@ const TAG_STYLES: Record<NotifyCategory, { bg: string; text: string }> = {
   approval: { bg: '#e8f4ff', text: '#1890ff' },
   attendance: { bg: '#e6f7ed', text: Theme.primary },
   report: { bg: '#fff7e6', text: '#fa8c16' },
+  meeting: { bg: '#e6f7ff', text: '#1890ff' },
   other: { bg: '#f5f5f5', text: Theme.textSecondary },
 };
 
@@ -109,6 +113,7 @@ export default function NotifyListScreen() {
     const approval: NotifyMessageVO[] = [];
     const attendance: NotifyMessageVO[] = [];
     const report: NotifyMessageVO[] = [];
+    const meeting: NotifyMessageVO[] = [];
     const other: NotifyMessageVO[] = [];
     list.forEach((msg) => {
       const cat = getNotifyCategory(msg);
@@ -122,6 +127,9 @@ export default function NotifyListScreen() {
         case 'report':
           report.push(msg);
           break;
+        case 'meeting':
+          meeting.push(msg);
+          break;
         default:
           other.push(msg);
       }
@@ -131,6 +139,7 @@ export default function NotifyListScreen() {
       approval: approval.length,
       attendance: attendance.length,
       report: report.length,
+      meeting: meeting.length,
       other: other.length,
     };
     const tabKey = TABS[activeTab]?.key ?? 'all';
@@ -143,9 +152,11 @@ export default function NotifyListScreen() {
             ? attendance
             : tabKey === 'report'
               ? report
-              : tabKey === 'other'
-                ? other
-                : [];
+              : tabKey === 'meeting'
+                ? meeting
+                : tabKey === 'other'
+                  ? other
+                  : [];
     return { counts, filteredList: filtered };
   }, [list, activeTab]);
 
@@ -153,6 +164,7 @@ export default function NotifyListScreen() {
     const category = getNotifyCategory(item);
     const bpm = parseNotifyBpmParams(item);
     const reportId = parseNotifyReportParams(item);
+    const meetingId = parseNotifyMeetingParams(item);
 
     if (bpm) {
       router.push({
@@ -163,6 +175,10 @@ export default function NotifyListScreen() {
     }
     if (reportId) {
       router.push(`/report/detail/${reportId}` as any);
+      return;
+    }
+    if (meetingId) {
+      router.push({ pathname: '/meeting/online-detail', params: { id: String(meetingId) } });
       return;
     }
     if (category === 'attendance') {

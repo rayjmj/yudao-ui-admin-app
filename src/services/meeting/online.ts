@@ -3,6 +3,9 @@
  * 对接后端 /system/meeting/* 接口
  * 兼容后端 snake_case (start_time/end_time) 与 camelCase (startTime/endTime)
  */
+import { Platform } from 'react-native';
+import { config } from '@/src/config';
+import { getToken, getTenantId } from '@/src/store/auth';
 import { get, post, put } from '../api';
 
 /** 从原始响应中提取字段，兼容 snake_case 与 camelCase */
@@ -348,18 +351,104 @@ export interface MeetingChatMessageResp {
   msgType?: string;
   createTime: string;
   isPrivate?: boolean;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  attachmentSize?: number;
+  attachmentMime?: string;
+}
+
+export interface MeetingChatUploadResult {
+  url: string;
+  name: string;
+  size: number;
+  mimeType: string;
+}
+
+export type MeetingChatUploadProgressCallback = (loaded: number, total: number) => void;
+
+/**
+ * 上传会议聊天附件到后端
+ * @returns 附件信息，用于 sendMeetingChatMessage 的 attachment 参数
+ */
+export async function uploadMeetingChatFile(
+  meetingId: number,
+  fileUri: string,
+  fileName: string,
+  mimeType: string,
+  onProgress?: MeetingChatUploadProgressCallback
+): Promise<MeetingChatUploadResult | null> {
+  const formData = new FormData();
+  formData.append('file', {
+    uri: fileUri,
+    name: fileName,
+    type: mimeType,
+  } as unknown as Blob);
+  formData.append('meetingId', String(meetingId));
+
+  const url = `${config.API_BASE_URL}/system/meeting/chat/upload`;
+  const headers: Record<string, string> = { 'X-Platform': Platform.OS };
+  const t = getToken();
+  if (t) headers['Authorization'] = `Bearer ${t}`;
+  const tid = getTenantId();
+  if (tid) headers['tenant-id'] = tid;
+
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    if (onProgress) {
+      xhr.upload.addEventListener('progress', (e) => {
+        onProgress(e.loaded, e.lengthComputable ? e.total : 0);
+      });
+    }
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status >= 300) {
+        resolve(null);
+        return;
+      }
+      try {
+        const json = JSON.parse(xhr.responseText) as { code?: number; data?: MeetingChatUploadResult };
+        const data = json?.data;
+        if (data?.url && data?.name != null) {
+          resolve({
+            url: data.url,
+            name: data.name,
+            size: data.size ?? 0,
+            mimeType: data.mimeType ?? mimeType,
+          });
+        } else {
+          resolve(null);
+        }
+      } catch {
+        resolve(null);
+      }
+    };
+    xhr.onerror = () => resolve(null);
+    xhr.send(formData as unknown as XMLHttpRequestBodyInit);
+  });
 }
 
 export async function sendMeetingChatMessage(
   meetingId: number,
   content: string,
-  options?: { msgType?: string; targetUserId?: number }
+  options?: {
+    msgType?: string;
+    targetUserId?: number;
+    attachmentUrl?: string;
+    attachmentName?: string;
+    attachmentSize?: number;
+    attachmentMime?: string;
+  }
 ): Promise<number> {
   const raw = await post<number | { id?: number }>('/system/meeting/chat/send', {
     meetingId,
     content,
     msgType: options?.msgType ?? 'TEXT',
     targetUserId: options?.targetUserId ?? undefined,
+    attachmentUrl: options?.attachmentUrl ?? undefined,
+    attachmentName: options?.attachmentName ?? undefined,
+    attachmentSize: options?.attachmentSize ?? undefined,
+    attachmentMime: options?.attachmentMime ?? undefined,
   });
   return typeof raw === 'number' ? raw : (raw?.id ?? 0);
 }
@@ -388,6 +477,10 @@ export async function getMeetingChatMessages(
       msgType: r.msgType != null ? String(r.msgType) : (r.msg_type != null ? String(r.msg_type) : undefined),
       createTime: r.createTime != null ? String(r.createTime) : (r.create_time != null ? String(r.create_time) : ''),
       isPrivate: r.isPrivate ?? r.is_private,
+      attachmentUrl: r.attachmentUrl != null ? String(r.attachmentUrl) : (r.attachment_url != null ? String(r.attachment_url) : undefined),
+      attachmentName: r.attachmentName != null ? String(r.attachmentName) : (r.attachment_name != null ? String(r.attachment_name) : undefined),
+      attachmentSize: r.attachmentSize != null ? Number(r.attachmentSize) : (r.attachment_size != null ? Number(r.attachment_size) : undefined),
+      attachmentMime: r.attachmentMime != null ? String(r.attachmentMime) : (r.attachment_mime != null ? String(r.attachment_mime) : undefined),
     } as MeetingChatMessageResp;
   });
 }

@@ -77,6 +77,17 @@ function navigateToApprovalFromExtras(extras: Record<string, unknown> | undefine
   }
 }
 
+/** 从扩展数据中解析并跳转会议详情 */
+function navigateToMeetingFromExtras(extras: Record<string, unknown> | undefined) {
+  const meetingId = extras?.meetingId as string | number | undefined;
+  if (meetingId != null && Number(meetingId) > 0) {
+    router.push({
+      pathname: '/meeting/online-detail',
+      params: { id: String(meetingId) },
+    });
+  }
+}
+
 /** 从扩展数据中解析并跳转 IM 聊天室（RC Push Gateway 推送点击） */
 function navigateToImRoomFromExtras(extras: Record<string, unknown> | undefined) {
   const rid = extras?.rid as string | undefined;
@@ -196,6 +207,8 @@ export function addNotificationResponseListener(): () => void {
         }
       }
       navigateToImRoomFromExtras(extras);
+    } else if (data?.meetingId != null) {
+      navigateToMeetingFromExtras(data);
     } else {
       navigateToApprovalFromExtras(data);
     }
@@ -243,6 +256,8 @@ export function addAliyunNotificationOpenListener(): () => void {
           }
         }
         navigateToImRoomFromExtras(resolved);
+      } else if (extras.meetingId != null) {
+        navigateToMeetingFromExtras(extras);
       } else {
         navigateToApprovalFromExtras(extras);
       }

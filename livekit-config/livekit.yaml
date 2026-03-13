@@ -1,0 +1,7 @@
+# LiveKit 服务端配置（商业级）
+# 挂载到容器 /config，通过 --config /config/livekit.yaml 加载
+# 与 docker-compose 中的 env 互补：env 优先，此处补充 room 等默认值
+
+room:
+  # 单房间最大参与人数，防止超限（0=无限制）
+  max_participants: 200

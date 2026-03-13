@@ -42,32 +42,39 @@ export default function OnlineMeetingSummaryScreen() {
   const [summaries, setSummaries] = useState<MeetingSummaryResp[]>([]);
   const [transcriptions, setTranscriptions] = useState<MeetingTranscriptionResp[]>([]);
   const [recordings, setRecordings] = useState<MeetingRecordingVO[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+  const [loadingTranscription, setLoadingTranscription] = useState(false);
+  const [loadingRecordings, setLoadingRecordings] = useState(false);
+  const [loadedSummary, setLoadedSummary] = useState(false);
+  const [loadedTranscription, setLoadedTranscription] = useState(false);
+  const [loadedRecordings, setLoadedRecordings] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [tab, setTab] = useState<'summary' | 'transcription' | 'recordings'>('summary');
   const [selectedLang, setSelectedLang] = useState<string>('');
 
-  const fetchData = useCallback(async () => {
-    if (!meetingId) return;
+  const isEmptyPlaceholder = useCallback((x: MeetingSummaryResp) => {
+    const hasReal = (x.decisions || x.actionItems)?.trim?.();
+    if (hasReal) return false;
+    const sum = (x.summary || '').trim();
+    if (!sum) return true;
+    return /共0条转写|0\s*transcription|0件の文字起こし/i.test(sum);
+  }, []);
+
+  const fetchSummaryTab = useCallback(async (force = false) => {
+    if (!meetingId || (loadingSummary && !force)) return;
+    setLoadingSummary(true);
+    if (force) setRefreshing(true);
     try {
-      const [s, tr, recs] = await Promise.all([
+      const [s, tr] = await Promise.all([
         getMeetingSummaries(meetingId),
         getTranscriptions(meetingId),
-        getMeetingRecordings(meetingId).catch(() => []),
       ]);
-      // 过滤：1) 完全空记录 2) 仅有「共0条转写」占位文案的无意义记录
-      const isEmptyPlaceholder = (x: MeetingSummaryResp) => {
-        const hasReal = (x.decisions || x.actionItems)?.trim?.();
-        if (hasReal) return false;
-        const sum = (x.summary || '').trim();
-        if (!sum) return true;
-        return /共0条转写|0\s*transcription|0件の文字起こし/i.test(sum);
-      };
       const filtered = (s ?? []).filter((x) => !isEmptyPlaceholder(x));
       setSummaries(filtered);
       setTranscriptions(tr ?? []);
-      setRecordings(recs ?? []);
+      setLoadedSummary(true);
+      setLoadedTranscription(true);
       setSelectedLang((prev) =>
         (prev === '' || !filtered.some((x) => x.language === prev)) && filtered.length > 0
           ? filtered[0].language || ''
@@ -76,21 +83,66 @@ export default function OnlineMeetingSummaryScreen() {
     } catch {
       // ignore
     } finally {
-      setLoading(false);
+      setLoadingSummary(false);
       setRefreshing(false);
     }
-  }, [meetingId]);
+  }, [meetingId, loadingSummary, isEmptyPlaceholder]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const fetchTranscriptionTab = useCallback(async (force = false) => {
+    if (!meetingId || (loadingTranscription && !force)) return;
+    setLoadingTranscription(true);
+    if (force) setRefreshing(true);
+    try {
+      const tr = await getTranscriptions(meetingId);
+      setTranscriptions(tr ?? []);
+      setLoadedTranscription(true);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingTranscription(false);
+      setRefreshing(false);
+    }
+  }, [meetingId, loadingTranscription]);
+
+  const fetchRecordingsTab = useCallback(async (force = false) => {
+    if (!meetingId || (loadingRecordings && !force)) return;
+    setLoadingRecordings(true);
+    if (force) setRefreshing(true);
+    try {
+      const recs = await getMeetingRecordings(meetingId).catch(() => []);
+      setRecordings(recs ?? []);
+      setLoadedRecordings(true);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingRecordings(false);
+      setRefreshing(false);
+    }
+  }, [meetingId, loadingRecordings]);
+
+  const loadTabIfNeeded = useCallback((targetTab: 'summary' | 'transcription' | 'recordings') => {
+    if (!meetingId) return;
+    if (targetTab === 'summary' && !loadedSummary) fetchSummaryTab();
+    else if (targetTab === 'transcription' && !loadedTranscription) fetchTranscriptionTab();
+    else if (targetTab === 'recordings' && !loadedRecordings) fetchRecordingsTab();
+  }, [meetingId, loadedSummary, loadedTranscription, loadedRecordings, fetchSummaryTab, fetchTranscriptionTab, fetchRecordingsTab]);
+
+  useEffect(() => {
+    loadTabIfNeeded(tab);
+  }, [tab, loadTabIfNeeded]);
+
+  const handleTabChange = useCallback((targetTab: 'summary' | 'transcription' | 'recordings') => {
+    setTab(targetTab);
+  }, []);
 
   const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    fetchData();
-  }, [fetchData]);
+    if (tab === 'summary') fetchSummaryTab(true);
+    else if (tab === 'transcription') fetchTranscriptionTab(true);
+    else fetchRecordingsTab(true);
+  }, [tab, fetchSummaryTab, fetchTranscriptionTab, fetchRecordingsTab]);
 
   const handleGenerate = useCallback(async () => {
     if (generating) return;
-    // 无转写记录时禁止生成，避免产生无意义空记录
     if (transcriptions.length === 0) {
       Alert.alert(t('common.tip'), t('im.noTranscriptionCannotGenerate'));
       return;
@@ -99,13 +151,13 @@ export default function OnlineMeetingSummaryScreen() {
     try {
       await generateSummary(meetingId);
       Alert.alert('', t('im.summarySubmitHint'));
-      await fetchData();
+      await fetchSummaryTab(true);
     } catch (e) {
       Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('common.failed'));
     } finally {
       setGenerating(false);
     }
-  }, [meetingId, generating, transcriptions.length, fetchData, t]);
+  }, [meetingId, generating, transcriptions.length, fetchSummaryTab, t]);
 
   const handleShareSummary = useCallback((item: MeetingSummaryResp) => {
     const parts: string[] = [];
@@ -137,13 +189,10 @@ export default function OnlineMeetingSummaryScreen() {
     return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}, ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
 
-  if (loading) {
-    return (
-      <View style={[s.page, s.center, { paddingTop: insets.top }]}>
-        <ActivityIndicator size="large" color={Theme.primary} />
-      </View>
-    );
-  }
+  const loadingCurrentTab =
+    (tab === 'summary' && loadingSummary) ||
+    (tab === 'transcription' && loadingTranscription) ||
+    (tab === 'recordings' && loadingRecordings);
 
   return (
     <View style={s.page}>
@@ -179,19 +228,19 @@ export default function OnlineMeetingSummaryScreen() {
 
         {/* Tabs */}
         <View style={s.tabBar}>
-          <Pressable style={s.tab} onPress={() => setTab('summary')}>
+          <Pressable style={s.tab} onPress={() => handleTabChange('summary')}>
             <Text style={[s.tabText, tab === 'summary' && s.tabTextActive]}>
-              {t('im.meetingSummary')}
+              {t('im.meetingSummaryTab')}
             </Text>
             {tab === 'summary' && <View style={s.tabIndicator} />}
           </Pressable>
-          <Pressable style={s.tab} onPress={() => setTab('transcription')}>
+          <Pressable style={s.tab} onPress={() => handleTabChange('transcription')}>
             <Text style={[s.tabText, tab === 'transcription' && s.tabTextActive]}>
               {t('im.meetingTranscription')}
             </Text>
             {tab === 'transcription' && <View style={s.tabIndicator} />}
           </Pressable>
-          <Pressable style={s.tab} onPress={() => setTab('recordings')}>
+          <Pressable style={s.tab} onPress={() => handleTabChange('recordings')}>
             <Text style={[s.tabText, tab === 'recordings' && s.tabTextActive]}>
               {t('meeting.recordings')}
             </Text>
@@ -202,10 +251,14 @@ export default function OnlineMeetingSummaryScreen() {
 
       <ScrollView
         style={s.body}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
+        contentContainerStyle={[s.bodyContent, { paddingBottom: insets.bottom + 20 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
-        {tab === 'summary' ? (
+        {loadingCurrentTab ? (
+          <View style={s.tabLoadingWrap}>
+            <ActivityIndicator size="large" color={Theme.primary} />
+          </View>
+        ) : tab === 'summary' ? (
           summaries.length === 0 ? (
             <View style={s.emptyWrap}>
               <IconIon name="document-text-outline" size={48} color="#ccc" />
@@ -393,7 +446,9 @@ const s = StyleSheet.create({
     height: 2, backgroundColor: TAB_ACTIVE_COLOR, borderRadius: 1,
   },
 
-  body: { flex: 1, padding: rpx(24) },
+  body: { flex: 1 },
+  bodyContent: { padding: rpx(24), flexGrow: 1 },
+  tabLoadingWrap: { flex: 1, minHeight: 200, justifyContent: 'center', alignItems: 'center' },
 
   langSwitcher: {
     flexDirection: 'row',

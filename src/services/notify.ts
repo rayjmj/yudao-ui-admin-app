@@ -22,12 +22,13 @@ export interface NotifyMessageVO {
   businessId?: string;
 }
 
-/** 工作通知分类：审批 / 打卡 / 汇报 / 其他（全部纳入统计，其他仅在「全部」Tab 展示） */
-export type NotifyCategory = 'approval' | 'attendance' | 'report' | 'other';
+/** 工作通知分类：审批 / 打卡 / 汇报 / 会议 / 其他（全部纳入统计，其他仅在「全部」Tab 展示） */
+export type NotifyCategory = 'approval' | 'attendance' | 'report' | 'meeting' | 'other';
 
 const APPROVAL_KEYWORDS = ['bpm_', '审批', '流程'];
 const ATTENDANCE_KEYWORDS = ['attendance', 'clock', 'punch', '考勤', '打卡'];
 const REPORT_KEYWORDS = ['report', '汇报'];
+const MEETING_KEYWORDS = ['meeting_', '会议'];
 
 function matchCategory(text: string, keywords: string[]): boolean {
   if (!text) return false;
@@ -45,6 +46,7 @@ export function getNotifyCategory(msg: NotifyMessageVO): NotifyCategory {
   if (matchCategory(combined, APPROVAL_KEYWORDS) || businessType === 'bpm_task') return 'approval';
   if (matchCategory(combined, ATTENDANCE_KEYWORDS)) return 'attendance';
   if (matchCategory(combined, REPORT_KEYWORDS)) return 'report';
+  if (matchCategory(combined, MEETING_KEYWORDS)) return 'meeting';
   return 'other';
 }
 
@@ -53,6 +55,7 @@ export const NOTIFY_CATEGORY_LABELS: Record<NotifyCategory, string> = {
   approval: '审批',
   attendance: '打卡',
   report: '汇报',
+  meeting: '会议',
   other: '其他',
 };
 
@@ -116,7 +119,7 @@ function getTemplateParamsMap(msg: NotifyMessageVO): Record<string, string> {
 }
 
 /** 内部参数 key，不参与展示替换 */
-const INTERNAL_PARAM_KEYS = new Set(['processInstanceId', 'taskId', 'reportId', 'id']);
+const INTERNAL_PARAM_KEYS = new Set(['processInstanceId', 'taskId', 'reportId', 'id', 'meetingId']);
 
 /** 将模板内容中的 $变量名 替换为实际值；无参时去掉 $ 仅保留变量名 */
 export function formatNotifyContent(msg: NotifyMessageVO): string {
@@ -171,6 +174,25 @@ export function parseNotifyReportParams(msg: NotifyMessageVO): number | null {
     if (msg.templateParams) {
       const params = typeof msg.templateParams === 'string' ? JSON.parse(msg.templateParams) : msg.templateParams;
       const id = params?.reportId ?? params?.id;
+      if (id != null) return Number(id);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/** 解析会议邀请跳转参数（templateParams 或 businessId 中的 meetingId） */
+export function parseNotifyMeetingParams(msg: NotifyMessageVO): number | null {
+  try {
+    if (msg.businessId) {
+      const obj = typeof msg.businessId === 'string' ? JSON.parse(msg.businessId) : msg.businessId;
+      const id = obj?.meetingId ?? obj?.id;
+      if (id != null) return Number(id);
+    }
+    if (msg.templateParams) {
+      const params = typeof msg.templateParams === 'string' ? JSON.parse(msg.templateParams) : msg.templateParams;
+      const id = params?.meetingId ?? params?.id;
       if (id != null) return Number(id);
     }
   } catch {
