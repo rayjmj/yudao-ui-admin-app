@@ -1,0 +1,18 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "芋道 App 鴻蒙版" },
+    { "name": "EntryAbility_desc", "value": "エントリ" },
+    { "name": "EntryAbility_label", "value": "芋道 App" },
+    { "name": "location_reason", "value": "勤怠打刻には位置情報が必要です" },
+    { "name": "microphone_reason", "value": "音声メッセージ送信にはマイクの使用が必要です" },
+    { "name": "push_reason", "value": "承認・社内メッセージ・勤怠などの通知を受信するため" },
+    { "name": "push_permission_label", "value": "プッシュ通知" },
+    { "name": "background_reason", "value": "会議・通話中は接続を維持し、バックグラウンドでも音声を継続" },
+    { "name": "meeting_loading", "value": "読み込み中…" },
+    { "name": "meeting_load_failed", "value": "読み込みに失敗しました" },
+    { "name": "meeting_check_network_retry", "value": "ネットワークを確認して再試行してください" },
+    { "name": "meeting_in_progress_short", "value": "会議中" },
+    { "name": "meeting_tap_to_expand", "value": "タップして展開" },
+    { "name": "meeting_in_progress_title", "value": "会議進行中" }
+  ]
+}

@@ -14,6 +14,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,6 +38,7 @@ interface MemberItem {
 export default function GroupCallInviteScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const meetingCtx = useMeetingContextOptional();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     roomId: string;
@@ -148,19 +150,18 @@ export default function GroupCallInviteScreen() {
         mode: resp.mode,
         serverUrl: resp.serverUrl,
       }).catch(() => {});
-      router.replace({
-        pathname: '/im/call',
-        params: {
-          callId: String(resp.callId),
-          roomName: resp.roomName,
-          token: resp.token,
-          serverUrl: resp.serverUrl,
-          mode: resp.mode,
-          otherName: roomName,
-          isGroupCall: 'true',
-          conversationId: roomId,
-        },
-      });
+      const params = {
+        type: 'call' as const,
+        callId: String(resp.callId),
+        roomName: resp.roomName,
+        token: resp.token,
+        serverUrl: resp.serverUrl,
+        mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+        otherName: roomName,
+        isGroupCall: 'true',
+        conversationId: roomId,
+      };
+      meetingCtx?.startMeeting(params);
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('im.callStartFailed');
       Alert.alert(t('common.tip'), msg);

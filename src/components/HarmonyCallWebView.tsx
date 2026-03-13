@@ -14,6 +14,7 @@ import {
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import i18n from 'i18next';
 import { leaveMeeting, leaveGroupCall } from '@/src/services/meeting/online';
 import { endCall } from '@/src/services/im/imCall';
 import { getMeetingCallHtml } from './meetingCallHtml';
@@ -97,7 +98,7 @@ export function HarmonyCallWebViewScreen() {
 
   useEffect(() => {
     if (!roomName || !token) {
-      setError('缺少房间或凭证');
+      setError(i18n.t('im.missingRoomOrToken'));
       setLoading(false);
     }
   }, [roomName, token]);
@@ -113,7 +114,22 @@ export function HarmonyCallWebViewScreen() {
     );
   }
 
-  const html = getMeetingCallHtml(roomName, token, serverUrl, mode, params.title);
+  const strings = {
+    connecting: i18n.t('im.connecting'),
+    mic: i18n.t('im.micTitle'),
+    speaker: i18n.t('im.speakerTitle'),
+    camera: i18n.t('im.cameraTitle'),
+    minimize: i18n.t('im.minimize'),
+    hangup: i18n.t('im.endCall'),
+    sdkLoadFailed: i18n.t('im.sdkLoadFailed'),
+    self: i18n.t('im.self'),
+    waitingCamera: i18n.t('im.waitingCamera'),
+    disconnectReconnecting: i18n.t('im.disconnectReconnecting'),
+    reconnecting: i18n.t('im.reconnecting'),
+    connected: i18n.t('im.connected'),
+    connectFailed: i18n.t('im.connectFailed'),
+  };
+  const html = getMeetingCallHtml(roomName, token, serverUrl, mode, params.title, true, strings);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -121,7 +137,7 @@ export function HarmonyCallWebViewScreen() {
       {loading && (
         <View style={[styles.loading, { top: insets.top + 20 }]}>
           <ActivityIndicator size="large" color="#fff" />
-          <Text style={styles.loadingText}>连接中…</Text>
+          <Text style={styles.loadingText}>{i18n.t('im.connecting')}</Text>
         </View>
       )}
       <WebView
@@ -130,7 +146,7 @@ export function HarmonyCallWebViewScreen() {
         style={[styles.webview, { width }]}
         onLoadEnd={() => setLoading(false)}
         onError={(e) => {
-          setError(e.nativeEvent?.description ?? '加载失败');
+          setError(e.nativeEvent?.description ?? i18n.t('im.loadFailed'));
           setLoading(false);
         }}
         onMessage={handleMessage}

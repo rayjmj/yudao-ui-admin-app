@@ -9,6 +9,7 @@ import { WebViewPackage } from '@react-native-oh-tpl/react-native-webview/ts';
 import { ImagePickerViewPackage } from '@react-native-oh-tpl/react-native-image-picker/ts';
 import { AudioPackage } from './audio/AudioPackage';
 import { HuaweiPushPackage } from './huaweiPush/HuaweiPushPackage';
+import { MeetingPackage } from './meeting/MeetingPackage';
 
 export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
   return [
@@ -19,5 +20,6 @@ export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
     new ImagePickerViewPackage(ctx),
     new AudioPackage(ctx),
     new HuaweiPushPackage(ctx),
+    new MeetingPackage(ctx),
   ];
 }

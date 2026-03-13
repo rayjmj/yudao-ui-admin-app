@@ -1,5 +1,5 @@
 /**
- * 通用设置：清除缓存、检查更新、版本信息
+ * 通用设置：清除缓存、检查更新、版本信息、会议最小化偏好
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -11,6 +11,7 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
+  Switch,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +22,7 @@ import { clearAppCache, getCacheSize } from '@/src/utils/cacheSize';
 import { clearImCache } from '@/src/services/im/imCache';
 import { config } from '@/src/config';
 import Constants from 'expo-constants';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 
 export default function GeneralSettingsScreen() {
   const { t } = useTranslation();
@@ -29,6 +31,7 @@ export default function GeneralSettingsScreen() {
   const [cacheSize, setCacheSize] = useState<string>(t('settingsGeneral.calculating'));
   const [clearing, setClearing] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const meetingCtx = useMeetingContextOptional();
 
   const loadCacheSize = useCallback(async () => {
     try {
@@ -81,6 +84,17 @@ export default function GeneralSettingsScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + rpx(32) }]}
         showsVerticalScrollIndicator={false}
       >
+        {Platform.OS === 'android' && meetingCtx && (
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>{t('im.minimizePreferSystemPip')}</Text>
+            <Switch
+              value={meetingCtx.preferSystemPiP}
+              onValueChange={meetingCtx.setPreferSystemPiP}
+              trackColor={{ false: '#ccc', true: Theme.primary + '80' }}
+              thumbColor={meetingCtx.preferSystemPiP ? Theme.primary : '#f4f3f4'}
+            />
+          </View>
+        )}
         <Pressable
           style={styles.row}
           onPress={handleClearCache}

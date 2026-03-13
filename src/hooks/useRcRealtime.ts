@@ -48,5 +48,5 @@ export function useRcRealtime() {
     return () => sub.remove();
   }, [connectIfNeeded, client]);
 
-  return { client, isConnected };
+  return { client, isConnected, connectIfNeeded };
 }

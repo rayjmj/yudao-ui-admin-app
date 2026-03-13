@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import NetInfo from '@react-native-community/netinfo';
@@ -214,6 +215,7 @@ function ImRoomContent() {
     otherUserId?: string;
   }>();
   const router = useAppRouter();
+  const meetingCtx = useMeetingContextOptional();
   const insets = useSafeAreaInsets();
   const type = roomType || 'd';
   /** 新会话（仅从通讯录进入）：不在此处 createDm；仅当用户发送首条消息时 createDm，且不跳转，留在当前页 */
@@ -707,16 +709,18 @@ function ImRoomContent() {
     const unsub = client.onIncomingCall((payload) => {
       if (payload.callerId === myUserId) return;
       if (!payload.isGroupCall) {
-        router.push({
-          pathname: '/im/incoming-call',
-          params: {
-            callId: String(payload.callId),
-            callerName: payload.callerName,
-            callerId: String(payload.callerId),
-            mode: payload.mode,
-            conversationId: payload.conversationId,
-          },
-        });
+        if ((Platform.OS as string) === 'harmony') {
+          router.push({
+            pathname: '/im/incoming-call',
+            params: {
+              callId: String(payload.callId),
+              callerName: payload.callerName,
+              callerId: String(payload.callerId),
+              mode: payload.mode,
+              conversationId: payload.conversationId,
+            },
+          });
+        }
         return;
       }
       if (payload.conversationId !== effectiveRoomId) return;
@@ -740,25 +744,25 @@ function ImRoomContent() {
     setJoiningGroupCall(true);
     try {
       const resp = await joinGroupCall(callId);
-      router.push({
-        pathname: '/im/call',
-        params: {
-          callId: String(resp.callId),
-          roomName: resp.roomName,
-          token: resp.token,
-          serverUrl: resp.serverUrl,
-          mode: resp.mode,
-          otherName: headerName,
-          isGroupCall: 'true',
-        },
-      });
+      const params = {
+        type: 'call' as const,
+        callId: String(resp.callId),
+        roomName: resp.roomName,
+        token: resp.token,
+        serverUrl: resp.serverUrl,
+        mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+        otherName: headerName,
+        isGroupCall: 'true',
+        conversationId: effectiveRoomId || '',
+      };
+      meetingCtx?.startMeeting(params);
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('im.callStartFailed');
       Alert.alert(t('common.tip'), msg);
     } finally {
       setJoiningGroupCall(false);
     }
-  }, [incomingGroupCallData, headerName, router, t]);
+  }, [incomingGroupCallData, headerName, effectiveRoomId, meetingCtx, t]);
 
   // 已读回执：私聊时拉取自己消息的已读状态（限最近 3 条 + 2s 防抖 + 15s 冷却，避免 429）
   const READ_RECEIPT_LIMIT = 3;
@@ -2013,18 +2017,17 @@ function ImRoomContent() {
           callerId: getUserId() ?? 0,
           serverUrl: resp.serverUrl,
         }).catch(() => {});
-        router.push({
-          pathname: '/im/call',
-          params: {
-            callId: String(resp.callId),
-            roomName: resp.roomName,
-            token: resp.token,
-            serverUrl: resp.serverUrl,
-            mode: resp.mode,
-            otherName: headerName,
-            conversationId: effectiveRoomId,
-          },
-        });
+        const params = {
+          type: 'call' as const,
+          callId: String(resp.callId),
+          roomName: resp.roomName,
+          token: resp.token,
+          serverUrl: resp.serverUrl,
+          mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+          otherName: headerName,
+          conversationId: effectiveRoomId,
+        };
+        meetingCtx?.startMeeting(params);
       } catch (e) {
         const msg = e instanceof Error ? e.message : t('im.callStartFailed');
         Alert.alert(t('common.tip'), msg);
@@ -2032,7 +2035,7 @@ function ImRoomContent() {
         setCallStarting(false);
       }
     },
-    [effectiveRoomId, otherUserId, headerName, router, t]
+    [effectiveRoomId, otherUserId, headerName, meetingCtx, t]
   );
 
   const [joiningGroupCall, setJoiningGroupCall] = useState(false);
@@ -2046,26 +2049,25 @@ function ImRoomContent() {
       setJoiningGroupCall(true);
       try {
         const resp = await joinGroupCall(callId);
-        router.push({
-          pathname: '/im/call',
-          params: {
-            callId: String(resp.callId),
-            roomName: resp.roomName,
-            token: resp.token,
-            serverUrl: resp.serverUrl,
-            mode: resp.mode,
-            otherName: headerName,
-            isGroupCall: 'true',
-            conversationId: effectiveRoomId || '',
-          },
-        });
+        const params = {
+          type: 'call' as const,
+          callId: String(resp.callId),
+          roomName: resp.roomName,
+          token: resp.token,
+          serverUrl: resp.serverUrl,
+          mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+          otherName: headerName,
+          isGroupCall: 'true',
+          conversationId: effectiveRoomId || '',
+        };
+        meetingCtx?.startMeeting(params);
       } catch {
         Alert.alert(t('common.tip'), t('im.groupCallAlreadyEnded'));
       } finally {
         setJoiningGroupCall(false);
       }
     },
-    [joiningGroupCall, headerName, router, t, effectiveRoomId, endedCallIds]
+    [joiningGroupCall, headerName, meetingCtx, t, effectiveRoomId, endedCallIds]
   );
 
   // ═══════════════════════════════════════════════════

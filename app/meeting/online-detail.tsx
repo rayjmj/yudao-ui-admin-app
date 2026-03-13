@@ -12,6 +12,7 @@ import {
   Alert,
   TouchableOpacity,
   Image,
+  Platform,
 } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -28,6 +29,7 @@ import {
 } from '@/src/services/meeting/online';
 import { getUser } from '@/src/services/systemUser';
 import { setStringAsync } from '@/src/platform/clipboard';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 
 const STATUS_COLORS: Record<string, string> = {
   SCHEDULED: '#3498db',
@@ -46,6 +48,7 @@ const STATUS_BG: Record<string, string> = {
 export default function OnlineMeetingDetailScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const meetingCtx = useMeetingContextOptional();
   const insets = useSafeAreaInsets();
   const { id, invitedBy } = useLocalSearchParams<{ id: string; invitedBy?: string }>();
   const meetingId = id ? Number(id) : 0;
@@ -154,22 +157,22 @@ export default function OnlineMeetingDetailScreen() {
     setJoining(true);
     try {
       const resp = await getMeetingToken(meetingId);
-      router.push({
-        pathname: '/meeting/online-room',
-        params: {
-          meetingId: String(meetingId),
-          roomName: resp.roomName,
-          token: resp.token,
-          serverUrl: resp.serverUrl,
-          title: meeting?.title ?? '',
-        },
-      });
+      const params = {
+        type: 'meeting' as const,
+        meetingId: String(meetingId),
+        roomName: resp.roomName,
+        token: resp.token,
+        serverUrl: resp.serverUrl,
+        mode: 'video' as const,
+        title: meeting?.title ?? '',
+      };
+      meetingCtx?.startMeeting(params);
     } catch (e) {
       Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.meetingStartFailed'));
     } finally {
       setJoining(false);
     }
-  }, [meetingId, joining, meeting, router, t]);
+  }, [meetingId, joining, meeting, meetingCtx, router, t]);
 
   const handleCancel = useCallback(() => {
     Alert.alert(t('common.tip'), t('im.confirmCancelMeeting'), [

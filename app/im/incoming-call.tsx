@@ -15,15 +15,19 @@ import {
   Animated,
   Vibration,
   StatusBar,
+  Platform,
+  Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconIon } from '@/src/platform/IconIon';
 import { acceptCall, rejectCall } from '@/src/services/im/imCall';
-import { sendCustomMessage } from '@/src/services/im/rocketChat';
 import { getSimpleUserList } from '@/src/services/systemUser';
 import { config } from '@/src/config';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
+import { useIncomingCallContext } from '@/src/contexts/IncomingCallContext';
 
 function avatarColor(name: string): string {
   const colors = ['#4A90D9', '#50C878', '#E67E22', '#9B59B6', '#E74C3C', '#1ABC9C', '#F39C12', '#3498DB'];
@@ -74,6 +78,8 @@ function PulseRings() {
 export default function IncomingCallScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const meetingCtx = useMeetingContextOptional();
+  const incomingCtx = useIncomingCallContext();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     callId: string;
@@ -83,16 +89,25 @@ export default function IncomingCallScreen() {
     conversationId?: string;
   }>();
 
-  const callId = params.callId ? Number(params.callId) : 0;
-  const callerName = params.callerName || t('im.callee');
-  const callerId = params.callerId ? Number(params.callerId) : 0;
-  const mode = params.mode === 'video' ? 'video' : 'audio';
-  const conversationId = params.conversationId ?? '';
+  const current = incomingCtx?.current ?? null;
+  const callId = current ? current.callId : (params.callId ? Number(params.callId) : 0);
+  const callerName = current ? current.callerName : (params.callerName || t('im.callee'));
+  const callerId = current ? current.callerId : (params.callerId ? Number(params.callerId) : 0);
+  const mode = (current ? current.mode : (params.mode === 'video' ? 'video' : 'audio')) as 'audio' | 'video';
+  const conversationId = current ? current.conversationId : (params.conversationId ?? '');
+  const dismissCurrent = incomingCtx?.dismissCurrent ?? (() => router.back());
 
   const [accepting, setAccepting] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const vibrationRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (callId <= 0) {
+      if (incomingCtx) dismissCurrent();
+      else router.back();
+    }
+  }, [callId, incomingCtx, dismissCurrent, router]);
 
   useEffect(() => {
     Vibration.vibrate(500);
@@ -121,46 +136,89 @@ export default function IncomingCallScreen() {
     Vibration.cancel();
   }, []);
 
-  const handleAccept = useCallback(async () => {
-    if (accepting || rejecting || callId <= 0) return;
-    setAccepting(true);
-    try {
-      const resp = await acceptCall(callId);
-      stopVibration();
-      router.replace({
-        pathname: '/im/call',
-        params: {
-          callId: String(resp.callId),
-          roomName: resp.roomName,
-          token: resp.token,
-          serverUrl: resp.serverUrl,
-          mode: resp.mode,
-          otherName: callerName,
-          conversationId,
-        },
-      });
-    } catch {
-      setAccepting(false);
-    }
-  }, [accepting, rejecting, callId, callerName, router, stopVibration]);
-
   const handleReject = useCallback(async () => {
     if (rejecting || accepting || callId <= 0) return;
     setRejecting(true);
     try {
       await rejectCall(callId);
-      if (conversationId) {
-        sendCustomMessage(conversationId, 'call_missed', '', {
-          callId,
-          callerId,
-          callerName,
-          mode,
-        }).catch(() => {});
-      }
-    } catch { /* */ }
+      // 后端统一发送 call_rejected 到 RC，前端不再发送 call_missed
+    } catch {
+      setRejecting(false);
+    }
     stopVibration();
-    router.back();
-  }, [rejecting, accepting, callId, conversationId, callerId, callerName, mode, router, stopVibration]);
+    dismissCurrent();
+  }, [rejecting, accepting, callId, router, stopVibration, dismissCurrent]);
+
+  const handleAccept = useCallback(async () => {
+    if (accepting || rejecting || callId <= 0) return;
+    const hasActiveMeeting = meetingCtx?.state?.active ?? false;
+    if (hasActiveMeeting) {
+      Alert.alert(
+        t('im.incomingCallConflictTitle'),
+        t('im.incomingCallConflictMessage'),
+        [
+          { text: t('im.rejectNewCall'), style: 'cancel', onPress: () => handleReject() },
+          {
+            text: t('im.endCurrentAndAccept'),
+            onPress: async () => {
+              meetingCtx?.endMeeting();
+              setAccepting(true);
+              try {
+                const resp = await acceptCall(callId);
+                stopVibration();
+                const params = {
+                  type: 'call' as const,
+                  callId: String(resp.callId),
+                  roomName: resp.roomName,
+                  token: resp.token,
+                  serverUrl: resp.serverUrl,
+                  mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+                  otherName: callerName,
+                  conversationId,
+                };
+                meetingCtx?.startMeeting(params);
+                dismissCurrent();
+              } catch {
+                setAccepting(false);
+              }
+            },
+          },
+        ]
+      );
+      return;
+    }
+    setAccepting(true);
+    try {
+      const resp = await acceptCall(callId);
+      stopVibration();
+      const params = {
+        type: 'call' as const,
+        callId: String(resp.callId),
+        roomName: resp.roomName,
+        token: resp.token,
+        serverUrl: resp.serverUrl,
+        mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+        otherName: callerName,
+        conversationId,
+      };
+      meetingCtx?.startMeeting(params);
+      dismissCurrent();
+    } catch {
+      setAccepting(false);
+    }
+  }, [accepting, rejecting, callId, callerName, meetingCtx, stopVibration, t, handleReject, dismissCurrent]);
+
+  // 返回键/手势视为隐式拒绝
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (typeof (navigation as any)?.addListener !== 'function') return;
+    const unsub = (navigation as any).addListener('beforeRemove', (e: { preventDefault: () => void }) => {
+      if (callId <= 0 || accepting || rejecting) return;
+      e.preventDefault();
+      handleReject();
+    });
+    return unsub;
+  }, [navigation, callId, accepting, rejecting, handleReject]);
 
   const initial = callerName.charAt(0).toUpperCase();
   const bgColor = avatarColor(callerName);

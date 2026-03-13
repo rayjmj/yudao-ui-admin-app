@@ -35,6 +35,9 @@ import { IconIon } from '@/src/platform/IconIon';
 import { endCall } from '@/src/services/im/imCall';
 import { leaveGroupCall } from '@/src/services/meeting/online';
 import { sendCustomMessage } from '@/src/services/im/rocketChat';
+import { getRcRealtimeClient } from '@/src/services/im/rocketChatRealtime';
+import { useMeetingParamsOverride } from '@/src/contexts/MeetingParamsOverrideContext';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 
@@ -74,10 +77,12 @@ function hashColor(name: string): string {
 
 // ── LiveKit lazy loader ──
 
+const LK_DISCONNECT_CLIENT_INITIATED = 1;
+
 let _lk: {
   LiveKitRoom: any; useTracks: any; VideoTrack: any; isTrackReference: any;
   AudioSession: any; Room: any; Track: any; RoomEvent: any;
-  ConnectionQuality: any;
+  ConnectionQuality: any; DisconnectReason: any;
 } | null = null;
 let _lkErr = false;
 
@@ -93,6 +98,7 @@ function getLk() {
       AudioSession: rn.AudioSession, Room: lk.Room,
       Track: lk.Track, RoomEvent: lk.RoomEvent,
       ConnectionQuality: lk.ConnectionQuality,
+      DisconnectReason: lk.DisconnectReason,
     };
     return _lk;
   } catch { _lkErr = true; return null; }
@@ -180,10 +186,10 @@ function QualityDot({ room }: { room: any }) {
 // ═══════════════════════════════════════
 // RoomContent — rendered inside LiveKitRoom once connected
 // ═══════════════════════════════════════
-function RoomContent({ room, mode, otherName, isGroup, callState, setCallState, duration, onEndCall, insets }: {
+function RoomContent({ room, mode, otherName, isGroup, callState, setCallState, duration, onEndCall, onMinimize, insets }: {
   room: any; mode: 'video' | 'audio'; otherName: string; isGroup: boolean;
   callState: string; setCallState: (s: any) => void;
-  duration: number; onEndCall: () => void; insets: { top: number; bottom: number };
+  duration: number; onEndCall: () => void; onMinimize?: () => void; insets: { top: number; bottom: number };
 }) {
   const { t } = useTranslation();
   const lk = getLk()!;
@@ -311,6 +317,11 @@ function RoomContent({ room, mode, otherName, isGroup, callState, setCallState, 
       {/* Top bar */}
       <View style={[S.topBar, { paddingTop: insets.top + 8 }]}>
         <View style={S.topBarRow}>
+          {onMinimize && (
+            <Pressable onPress={onMinimize} hitSlop={8}>
+              <IconIon name="chevron-down" size={22} color="#fff" />
+            </Pressable>
+          )}
           <QualityDot room={room} />
           <Text style={S.topBarTime}>
             {callState === 'active' ? fmtDur(duration) : t('im.connecting')}
@@ -326,7 +337,7 @@ function RoomContent({ room, mode, otherName, isGroup, callState, setCallState, 
         <>
           <View style={S.remoteArea}>
             {remoteCams.length > 0 && isTrackReference(remoteCams[0]) ? (
-              <VideoTrack trackRef={remoteCams[0]} style={S.remoteVideo} objectFit="cover" />
+              <VideoTrack trackRef={remoteCams[0]} style={S.remoteVideo} objectFit="cover" iosPIP={{ enabled: true }} />
             ) : (
               <View style={S.audioCenter}>
                 <View style={[S.avatarLg, { backgroundColor: bg }]}>
@@ -381,10 +392,13 @@ export default function ImCallScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{
+  const override = useMeetingParamsOverride();
+  const meetingCtx = useMeetingContextOptional();
+  const routeParams = useLocalSearchParams<{
     callId: string; roomName: string; token: string; serverUrl: string;
     mode: string; otherName?: string; isGroupCall?: string; conversationId?: string;
   }>();
+  const params = override ? override.params : routeParams;
 
   const callId = params.callId ? Number(params.callId) : 0;
   const token = params.token ?? '';
@@ -395,6 +409,7 @@ export default function ImCallScreen() {
   const conversationId = params.conversationId ?? '';
 
   const [callState, setCallState] = useState<'connecting' | 'ringing' | 'active' | 'ended'>('connecting');
+  const [rejectReason, setRejectReason] = useState<string | null>(null);
   const [duration, setDuration] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [audioReady, setAudioReady] = useState(false);
@@ -418,13 +433,14 @@ export default function ImCallScreen() {
   // Cleanup room on unmount
   useEffect(() => {
     return () => {
+      meetingCtx?.setRoomRef(null);
       const room = roomRef.current;
       if (room) {
         try { room.disconnect(true); } catch { /* */ }
         roomRef.current = null;
       }
     };
-  }, []);
+  }, [meetingCtx]);
 
   useEffect(() => {
     if (callState === 'active') {
@@ -432,6 +448,53 @@ export default function ImCallScreen() {
     }
     return () => { if (durRef.current) clearInterval(durRef.current); };
   }, [callState]);
+
+  // 1v1 主叫：订阅 call_rejected / call_cancelled，收到后停止响铃并展示原因
+  useEffect(() => {
+    if (isHarmony || isGroup || !conversationId || callId <= 0) return;
+    const client = getRcRealtimeClient();
+    const unsub = client.subscribeRoom(conversationId, (msg) => {
+      const t = msg.t as string | undefined;
+      const extra = msg.extra as Record<string, unknown> | undefined;
+      const msgCallId = extra ? Number(extra.callId ?? 0) : 0;
+      if (msgCallId !== callId) return;
+      if (t === 'call_rejected') {
+        const reason = (extra?.reason as string) ?? 'declined';
+        setCallState('ended');
+        setRejectReason(reason === 'busy' ? 'busy' : reason === 'timeout' ? 'timeout' : 'declined');
+        const room = roomRef.current;
+        if (room) {
+          try { room.disconnect(true); } catch { /* */ }
+        }
+      } else if (t === 'call_cancelled') {
+        setCallState('ended');
+        setRejectReason('cancelled');
+        const room = roomRef.current;
+        if (room) {
+          try { room.disconnect(true); } catch { /* */ }
+        }
+      }
+    });
+    return unsub;
+  }, [conversationId, callId, isGroup]);
+
+  // call_rejected/call_cancelled 收到后自动返回（小窗时立即返回，全屏时展示原因 2 秒后返回）
+  const meetingMinimized = meetingCtx?.state?.minimized ?? false;
+  useEffect(() => {
+    if (callState !== 'ended' || !rejectReason) return;
+    const delay = meetingMinimized ? 0 : 2000;
+    const timer = setTimeout(() => {
+      if (override) override.onEnd();
+      else router.back();
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [callState, rejectReason, override, router, meetingMinimized]);
+
+  const rejectReasonText = rejectReason === 'busy' ? t('im.callerBusy')
+    : rejectReason === 'timeout' ? t('im.callTimeout')
+    : rejectReason === 'cancelled' ? t('im.callCancelled')
+    : rejectReason === 'declined' ? t('im.callerDeclined')
+    : null;
 
   useEffect(() => {
     if (isHarmony) return;
@@ -487,36 +550,78 @@ export default function ImCallScreen() {
         ? 'group_call_ended'
         : duration > 0
           ? 'call_ended'
-          : 'call_missed';
-      sendCustomMessage(conversationId, msgType, '', {
-        callId, mode, duration,
-      }).catch(() => {});
+          : null;
+      if (msgType) {
+        sendCustomMessage(conversationId, msgType, '', {
+          callId, mode, duration,
+        }).catch(() => {});
+      }
     }
-    router.back();
-  }, [callId, isGroup, router, conversationId, mode, duration]);
+    if (override) {
+      override.onEnd();
+    } else {
+      router.back();
+    }
+  }, [callId, isGroup, override, router, conversationId, mode, duration]);
 
   const ini = otherName.charAt(0).toUpperCase();
   const bg = hashColor(otherName);
   const lk = getLk();
 
   const roomReadyRef = useRef(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
+
   const onLkConnected = useCallback(() => {
     if (roomReadyRef.current) return;
     roomReadyRef.current = true;
     setErr(null);
+    setIsReconnecting(false);
     setRoomReady(true);
     setCallState('active');
-  }, []);
+    meetingCtx?.setRoomRef(roomRef.current);
+  }, [meetingCtx]);
   const onLkDisconnected = useCallback(() => {
     roomReadyRef.current = false;
     setRoomReady(false);
-    handleEndCall();
-  }, [handleEndCall]);
+  }, []);
   const onLkError = useCallback((e: Error) => {
     roomReadyRef.current = false;
     setRoomReady(false);
+    setIsReconnecting(false);
     setErr(e?.message ?? 'Call failed');
   }, []);
+
+  useEffect(() => {
+    const room = roomRef.current;
+    const m = getLk();
+    if (!room || !m?.RoomEvent) return;
+    const { RoomEvent, DisconnectReason } = m;
+    const clientInitiated = DisconnectReason?.CLIENT_INITIATED ?? LK_DISCONNECT_CLIENT_INITIATED;
+    const onDisconnected = (arg?: number | { reason?: number }) => {
+      const reason = typeof arg === 'object' && arg?.reason !== undefined ? arg.reason : arg;
+      if (reason === clientInitiated) {
+        handleEndCall();
+      } else {
+        setIsReconnecting(true);
+        setRoomReady(false);
+      }
+    };
+    const onReconnecting = () => { setIsReconnecting(true); setErr(null); };
+    const onReconnected = () => {
+      setIsReconnecting(false);
+      setRoomReady(true);
+      roomReadyRef.current = true;
+      setErr(null);
+    };
+    room.on(RoomEvent.Disconnected, onDisconnected);
+    room.on(RoomEvent.Reconnecting, onReconnecting);
+    room.on(RoomEvent.Reconnected, onReconnected);
+    return () => {
+      room.off(RoomEvent.Disconnected, onDisconnected);
+      room.off(RoomEvent.Reconnecting, onReconnecting);
+      room.off(RoomEvent.Reconnected, onReconnected);
+    };
+  }, [handleEndCall]);
 
   if (isHarmony) {
     return (
@@ -540,6 +645,15 @@ export default function ImCallScreen() {
         <View style={S.centerArea}>
           <IconIon name="alert-circle-outline" size={48} color="#e74c3c" />
           <Text style={[S.statusText, { marginTop: 16 }]}>{err}</Text>
+          <Pressable
+            style={({ pressed }) => [
+              { marginTop: 24, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.2)' },
+              pressed && { opacity: 0.8 },
+            ]}
+            onPress={() => setErr(null)}
+          >
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>{t('im.retry')}</Text>
+          </Pressable>
         </View>
         <View style={[S.controlBar, { paddingBottom: insets.bottom + 20 }]}>
           <HangUp onPress={handleEndCall} label={t('im.endCall')} />
@@ -581,22 +695,36 @@ export default function ImCallScreen() {
           <RoomContent
             room={roomRef.current} mode={mode} otherName={otherName}
             isGroup={isGroup} callState={callState} setCallState={setCallState}
-            duration={duration} onEndCall={handleEndCall} insets={insets}
+            duration={duration} onEndCall={handleEndCall} onMinimize={override?.onMinimize} insets={insets}
           />
         ) : null}
       </LiveKitRoom>
 
-      {!roomReady && !err && (
+      {!roomReady && !err && !isReconnecting && (
         <View style={[StyleSheet.absoluteFill, S.overlay]}>
           <View style={S.overlayContent}>
             <View style={S.ringWrap}>
-              <PulseRings />
+              {!rejectReason && <PulseRings />}
               <View style={[S.avatarLg, { backgroundColor: bg }]}>
                 <Text style={S.avatarLgText}>{ini}</Text>
               </View>
             </View>
             <Text style={S.calleeName}>{otherName}</Text>
-            <Text style={S.subStatus}>{t('im.connecting')}</Text>
+            <Text style={S.subStatus}>
+              {rejectReasonText ?? t('im.connecting')}
+            </Text>
+          </View>
+          <View style={[S.controlBar, { paddingBottom: insets.bottom + 20 }]}>
+            <HangUp onPress={handleEndCall} label={t('im.endCall')} />
+          </View>
+        </View>
+      )}
+      {isReconnecting && (
+        <View style={[StyleSheet.absoluteFill, S.overlay]}>
+          <View style={S.overlayContent}>
+            <ActivityIndicator size="large" color="#fff" />
+            <Text style={[S.calleeName, { marginTop: 16 }]}>{otherName}</Text>
+            <Text style={S.subStatus}>{t('im.reconnecting')}</Text>
           </View>
           <View style={[S.controlBar, { paddingBottom: insets.bottom + 20 }]}>
             <HangUp onPress={handleEndCall} label={t('im.endCall')} />

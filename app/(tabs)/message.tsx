@@ -1013,28 +1013,6 @@ export default function MessageScreen() {
     };
   }, [refreshSubscriptionsOnly, isConnected, client]);
 
-  // 全局来电监听：在消息列表页检测来电信号并跳转接听页
-  useEffect(() => {
-    if (!isConnected) return;
-    const myUserId = getUserId();
-    const unsub = client.onIncomingCall((payload) => {
-      if (payload.callId <= 0) return;
-      if (payload.callerId === myUserId) return;
-      if (payload.isGroupCall) return;
-      router.push({
-        pathname: '/im/incoming-call',
-        params: {
-          callId: String(payload.callId),
-          callerName: payload.callerName,
-          callerId: String(payload.callerId),
-          mode: payload.mode,
-          conversationId: payload.conversationId,
-        },
-      } as any);
-    });
-    return unsub;
-  }, [isConnected, client, router]);
-
   // 订阅撤回通知：聊天室撤回成功后更新列表预览为「你撤回了一条消息」
   useEffect(() => {
     const unsub = onMessageRecalled((rid) => applyRecalledRids([rid]));

@@ -43,6 +43,7 @@ import SafeTextInput from '@/src/platform/SafeTextInput';
 import {
   leaveMeeting,
   getMeeting,
+  getMeetingToken,
   getTranscriptions,
   muteMeetingParticipant,
   removeMeetingParticipant,
@@ -61,11 +62,16 @@ import { getUserId } from '@/src/store/auth';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { saveToMyCloud } from '@/src/platform/meetingChatFile';
+import { useMeetingParamsOverride } from '@/src/contexts/MeetingParamsOverrideContext';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+/** LiveKit DisconnectReason.CLIENT_INITIATED = 1（用户主动挂断） */
+const LK_DISCONNECT_CLIENT_INITIATED = 1;
 
 /** 商业级：最大订阅/渲染视频数 */
 const MAX_SUBSCRIBED_VIDEOS = 16;
@@ -113,7 +119,7 @@ function fmtDur(sec: number): string {
 let _lk: {
   LiveKitRoom: any; useTracks: any; VideoTrack: any; isTrackReference: any;
   AudioSession: any; Room: any; Track: any; RoomEvent: any;
-  ConnectionQuality: any;
+  ConnectionQuality: any; DisconnectReason: any;
 } | null = null;
 let _lkErr = false;
 
@@ -129,6 +135,7 @@ function getLk() {
       AudioSession: rn.AudioSession, Room: lk.Room,
       Track: lk.Track, RoomEvent: lk.RoomEvent,
       ConnectionQuality: lk.ConnectionQuality,
+      DisconnectReason: lk.DisconnectReason,
     };
     return _lk;
   } catch { _lkErr = true; return null; }
@@ -351,9 +358,9 @@ function ParticipantsPanel({
 // ═══════════════════════════════════════
 // RoomContent — rendered inside LiveKitRoom once connected
 // ═══════════════════════════════════════
-function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, isHost, hostIdentity }: {
+function RoomContent({ room, title, duration, onEndMeeting, onMinimize, insets, meetingId, isHost, hostIdentity }: {
   room: any; title: string; duration: number;
-  onEndMeeting: () => void; insets: { top: number; bottom: number };
+  onEndMeeting: () => void; onMinimize?: () => void; insets: { top: number; bottom: number };
   meetingId: number; isHost: boolean; hostIdentity: string | null;
 }) {
   const { t } = useTranslation();
@@ -937,6 +944,11 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
       <View style={[S.topBar, { paddingTop: insets.top + 8 }]}>
         <Text style={S.titleText} numberOfLines={1}>{title}</Text>
         <View style={S.topBarRight}>
+          {onMinimize && (
+            <Pressable onPress={onMinimize} hitSlop={8}>
+              <IconIon name="chevron-down" size={22} color="#fff" />
+            </Pressable>
+          )}
           <QualityDot room={room} />
           <Text style={S.topBarTime}>{fmtDur(duration)}</Text>
           <Text style={S.topBarSub}>{t('im.participantCount', { n: pCount })}</Text>
@@ -968,7 +980,7 @@ function RoomContent({ room, title, duration, onEndMeeting, insets, meetingId, i
             <View style={S.speakerMain}>
               {mainTrack && isTrackReference(mainTrack) && (
                 <>
-                  <VideoTrack trackRef={mainTrack} style={StyleSheet.absoluteFill} />
+                  <VideoTrack trackRef={mainTrack} style={StyleSheet.absoluteFill} iosPIP={{ enabled: true }} />
                   <View style={S.videoLabel}>
                     <Text style={S.videoLabelText} numberOfLines={1}>
                       {(mainTrack as any).participant?.identity}
@@ -1366,13 +1378,16 @@ export default function OnlineMeetingRoomScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{
+  const override = useMeetingParamsOverride();
+  const meetingCtx = useMeetingContextOptional();
+  const routeParams = useLocalSearchParams<{
     meetingId: string;
     roomName: string;
     token: string;
     serverUrl: string;
     title?: string;
   }>();
+  const params = override ? override.params : routeParams;
 
   const meetingId = params.meetingId ? Number(params.meetingId) : 0;
   const token = params.token ?? '';
@@ -1383,6 +1398,7 @@ export default function OnlineMeetingRoomScreen() {
   const [duration, setDuration] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [audioReady, setAudioReady] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
   const [isHost, setIsHost] = useState(false);
   const [hostIdentity, setHostIdentity] = useState<string | null>(null);
   const roomRef = useRef<any>(null);
@@ -1444,13 +1460,14 @@ export default function OnlineMeetingRoomScreen() {
   // Room cleanup on unmount
   useEffect(() => {
     return () => {
+      meetingCtx?.setRoomRef(null);
       const room = roomRef.current;
       if (room) {
         try { room.disconnect(true); } catch { /* */ }
         roomRef.current = null;
       }
     };
-  }, []);
+  }, [meetingCtx]);
 
   const handleEndMeeting = useCallback(async () => {
     if (endingRef.current) return;
@@ -1476,27 +1493,84 @@ export default function OnlineMeetingRoomScreen() {
     if (meetingId > 0) {
       try { await leaveMeeting(meetingId); } catch { /* */ }
     }
-    router.back();
-  }, [meetingId, router]);
+    if (override) {
+      override.onEnd();
+    } else {
+      router.back();
+    }
+  }, [meetingId, override, router]);
 
   const onLkConnected = useCallback(() => {
     if (roomReadyRef.current) return;
     roomReadyRef.current = true;
     setErr(null);
+    setIsReconnecting(false);
     setRoomReady(true);
-  }, []);
+    meetingCtx?.setRoomRef(roomRef.current);
+  }, [meetingCtx]);
 
   const onLkDisconnected = useCallback(() => {
     roomReadyRef.current = false;
     setRoomReady(false);
-    handleEndMeeting();
-  }, [handleEndMeeting]);
+    // 不在此处直接结束：由 room 事件监听器根据 reason 决定是否 handleEndMeeting
+  }, []);
 
   const onLkError = useCallback((e: Error) => {
     roomReadyRef.current = false;
     setRoomReady(false);
+    setIsReconnecting(false);
     setErr(e?.message ?? t('im.callFailed'));
   }, [t]);
+
+  // Token 定期刷新（会议 token 通常 1h 过期，每 50 分钟刷新一次）
+  useEffect(() => {
+    if (meetingId <= 0 || !roomRef.current) return;
+    const interval = setInterval(async () => {
+      try {
+        const room = roomRef.current;
+        if (!room || room.state !== 'connected') return;
+        const resp = await getMeetingToken(meetingId);
+        await room.reconnect(resp.token);
+      } catch (_) {}
+    }, 50 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [meetingId]);
+
+  // Room 事件：区分用户挂断 vs 网络断开，支持重连与 Token 刷新
+  useEffect(() => {
+    const room = roomRef.current;
+    const m = getLk();
+    if (!room || !m || !m.RoomEvent) return;
+    const { RoomEvent, DisconnectReason } = m;
+    const onDisconnected = (arg?: number | { reason?: number }) => {
+      const reason = typeof arg === 'object' && arg?.reason !== undefined ? arg.reason : arg;
+      const clientInitiated = DisconnectReason?.CLIENT_INITIATED ?? LK_DISCONNECT_CLIENT_INITIATED;
+      if (reason === clientInitiated) {
+        handleEndMeeting();
+      } else {
+        setIsReconnecting(true);
+        setRoomReady(false);
+      }
+    };
+    const onReconnecting = () => {
+      setIsReconnecting(true);
+      setErr(null);
+    };
+    const onReconnected = () => {
+      setIsReconnecting(false);
+      setRoomReady(true);
+      roomReadyRef.current = true;
+      setErr(null);
+    };
+    room.on(RoomEvent.Disconnected, onDisconnected);
+    room.on(RoomEvent.Reconnecting, onReconnecting);
+    room.on(RoomEvent.Reconnected, onReconnected);
+    return () => {
+      room.off(RoomEvent.Disconnected, onDisconnected);
+      room.off(RoomEvent.Reconnecting, onReconnecting);
+      room.off(RoomEvent.Reconnected, onReconnected);
+    };
+  }, [handleEndMeeting]);
 
   // ── HarmonyOS fallback ──
   if (isHarmony) {
@@ -1514,7 +1588,7 @@ export default function OnlineMeetingRoomScreen() {
     );
   }
 
-  // ── Error state ──
+  // ── Error state（音频未就绪，如 SDK 加载失败）─ 含重试
   if (err && !audioReady) {
     return (
       <View style={[S.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -1522,6 +1596,15 @@ export default function OnlineMeetingRoomScreen() {
         <View style={S.centerArea}>
           <IconIon name="alert-circle-outline" size={48} color="#e74c3c" />
           <Text style={[S.statusText, { marginTop: 16 }]}>{err}</Text>
+          <Pressable
+            style={({ pressed }) => [
+              { marginTop: 24, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.2)' },
+              pressed && { opacity: 0.8 },
+            ]}
+            onPress={() => setErr(null)}
+          >
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>{t('im.retry')}</Text>
+          </Pressable>
         </View>
         <View style={[S.controlBar, { paddingBottom: insets.bottom + 20 }]}>
           <HangUp onPress={handleEndMeeting} label={t('im.endCall')} />
@@ -1567,6 +1650,7 @@ export default function OnlineMeetingRoomScreen() {
             title={title}
             duration={duration}
             onEndMeeting={handleEndMeeting}
+            onMinimize={override?.onMinimize}
             insets={insets}
             meetingId={meetingId}
             isHost={isHost}
@@ -1576,7 +1660,7 @@ export default function OnlineMeetingRoomScreen() {
       </LiveKitRoom>
 
       {/* Connecting overlay */}
-      {!roomReady && !err && (
+      {!roomReady && !err && !isReconnecting && (
         <View style={[StyleSheet.absoluteFill, S.overlay]}>
           <View style={S.overlayContent}>
             <View style={S.ringWrap}>
@@ -1594,12 +1678,43 @@ export default function OnlineMeetingRoomScreen() {
         </View>
       )}
 
-      {/* Error overlay (while audio is ready but room failed) */}
-      {err && audioReady && (
+      {/* Reconnecting overlay */}
+      {isReconnecting && (
+        <View style={[StyleSheet.absoluteFill, S.overlay]}>
+          <View style={S.overlayContent}>
+            <ActivityIndicator size="large" color="#fff" />
+            <Text style={[S.meetingTitle, { marginTop: 16 }]}>{title}</Text>
+            <Text style={S.subStatus}>{t('im.reconnecting')}</Text>
+          </View>
+          <View style={[S.controlBar, { paddingBottom: insets.bottom + 20 }]}>
+            <HangUp onPress={handleEndMeeting} label={t('im.endCall')} />
+          </View>
+        </View>
+      )}
+
+      {/* Error overlay (while audio is ready but room failed) — 含重试按钮 */}
+      {err && audioReady && !isReconnecting && (
         <View style={[StyleSheet.absoluteFill, S.overlay]}>
           <View style={S.overlayContent}>
             <IconIon name="alert-circle-outline" size={48} color="#e74c3c" />
             <Text style={[S.statusText, { marginTop: 16 }]}>{err}</Text>
+            <Pressable
+              style={({ pressed }) => [
+                { marginTop: 24, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.2)' },
+                pressed && { opacity: 0.8 },
+              ]}
+              onPress={async () => {
+                setErr(null);
+                try {
+                  const newToken = meetingId > 0 ? (await getMeetingToken(meetingId)).token : token;
+                  await roomRef.current?.connect(serverUrl, newToken);
+                } catch (e) {
+                  setErr((e as Error)?.message ?? t('im.callFailed'));
+                }
+              }}
+            >
+              <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>{t('im.retry')}</Text>
+            </Pressable>
           </View>
           <View style={[S.controlBar, { paddingBottom: insets.bottom + 20 }]}>
             <HangUp onPress={handleEndMeeting} label={t('im.endCall')} />

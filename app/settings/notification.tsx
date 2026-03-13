@@ -1,8 +1,9 @@
 /**
- * 消息通知设置：推送总开关、声音/震动、各业务线推送细分
+ * 消息通知设置：推送总开关、声音/震动、各业务线推送细分、来电自动拒接
  */
 import { Theme, rpx } from '@/constants/theme';
 import { syncNotificationChannelFromPreferences } from '@/src/utils/notificationSetup';
+import { getAutoRejectWhenBusy, setAutoRejectWhenBusy } from '@/src/utils/autoRejectSetting';
 import {
   DEFAULT_PUSH_PREFERENCES,
   getPushPreferences,
@@ -65,12 +66,17 @@ export default function NotificationSettingsScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [prefs, setPrefs] = useState<PushPreferences>(DEFAULT_PUSH_PREFERENCES);
+  const [autoRejectWhenBusy, setAutoRejectWhenBusyState] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const p = await getPushPreferences();
+      const [p, autoReject] = await Promise.all([
+        getPushPreferences(),
+        getAutoRejectWhenBusy(),
+      ]);
       setPrefs(p);
+      setAutoRejectWhenBusyState(autoReject);
     } catch {
       setPrefs(DEFAULT_PUSH_PREFERENCES);
     } finally {
@@ -99,6 +105,18 @@ export default function NotificationSettingsScreen() {
       }
     },
     [prefs, t]
+  );
+
+  const handleAutoRejectToggle = useCallback(
+    async (value: boolean) => {
+      setAutoRejectWhenBusyState(value);
+      try {
+        await setAutoRejectWhenBusy(value);
+      } catch {
+        setAutoRejectWhenBusyState(!value);
+      }
+    },
+    []
   );
 
   const handleMasterToggle = useCallback(
@@ -192,6 +210,24 @@ export default function NotificationSettingsScreen() {
                 />
               </View>
             ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionHeaderText}>{t('notification.incomingCallSection')}</Text>
+          </View>
+          <View style={styles.card}>
+            <View style={styles.row}>
+              <View style={styles.rowLabelWrap}>
+                <Text style={styles.rowLabel}>{t('notification.autoRejectWhenBusy')}</Text>
+                <Text style={styles.rowSubLabel}>{t('notification.autoRejectWhenBusySub')}</Text>
+              </View>
+              <OutlinedSwitch
+                value={autoRejectWhenBusy}
+                onValueChange={handleAutoRejectToggle}
+              />
+            </View>
           </View>
         </View>
       </ScrollView>

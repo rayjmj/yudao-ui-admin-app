@@ -1,8 +1,38 @@
 /**
  * 路由抽象：Expo 用 expo-router，鸿蒙用 React Navigation，供 app/ 与 app-harmony 共用同一页面组件时 1:1 行为。
  * 鸿蒙入口需在 NavigationContainer 内使用。
+ * 鸿蒙会议/通话：使用 MeetingModule.openMeeting 而非 navigate('harmony-call')
  */
 import { Platform } from 'react-native';
+import i18n from 'i18next';
+
+const isHarmony = (Platform.OS as string) === 'harmony';
+
+function getMeetingHtmlStrings() {
+  return {
+    connecting: i18n.t('im.connecting'),
+    mic: i18n.t('im.micTitle'),
+    speaker: i18n.t('im.speakerTitle'),
+    camera: i18n.t('im.cameraTitle'),
+    minimize: i18n.t('im.minimize'),
+    hangup: i18n.t('im.endCall'),
+    sdkLoadFailed: i18n.t('im.sdkLoadFailed'),
+    self: i18n.t('im.self'),
+    waitingCamera: i18n.t('im.waitingCamera'),
+    disconnectReconnecting: i18n.t('im.disconnectReconnecting'),
+    reconnecting: i18n.t('im.reconnecting'),
+    connected: i18n.t('im.connected'),
+    connectFailed: i18n.t('im.connectFailed'),
+  };
+}
+
+function toWsUrl(url: string): string {
+  let s = (url || '').trim() || 'http://localhost:7880';
+  if (s.startsWith('wss://') || s.startsWith('ws://')) return s;
+  if (s.startsWith('https://')) return 'wss://' + s.slice(8);
+  if (s.startsWith('http://')) return 'ws://' + s.slice(7);
+  return s;
+}
 
 type PushParams = Record<string, string | number | undefined>;
 
@@ -191,31 +221,59 @@ function useAppRouterHarmony() {
         return;
       }
       if (path === '/meeting/online-room' || path.startsWith('/meeting/online-room')) {
-        navigation.navigate('harmony-call', {
-          type: 'meeting',
-          roomName: merged.roomName ?? '',
-          token: merged.token ?? '',
-          serverUrl: merged.serverUrl ?? '',
-          mode: merged.mode === 'video' ? 'video' : 'audio',
-          title: merged.title ?? '',
-          meetingId: merged.meetingId ?? '',
-          ...merged,
-        });
+        if (isHarmony) {
+          const { getMeetingCallHtml } = require('@/src/components/meetingCallHtml');
+          const { MeetingNative } = require('@/src/platform/MeetingNativeModule');
+          const roomName = merged.roomName ?? '';
+          const token = merged.token ?? '';
+          const serverUrl = toWsUrl(merged.serverUrl ?? '');
+          const mode = (merged.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+          const title = merged.title ?? '';
+          const html = getMeetingCallHtml(roomName, token, serverUrl, mode, title, true, getMeetingHtmlStrings());
+          MeetingNative.openMeeting({ type: 'meeting', roomName, token, serverUrl, mode, title, html, ...merged }).catch(() => {
+            navigation.navigate('harmony-call', { type: 'meeting', roomName, token, serverUrl: merged.serverUrl ?? '', mode, title, meetingId: merged.meetingId ?? '', ...merged });
+          });
+        } else {
+          navigation.navigate('harmony-call', {
+            type: 'meeting',
+            roomName: merged.roomName ?? '',
+            token: merged.token ?? '',
+            serverUrl: merged.serverUrl ?? '',
+            mode: merged.mode === 'video' ? 'video' : 'audio',
+            title: merged.title ?? '',
+            meetingId: merged.meetingId ?? '',
+            ...merged,
+          });
+        }
         return;
       }
       if (path === '/im/call' || path.startsWith('/im/call')) {
-        navigation.navigate('harmony-call', {
-          type: 'call',
-          roomName: merged.roomName ?? '',
-          token: merged.token ?? '',
-          serverUrl: merged.serverUrl ?? '',
-          mode: merged.mode === 'video' ? 'video' : 'audio',
-          otherName: merged.otherName ?? '',
-          callId: merged.callId ?? '',
-          conversationId: merged.conversationId ?? '',
-          isGroupCall: merged.isGroupCall ?? 'false',
-          ...merged,
-        });
+        if (isHarmony) {
+          const { getMeetingCallHtml } = require('@/src/components/meetingCallHtml');
+          const { MeetingNative } = require('@/src/platform/MeetingNativeModule');
+          const roomName = merged.roomName ?? '';
+          const token = merged.token ?? '';
+          const serverUrl = toWsUrl(merged.serverUrl ?? '');
+          const mode = (merged.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+          const title = merged.otherName ?? '';
+          const html = getMeetingCallHtml(roomName, token, serverUrl, mode, title, true, getMeetingHtmlStrings());
+          MeetingNative.openMeeting({ type: 'call', roomName, token, serverUrl, mode, otherName: title, html, ...merged }).catch(() => {
+            navigation.navigate('harmony-call', { type: 'call', roomName, token, serverUrl: merged.serverUrl ?? '', mode, otherName: title, callId: merged.callId ?? '', conversationId: merged.conversationId ?? '', isGroupCall: merged.isGroupCall ?? 'false', ...merged });
+          });
+        } else {
+          navigation.navigate('harmony-call', {
+            type: 'call',
+            roomName: merged.roomName ?? '',
+            token: merged.token ?? '',
+            serverUrl: merged.serverUrl ?? '',
+            mode: merged.mode === 'video' ? 'video' : 'audio',
+            otherName: merged.otherName ?? '',
+            callId: merged.callId ?? '',
+            conversationId: merged.conversationId ?? '',
+            isGroupCall: merged.isGroupCall ?? 'false',
+            ...merged,
+          });
+        }
         return;
       }
       if (path.startsWith('/meeting/book/')) {
@@ -261,18 +319,32 @@ function useAppRouterHarmony() {
       const merged = params ?? (typeof pathOrObj === 'object' ? pathOrObj.params : undefined) ?? {};
       const { CommonActions } = require('@react-navigation/native');
       if (path === '/im/call' || path.startsWith('/im/call')) {
-        navigation.navigate('harmony-call', {
-          type: 'call',
-          roomName: merged.roomName ?? '',
-          token: merged.token ?? '',
-          serverUrl: merged.serverUrl ?? '',
-          mode: merged.mode === 'video' ? 'video' : 'audio',
-          otherName: merged.otherName ?? '',
-          callId: merged.callId ?? '',
-          conversationId: merged.conversationId ?? '',
-          isGroupCall: merged.isGroupCall ?? 'false',
-          ...merged,
-        });
+        if (isHarmony) {
+          const { getMeetingCallHtml } = require('@/src/components/meetingCallHtml');
+          const { MeetingNative } = require('@/src/platform/MeetingNativeModule');
+          const roomName = merged.roomName ?? '';
+          const token = merged.token ?? '';
+          const serverUrl = toWsUrl(merged.serverUrl ?? '');
+          const mode = (merged.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+          const title = merged.otherName ?? '';
+          const html = getMeetingCallHtml(roomName, token, serverUrl, mode, title, true, getMeetingHtmlStrings());
+          MeetingNative.openMeeting({ type: 'call', roomName, token, serverUrl, mode, otherName: title, html, ...merged }).catch(() => {
+            navigation.navigate('harmony-call', { type: 'call', roomName, token, serverUrl: merged.serverUrl ?? '', mode, otherName: title, callId: merged.callId ?? '', conversationId: merged.conversationId ?? '', isGroupCall: merged.isGroupCall ?? 'false', ...merged });
+          });
+        } else {
+          navigation.navigate('harmony-call', {
+            type: 'call',
+            roomName: merged.roomName ?? '',
+            token: merged.token ?? '',
+            serverUrl: merged.serverUrl ?? '',
+            mode: merged.mode === 'video' ? 'video' : 'audio',
+            otherName: merged.otherName ?? '',
+            callId: merged.callId ?? '',
+            conversationId: merged.conversationId ?? '',
+            isGroupCall: merged.isGroupCall ?? 'false',
+            ...merged,
+          });
+        }
         return;
       }
       if (path === '/(tabs)/message' || path === '/(tabs)') {
@@ -323,8 +395,6 @@ function useAppRouterHarmony() {
     },
   };
 }
-
-const isHarmony = (Platform as { OS: string }).OS === 'harmony';
 
 export function useAppRouter() {
   if (isHarmony) return useAppRouterHarmony();

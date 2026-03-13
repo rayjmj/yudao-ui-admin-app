@@ -45,6 +45,11 @@
         "name": "ohos.permission.PUSH_SERVICE",
         "reason": "$string:push_reason",
         "usedScene": { "abilities": ["EntryAbility"], "when": "always" }
+      },
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
+        "reason": "$string:background_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "always" }
       }
     ],
     "abilities": [
@@ -65,7 +70,8 @@
           {
             "actions": ["com.yudao.app.push.click", "action.ohos.push.listener"]
           }
-        ]
+        ],
+        "backgroundModes": ["audioPlayback"]
       }
     ]
   }

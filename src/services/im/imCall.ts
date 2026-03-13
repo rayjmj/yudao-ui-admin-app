@@ -53,9 +53,10 @@ export async function acceptCall(callId: number): Promise<ImCallAcceptResp> {
 
 /**
  * 拒绝通话
+ * @param reason 可选，'busy' 时主叫看到「对方忙线中」，'declined' 或默认时看到「对方已拒绝」
  */
-export async function rejectCall(callId: number): Promise<void> {
-  await post('/system/im/call/reject', { callId });
+export async function rejectCall(callId: number, reason?: 'busy' | 'declined'): Promise<void> {
+  await post('/system/im/call/reject', { callId, reason });
 }
 
 /**

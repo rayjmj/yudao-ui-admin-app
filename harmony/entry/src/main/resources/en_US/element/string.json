@@ -1,0 +1,18 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Yudao App HarmonyOS" },
+    { "name": "EntryAbility_desc", "value": "Entry" },
+    { "name": "EntryAbility_label", "value": "Yudao App" },
+    { "name": "location_reason", "value": "Attendance check-in requires your location for positioning" },
+    { "name": "microphone_reason", "value": "Voice messages require microphone access for recording" },
+    { "name": "push_reason", "value": "To receive notifications for approvals, messages, attendance, etc." },
+    { "name": "push_permission_label", "value": "Push notifications" },
+    { "name": "background_reason", "value": "Keep connection during meetings or calls so audio continues when app is in background" },
+    { "name": "meeting_loading", "value": "Loading…" },
+    { "name": "meeting_load_failed", "value": "Load failed" },
+    { "name": "meeting_check_network_retry", "value": "Check network and retry" },
+    { "name": "meeting_in_progress_short", "value": "In meeting" },
+    { "name": "meeting_tap_to_expand", "value": "Tap to expand" },
+    { "name": "meeting_in_progress_title", "value": "Meeting in progress" }
+  ]
+}

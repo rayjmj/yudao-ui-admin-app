@@ -2,6 +2,39 @@
  * 会议/通话 H5 内联 HTML 模板
  * 供鸿蒙 WebView 加载，使用 LiveKit Web SDK 实现音视频
  */
+
+export type MeetingCallHtmlStrings = {
+  connecting: string;
+  mic: string;
+  speaker: string;
+  camera: string;
+  minimize: string;
+  hangup: string;
+  sdkLoadFailed: string;
+  self: string;
+  waitingCamera: string;
+  disconnectReconnecting: string;
+  reconnecting: string;
+  connected: string;
+  connectFailed: string;
+};
+
+const DEFAULT_STRINGS_ZH: MeetingCallHtmlStrings = {
+  connecting: '连接中…',
+  mic: '麦克风',
+  speaker: '扬声器',
+  camera: '摄像头',
+  minimize: '最小化',
+  hangup: '挂断',
+  sdkLoadFailed: 'LiveKit SDK 加载失败',
+  self: '我',
+  waitingCamera: '等待摄像头…',
+  disconnectReconnecting: '连接断开，重连中…',
+  reconnecting: '重连中…',
+  connected: '已连接',
+  connectFailed: '连接失败',
+};
+
 function esc(s: string): string {
   return String(s)
     .replace(/\\/g, '\\\\')
@@ -17,13 +50,30 @@ export function getMeetingCallHtml(
   token: string,
   serverUrl: string,
   mode: 'audio' | 'video',
-  title?: string
+  title?: string,
+  isHarmony?: boolean,
+  strings?: Partial<MeetingCallHtmlStrings>
 ): string {
+  const s = { ...DEFAULT_STRINGS_ZH, ...strings };
   const rn = esc(roomName);
   const tk = esc(token);
   const url = esc(serverUrl);
   const md = esc(mode);
   const tt = esc(title ?? '');
+  const showMinimize = isHarmony ? 'flex' : 'none';
+  const conn = esc(s.connecting);
+  const micT = esc(s.mic);
+  const spkT = esc(s.speaker);
+  const camT = esc(s.camera);
+  const minT = esc(s.minimize);
+  const hangT = esc(s.hangup);
+  const sdkFail = esc(s.sdkLoadFailed);
+  const selfL = esc(s.self);
+  const waitCam = esc(s.waitingCamera);
+  const discReconn = esc(s.disconnectReconnecting);
+  const reconn = esc(s.reconnecting);
+  const conned = esc(s.connected);
+  const connFail = esc(s.connectFailed);
   return `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
@@ -47,13 +97,14 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
 </style>
 </head><body>
 <div id="root">
-  <div id="status">连接中…</div>
+  <div id="status">${conn}</div>
   <div id="videos"></div>
   <div id="controls">
-    <button class="ctrl" id="mic" title="麦克风">🎤</button>
-    <button class="ctrl" id="speaker" title="扬声器">🔊</button>
-    <button class="ctrl" id="cam" title="摄像头" style="display:${md==='video'?'flex':'none'}">📷</button>
-    <button class="ctrl danger" id="hangup" title="挂断">📞</button>
+    <button class="ctrl" id="mic" title="${micT}">🎤</button>
+    <button class="ctrl" id="speaker" title="${spkT}">🔊</button>
+    <button class="ctrl" id="cam" title="${camT}" style="display:${md==='video'?'flex':'none'}">📷</button>
+    <button class="ctrl" id="minimize" title="${minT}" style="display:${showMinimize}">⬇</button>
+    <button class="ctrl danger" id="hangup" title="${hangT}">📞</button>
   </div>
 </div>
 <script src="https://unpkg.com/livekit-client@2.17.2/dist/livekit-client.umd.js"></script>
@@ -70,7 +121,7 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
   }
   var LK=window.LivekitClient||window.livekitClient;
   if(!LK||!LK.Room){
-    document.getElementById('status').textContent='LiveKit SDK 加载失败';
+    document.getElementById('status').textContent='${sdkFail}';
     return;
   }
   var room=new LK.Room({adaptiveStream:true});
@@ -85,6 +136,9 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
   var speakerOn=true;
   function post(msg){
     try{
+      if(msg&&msg.type==='call-ended'&&window.HarmonyMeetingBridge&&typeof window.HarmonyMeetingBridge.onCallEnded==='function'){
+        window.HarmonyMeetingBridge.onCallEnded();
+      }
       if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
         window.ReactNativeWebView.postMessage(JSON.stringify(msg));
       }
@@ -104,7 +158,7 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
     wrap.appendChild(vid);
     var label=document.createElement('div');
     label.className='label';
-    label.textContent=participant.identity||(isLocal?'我':'');
+    label.textContent=participant.identity||(isLocal?'${selfL}':'');
     wrap.appendChild(label);
     if(track.on&&LK.TrackEvent){
       track.on(LK.TrackEvent.Muted,function(){vid.style.opacity='0.5';});
@@ -124,10 +178,10 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
       if(mode==='video'&&!localPart.videoTrackPublications.length&&camOn){
         var v=document.createElement('div');
         v.className='video-wrap';
-        v.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:14px;color:#8b949e">等待摄像头…</div>';
+        v.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:14px;color:#8b949e">${waitCam}</div>';
         var l=document.createElement('div');
         l.className='label';
-        l.textContent=localPart.identity||'我';
+        l.textContent=localPart.identity||'${selfL}';
         v.appendChild(l);
         videosEl.appendChild(v);
       }
@@ -138,7 +192,7 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
           wrap.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:14px">🎤</div>';
           var label=document.createElement('div');
           label.className='label';
-          label.textContent=localPart.identity||'我';
+          label.textContent=localPart.identity||'${selfL}';
           wrap.appendChild(label);
           videosEl.appendChild(wrap);
         }
@@ -173,19 +227,34 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
     room.on(LK.RoomEvent.ParticipantDisconnected,renderTracks);
   }
   if(LK.RoomEvent){
-    room.on(LK.RoomEvent.Disconnected,function(){post({type:'call-ended',reason:'disconnected'});});
-    room.on(LK.RoomEvent.Reconnecting,function(){statusEl.textContent='重连中…';});
-    room.on(LK.RoomEvent.Reconnected,function(){statusEl.textContent='已连接';});
+    room.on(LK.RoomEvent.Disconnected,function(reason){
+      var clientInitiated=1;
+      if(LK.DisconnectReason&&typeof LK.DisconnectReason.CLIENT_INITIATED==='number')clientInitiated=LK.DisconnectReason.CLIENT_INITIATED;
+      var r=typeof reason==='object'&&reason!==null&&'reason' in reason?reason.reason:reason;
+      if(r===clientInitiated){post({type:'call-ended',reason:'disconnected'});}
+      else{statusEl.textContent='${discReconn}';}
+    });
+    room.on(LK.RoomEvent.Reconnecting,function(){statusEl.textContent='${reconn}';});
+    room.on(LK.RoomEvent.Reconnected,function(){statusEl.textContent='${conned}';});
   }
   room.connect(wsUrl,token).then(function(){
-    statusEl.textContent='已连接';
+    statusEl.textContent='${conned}';
     if(mode==='video'){
       room.localParticipant.setCameraEnabled(camOn);
     }
     room.localParticipant.setMicrophoneEnabled(!muted);
     renderTracks();
+    var heartbeatInterval=75000;
+    var heartbeatTimer=setInterval(function(){
+      try{
+        if(room.state==='disconnected'){clearInterval(heartbeatTimer);return;}
+        if(room.engine&&typeof room.engine.sendPing==='function'){room.engine.sendPing();}
+        post({type:'heartbeat',ts:Date.now()});
+      }catch(e){}
+    },heartbeatInterval);
+    room.on(LK.RoomEvent.Disconnected,function(){clearInterval(heartbeatTimer);});
   }).catch(function(err){
-    statusEl.textContent='连接失败: '+(err&&err.message?err.message:'');
+    statusEl.textContent='${connFail}: '+(err&&err.message?err.message:'');
     post({type:'call-ended',reason:'connect_failed',error:err&&err.message?err.message:''});
   });
   micEl.onclick=function(){
@@ -213,6 +282,14 @@ html,body{width:100%;height:100%;background:#0d1117;color:#fff;font-family:syste
     room.disconnect(true);
     post({type:'call-ended',reason:'hangup'});
   };
+  var minimizeEl=document.getElementById('minimize');
+  if(minimizeEl){
+    minimizeEl.onclick=function(){
+      if(window.HarmonyMeetingBridge&&typeof window.HarmonyMeetingBridge.onMinimize==='function'){
+        window.HarmonyMeetingBridge.onMinimize();
+      }
+    };
+  }
 })();
 </script>
 </body></html>`;

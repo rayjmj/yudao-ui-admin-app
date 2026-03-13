@@ -50,6 +50,10 @@ import {
 } from '@/src/utils/notificationSetup';
 import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/utils/initPermissions';
 import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
+import { MeetingProvider } from '@/src/contexts/MeetingContext';
+import { IncomingCallProvider } from '@/src/contexts/IncomingCallContext';
+import { MeetingFloatingOverlay } from '@/src/components/MeetingFloatingOverlay';
+import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
 
 initI18n();
 
@@ -157,6 +161,9 @@ function RootLayoutNav() {
   }
 
   const stackContent = (
+    <MeetingProvider>
+    <HarmonyCallRejectListener />
+    <IncomingCallProvider>
     <CloudUploadProvider>
     <Stack>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -183,6 +190,9 @@ function RootLayoutNav() {
       <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
     </Stack>
     </CloudUploadProvider>
+    <MeetingFloatingOverlay />
+    </IncomingCallProvider>
+    </MeetingProvider>
   );
 
   return (

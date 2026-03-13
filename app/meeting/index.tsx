@@ -15,9 +15,11 @@ import {
   FlatList,
   Modal,
   Dimensions,
+  Platform,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme, rpx } from '@/constants/theme';
 import { getUserId } from '@/src/store/auth';
@@ -75,6 +77,7 @@ function segmentPercent(startTime: string, endTime: string): { left: number; wid
 export default function MeetingRoomListScreen() {
   const { t } = useTranslation();
   const router = useAppRouter();
+  const meetingCtx = useMeetingContextOptional();
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<'room' | 'online'>('room');
   const [list, setList] = useState<MeetingRoomVO[]>([]);
@@ -576,16 +579,16 @@ export default function MeetingRoomListScreen() {
                       closeDetailModal();
                       try {
                         const resp = await getMeetingToken(mid);
-                        router.push({
-                          pathname: '/meeting/online-room',
-                          params: {
-                            meetingId: String(mid),
-                            roomName: resp.roomName,
-                            token: resp.token,
-                            serverUrl: resp.serverUrl,
-                            title: selectedBooking.title || '',
-                          },
-                        } as any);
+                        const params = {
+                          type: 'meeting' as const,
+                          meetingId: String(mid),
+                          roomName: resp.roomName,
+                          token: resp.token,
+                          serverUrl: resp.serverUrl,
+                          mode: 'video' as const,
+                          title: selectedBooking.title || '',
+                        };
+                        meetingCtx?.startMeeting(params);
                       } catch (e) {
                         Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.meetingStartFailed'));
                       }

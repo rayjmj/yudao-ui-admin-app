@@ -9,7 +9,7 @@
 - **根配置**：`build-profile.json5`、`hvigorfile.ts`、`oh-package.json5`、`hvigor/hvigor-config.json5`
 - **entry 模块**：`entry/build-profile.json5`（含 C++ 外部构建）、`entry/hvigorfile.ts`
 - **C++**：`entry/src/main/cpp/CMakeLists.txt`、`PackageProvider.cpp`，依赖 `oh_modules/@rnoh/react-native-openharmony`
-- **ArkTS**：`EntryAbility`（继承 RNAbility）、`RNPackagesFactory.ets`、`pages/Index.ets`（RNApp，appKey: yudao-ui-admin-app）、`audio/AudioTurboModule.ts`（原生录音/播放 TurboModule）
+- **ArkTS**：`EntryAbility`（继承 RNAbility）、`RNPackagesFactory.ets`、`pages/Index.ets`（RNApp，appKey: yudao-ui-admin-app）、`audio/AudioTurboModule.ts`（原生录音/播放 TurboModule）、`meeting/MeetingTurboModule.ets`（会议 SubWindow + 后台保活）
 - **资源**：`module.json5`、`main_pages.json`、`string.json`、`color.json`，`rawfile/` 用于放置 Metro bundle
 - **AppScope**：`app.json5`（bundleName: com.yudao.uiadmin.app）、`resources`
 
@@ -127,6 +127,21 @@ hdc rport tcp:8081 tcp:8082   # 设备 8081 → 主机 8082（Metro 默认用 80
 - **JS 入口**：仓库根目录的 **entry-harmony.js** 与 **App.harmony.tsx**（React Navigation + 复用 `app/` 页面）。
 - **依赖**：鸿蒙侧使用 **package.harmony.json**（通过 `./scripts/install-harmony-deps.sh` 切换），RN 0.72 + RNOH；OHPM 依赖仅在 **harmony/** 下使用，通过 `ohpm install` 安装。
 - **文档**：根目录 **docs/PLAN_A_HARMONYOS_RNOH.md**、**README.md** 中的鸿蒙章节。
+
+## 会议后台保活
+
+会议进行中时，鸿蒙端会申请 **AUDIO_PLAYBACK** 长时任务并接入 **AVSession**，以支持退到后台后音频继续播放。需在 `module.json5` 中配置：
+
+- `ohos.permission.KEEP_BACKGROUND_RUNNING` 权限
+- `backgroundModes: ["audioPlayback"]`
+
+若构建时 `MeetingBackgroundService` 报错（如 `@ohos.resourceschedule.backgroundTaskManager` 不存在），可检查 SDK 版本是否支持 API 12+，或暂时注释 `MeetingTurboModule` 中对 `startMeetingBackground` / `stopMeetingBackground` 的调用，会议仍可正常使用，但退到后台后可能被系统暂停。
+
+## PiPWindow 与后台配置
+
+- **PiPWindow 限制**：仅支持 XComponent + AVPlayer，当前 WebView 方案无法直接接入系统画中画，详见 `docs/harmony-meeting-pip-background.md`
+- **KEEP_BACKGROUND_RUNNING**：已在 `module.json5` 中配置，用于会议后台音频保活
+- **RUN_IN_BACKGROUND**：当前未使用，`KEEP_BACKGROUND_RUNNING` + `audioPlayback` 已满足需求
 
 ## 参考
 
