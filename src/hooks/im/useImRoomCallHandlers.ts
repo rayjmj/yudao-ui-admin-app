@@ -133,6 +133,8 @@ export function useImRoomCallHandlers({
         Alert.alert(t('common.tip'), t('im.groupCallAlreadyEnded'));
         return;
       }
+      // 从卡片加入前先清空会议/通话 overlay 状态，避免上次小窗挂断后残留 active/minimized 导致只展开不重连、界面卡死只显小窗
+      meetingCtx?.endMeeting();
       setJoiningGroupCall(true);
       try {
         const resp = await joinGroupCall(callId);
@@ -161,6 +163,7 @@ export function useImRoomCallHandlers({
     if (!incomingGroupCallData) return;
     const { callId } = incomingGroupCallData;
     setIncomingGroupCallData(null);
+    meetingCtx?.endMeeting();
     setJoiningGroupCall(true);
     try {
       const resp = await joinGroupCall(callId);

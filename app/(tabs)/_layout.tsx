@@ -60,15 +60,13 @@ export default function TabLayout() {
       <SwipeMenuProvider>
         <View style={{ flex: 1 }}>
           <Tabs
-          key={localeKey}
-          screenOptions={{
-            ...headerStyle,
-            tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
-            // 防止切换 tab 时 detach 非活跃屏，避免通话小窗被意外关闭
-            detachInactiveScreens: false,
-          }}
-          initialRouteName={canAccessDataEase ? 'bi' : 'message'}
-        >
+            key={localeKey}
+            screenOptions={{
+              ...headerStyle,
+              tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+            }}
+            initialRouteName={canAccessDataEase ? 'bi' : 'message'}
+          >
           <Tabs.Screen name="index" options={{ href: null }} />
           <Tabs.Screen
             name="bi"

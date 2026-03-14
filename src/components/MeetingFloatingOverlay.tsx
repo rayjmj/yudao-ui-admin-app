@@ -19,6 +19,9 @@ import { IconIon } from '@/src/platform/IconIon';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useIncomingCallContext } from '@/src/contexts/IncomingCallContext';
 import { MeetingParamsOverrideProvider } from '@/src/contexts/MeetingParamsOverrideContext';
+import { endCall } from '@/src/services/im/imCall';
+import { leaveGroupCall } from '@/src/services/meeting/online';
+import { sendCustomMessage } from '@/src/services/im/rocketChat';
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 
@@ -112,8 +115,37 @@ export function MeetingFloatingOverlay() {
   }, [minimized, meetingStartTimeMs]);
 
   const handleEnd = useCallback(() => {
+    const paramsForEnd = meeting?.state?.params;
+    if (paramsForEnd?.type === 'call') {
+      const callId = Number(paramsForEnd.callId ?? 0);
+      const conversationId = paramsForEnd.conversationId ? String(paramsForEnd.conversationId) : '';
+      const isGroup = paramsForEnd.isGroupCall === 'true';
+      const mode = paramsForEnd.mode === 'video' ? 'video' : 'audio';
+      const durationSec =
+        meetingStartTimeMs > 0 ? Math.max(0, Math.floor((Date.now() - meetingStartTimeMs) / 1000)) : 0;
+
+      if (callId > 0) {
+        if (isGroup) {
+          leaveGroupCall(callId).catch(() => {});
+        } else {
+          endCall(callId).catch(() => {});
+        }
+      }
+
+      if (conversationId) {
+        const msgType = isGroup ? 'group_call_ended' : durationSec > 0 ? 'call_ended' : null;
+        if (msgType) {
+          sendCustomMessage(conversationId, msgType, '', {
+            callId,
+            mode,
+            duration: durationSec,
+          }).catch(() => {});
+        }
+      }
+    }
+
     meeting?.endMeeting();
-  }, [meeting]);
+  }, [meeting, meetingStartTimeMs]);
 
   const handleMinimize = useCallback(() => {
     meeting?.minimizeMeeting();
@@ -141,8 +173,7 @@ export function MeetingFloatingOverlay() {
 
   const positionRef = useRef(position);
   positionRef.current = position;
-  // 限制小窗只能在屏幕右半侧，避免拖到左侧覆盖会议详情等主内容区
-  const minX = Math.max(padding, SCREEN_WIDTH * 0.5 - floatingSize.width);
+  const minX = padding;
   const boundsRef = useRef({
     minX,
     minY: insets.top + padding,
