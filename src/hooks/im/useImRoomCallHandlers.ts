@@ -1,0 +1,194 @@
+/**
+ * IM 聊天室通话相关 Handlers
+ */
+import { useCallback } from 'react';
+import { Alert } from 'react-native';
+import { startCall } from '@/src/services/im/imCall';
+import { sendCustomMessage } from '@/src/services/im/rocketChat';
+import { joinGroupCall } from '@/src/services/meeting/online';
+import { getCachedUserProfile } from '@/src/store/userProfile';
+import { getUserId } from '@/src/store/auth';
+import type { Router } from '@/src/platform/useAppRouter';
+import type { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
+
+export interface IncomingGroupCallData {
+  callId: number;
+  mode: 'audio' | 'video';
+  callerName: string;
+}
+
+export interface UseImRoomCallHandlersParams {
+  effectiveRoomId: string | null;
+  otherUserId?: string;
+  headerName: string;
+  meetingCtx: ReturnType<typeof useMeetingContextOptional>;
+  setShowPanel: (v: boolean) => void;
+  setShowCallTypeSheet: (v: boolean) => void;
+  setCallStarting: (v: boolean) => void;
+  joiningGroupCall: boolean;
+  setJoiningGroupCall: (v: boolean) => void;
+  endedCallIds: Set<number>;
+  incomingGroupCallData: IncomingGroupCallData | null;
+  setIncomingGroupCallData: (v: IncomingGroupCallData | null) => void;
+  t: (key: string) => string;
+  router: Router;
+}
+
+export interface UseImRoomCallHandlersResult {
+  handleStartCall: (mode: 'audio' | 'video') => Promise<void>;
+  handleJoinGroupCall: (callId: number, mode: 'audio' | 'video') => Promise<void>;
+  handleOpenGroupCallInvite: (mode: 'audio' | 'video') => void;
+  handleStartMeeting: () => void;
+  handleOpenCallTypeSheet: () => void;
+  handleJoinFromBanner: () => Promise<void>;
+}
+
+export function useImRoomCallHandlers({
+  effectiveRoomId,
+  otherUserId,
+  headerName,
+  meetingCtx,
+  setShowPanel,
+  setShowCallTypeSheet,
+  setCallStarting,
+  joiningGroupCall,
+  setJoiningGroupCall,
+  endedCallIds,
+  incomingGroupCallData,
+  setIncomingGroupCallData,
+  t,
+  router,
+}: UseImRoomCallHandlersParams): UseImRoomCallHandlersResult {
+  const handleOpenCallTypeSheet = useCallback(() => {
+    setShowPanel(false);
+    setShowCallTypeSheet(true);
+  }, [setShowPanel, setShowCallTypeSheet]);
+
+  const handleOpenGroupCallInvite = useCallback(
+    (mode: 'audio' | 'video') => {
+      setShowCallTypeSheet(false);
+      if (!effectiveRoomId || effectiveRoomId === 'new') return;
+      router.push({
+        pathname: '/im/group-call-invite',
+        params: {
+          roomId: effectiveRoomId,
+          roomName: headerName,
+          mode,
+        },
+      });
+    },
+    [effectiveRoomId, headerName, router, setShowCallTypeSheet]
+  );
+
+  const handleStartMeeting = useCallback(() => {
+    setShowPanel(false);
+    router.push({
+      pathname: '/meeting/online-create',
+      params: { conversationRid: effectiveRoomId || '', conversationName: headerName },
+    });
+  }, [effectiveRoomId, headerName, router, setShowPanel]);
+
+  const handleStartCall = useCallback(
+    async (mode: 'audio' | 'video') => {
+      if (!effectiveRoomId || effectiveRoomId === 'new' || !otherUserId) return;
+      setShowCallTypeSheet(false);
+      setCallStarting(true);
+      try {
+        const resp = await startCall(effectiveRoomId, Number(otherUserId), mode);
+        const profile = getCachedUserProfile();
+        sendCustomMessage(effectiveRoomId, 'call_started', '', {
+          callId: resp.callId,
+          roomName: resp.roomName,
+          mode: resp.mode,
+          callerName: profile?.nickname || profile?.username || '',
+          callerId: getUserId() ?? 0,
+          serverUrl: resp.serverUrl,
+        }).catch(() => {});
+        const params = {
+          type: 'call' as const,
+          callId: String(resp.callId),
+          roomName: resp.roomName,
+          token: resp.token,
+          serverUrl: resp.serverUrl,
+          mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+          otherName: headerName,
+          conversationId: effectiveRoomId,
+        };
+        meetingCtx?.startMeeting(params);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : t('im.callStartFailed');
+        Alert.alert(t('common.tip'), msg);
+      } finally {
+        setCallStarting(false);
+      }
+    },
+    [effectiveRoomId, otherUserId, headerName, meetingCtx, t, setShowCallTypeSheet, setCallStarting]
+  );
+
+  const handleJoinGroupCall = useCallback(
+    async (callId: number, mode: 'audio' | 'video') => {
+      if (callId <= 0 || joiningGroupCall) return;
+      if (endedCallIds.has(callId)) {
+        Alert.alert(t('common.tip'), t('im.groupCallAlreadyEnded'));
+        return;
+      }
+      setJoiningGroupCall(true);
+      try {
+        const resp = await joinGroupCall(callId);
+        const params = {
+          type: 'call' as const,
+          callId: String(resp.callId),
+          roomName: resp.roomName,
+          token: resp.token,
+          serverUrl: resp.serverUrl,
+          mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+          otherName: headerName,
+          isGroupCall: 'true',
+          conversationId: effectiveRoomId || '',
+        };
+        meetingCtx?.startMeeting(params);
+      } catch {
+        Alert.alert(t('common.tip'), t('im.groupCallAlreadyEnded'));
+      } finally {
+        setJoiningGroupCall(false);
+      }
+    },
+    [joiningGroupCall, headerName, meetingCtx, t, effectiveRoomId, endedCallIds, setJoiningGroupCall]
+  );
+
+  const handleJoinFromBanner = useCallback(async () => {
+    if (!incomingGroupCallData) return;
+    const { callId } = incomingGroupCallData;
+    setIncomingGroupCallData(null);
+    setJoiningGroupCall(true);
+    try {
+      const resp = await joinGroupCall(callId);
+      const params = {
+        type: 'call' as const,
+        callId: String(resp.callId),
+        roomName: resp.roomName,
+        token: resp.token,
+        serverUrl: resp.serverUrl,
+        mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+        otherName: headerName,
+        isGroupCall: 'true',
+        conversationId: effectiveRoomId || '',
+      };
+      meetingCtx?.startMeeting(params);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : t('im.callStartFailed');
+      Alert.alert(t('common.tip'), msg);
+    } finally {
+      setJoiningGroupCall(false);
+    }
+  }, [incomingGroupCallData, headerName, effectiveRoomId, meetingCtx, t, setIncomingGroupCallData, setJoiningGroupCall]);
+
+  return {
+    handleStartCall,
+    handleJoinGroupCall,
+    handleOpenGroupCallInvite,
+    handleStartMeeting,
+    handleOpenCallTypeSheet,
+    handleJoinFromBanner,
+  };
+}

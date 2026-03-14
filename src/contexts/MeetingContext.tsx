@@ -187,7 +187,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   }, [state.minimizeMode, state.harmonyActiveCall]);
 
   const setRoomRef = useCallback((ref: unknown | null) => {
-    setState((prev) => ({ ...prev, roomRef: ref }));
+    setState((prev) => {
+      if (prev.roomRef === ref) return prev;
+      return { ...prev, roomRef: ref };
+    });
   }, []);
 
   const setMinimizeMode = useCallback((mode: MinimizeMode) => {
@@ -207,9 +210,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, []);
 
-  // AppState: 用户按 Home 切到其他 App 时，若已最小化则尝试系统 PiP
+  // AppState: 用户按 Home 切到桌面时，若通话/会议进行中且开启系统 PiP，则自动进入 PiP
   const stateRef = useRef(state);
   stateRef.current = state;
+  const preferSystemPiPRef = useRef(preferSystemPiP);
+  preferSystemPiPRef.current = preferSystemPiP;
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -218,9 +223,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       appStateRef.current = next;
       if (prev === 'active' && (next === 'background' || next === 'inactive')) {
         const s = stateRef.current;
-        if (s.active && s.minimized && s.minimizeMode !== 'system-pip') {
+        const wantPiP = preferSystemPiPRef.current;
+        if (s.active && wantPiP && s.minimizeMode !== 'system-pip') {
           MeetingNative.enterPiPMode().then((ok) => {
-            if (ok) setState((p) => (p.active ? { ...p, minimizeMode: 'system-pip' } : p));
+            if (ok) setState((p) => (p.active ? { ...p, minimized: true, minimizeMode: 'system-pip' } : p));
           });
         }
       }

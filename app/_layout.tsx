@@ -58,8 +58,11 @@ import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectLis
 initI18n();
 
 // 过滤 LiveKit 在未拿到视频尺寸时的噪音日志（不影响实际功能）
+// 过滤 "Closing of undefined"：livekit-client 在 RN/Hermes 下 EngineEvent 可能未就绪，通话功能正常
 LogBox.ignoreLogs([
   'could not determine track dimensions, using defaults',
+  "Closing' of undefined",
+  "'Closing' of undefined",
 ]);
 
 export {

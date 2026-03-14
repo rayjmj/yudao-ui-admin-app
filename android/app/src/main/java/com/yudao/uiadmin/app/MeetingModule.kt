@@ -30,7 +30,7 @@ class MeetingModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 promise.resolve(true)
                 return
             }
-            val activity = currentActivity ?: run {
+            val activity = reactApplicationContext.currentActivity ?: run {
                 promise.resolve(false)
                 return
             }
@@ -73,7 +73,7 @@ class MeetingModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     @ReactMethod
     fun enterPiPMode(promise: Promise) {
         try {
-            val activity = currentActivity ?: run {
+            val activity = reactApplicationContext.currentActivity ?: run {
                 promise.reject("NO_ACTIVITY", "No activity")
                 return
             }
@@ -111,16 +111,16 @@ class MeetingModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     @ReactMethod
     fun moveTaskToFront(promise: Promise) {
         try {
-            val activity = currentActivity ?: run {
+            val activity = reactApplicationContext.currentActivity ?: run {
                 promise.resolve(false)
                 return
             }
-            val intent = activity.intent?.clone() ?: run {
+            val rawIntent = activity.intent?.clone() as? android.content.Intent ?: run {
                 promise.resolve(false)
                 return
             }
-            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            activity.startActivity(intent)
+            rawIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            activity.startActivity(rawIntent)
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("MOVE_TASK_FAILED", e.message)

@@ -62,7 +62,7 @@
     "@livekit/react-native-expo-plugin": "^1.0.0",
     "@livekit/react-native-webrtc": "137.0.0",
     "@config-plugins/react-native-webrtc": "^13.0.0",
-    "livekit-client": "^2.17.2"
+    "livekit-client": "^2.17.3"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",

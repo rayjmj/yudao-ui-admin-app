@@ -5,8 +5,11 @@
  * 协议参考：https://developer.rocket.chat/reference/api/realtime-api
  * 注意：DDP 已标记 deprecated，但 RC 仍支持，用于实时能力
  */
-import { Platform } from 'react-native';
 import type { RcMessage } from './rocketChat';
+import { nextId, toWebSocketUrl } from './rocketChatRealtimeUtils';
+import { checkIncomingCall, parseRcMessage } from './rocketChatRealtimeMessage';
+
+export type { IncomingCallPayload } from './rocketChatRealtimeMessage';
 
 export interface RcRealtimeConfig {
   serverUrl: string;
@@ -19,43 +22,7 @@ export interface RcRealtimeConfig {
 type MessageHandler = (msg: RcMessage) => void;
 type SubscriptionsHandler = () => void;
 type TypingHandler = (username: string, isTyping: boolean) => void;
-
-export interface IncomingCallPayload {
-  callId: number;
-  roomName: string;
-  mode: 'audio' | 'video';
-  callerName: string;
-  callerId: number;
-  conversationId: string;
-  isGroupCall?: boolean;
-}
-type IncomingCallHandler = (payload: IncomingCallPayload) => void;
-
-let msgId = 0;
-function nextId(): string {
-  return String(++msgId);
-}
-
-function toWebSocketUrl(serverUrl: string): string {
-  let u = serverUrl.replace(/\/$/, '');
-
-  // Android 模拟器里 localhost/127.0.0.1 指向虚拟机自身，需要映射到宿主机 10.0.2.2 才能连到本机 Rocket.Chat
-  if (Platform.OS === 'android') {
-    u = u
-      .replace(/^http:\/\/localhost(:\d+)?/i, 'http://10.0.2.2$1')
-      .replace(/^http:\/\/127\.0\.0\.1(:\d+)?/i, 'http://10.0.2.2$1')
-      .replace(/^https:\/\/localhost(:\d+)?/i, 'https://10.0.2.2$1')
-      .replace(/^https:\/\/127\.0\.0\.1(:\d+)?/i, 'https://10.0.2.2$1')
-      .replace(/^ws:\/\/localhost(:\d+)?/i, 'ws://10.0.2.2$1')
-      .replace(/^ws:\/\/127\.0\.0\.1(:\d+)?/i, 'ws://10.0.2.2$1')
-      .replace(/^wss:\/\/localhost(:\d+)?/i, 'wss://10.0.2.2$1')
-      .replace(/^wss:\/\/127\.0\.0\.1(:\d+)?/i, 'wss://10.0.2.2$1');
-  }
-
-  if (u.startsWith('https://')) return u.replace('https://', 'wss://') + '/websocket';
-  if (u.startsWith('http://')) return u.replace('http://', 'ws://') + '/websocket';
-  return (u.startsWith('localhost') || u.startsWith('10.0.2.2') ? 'ws://' : 'wss://') + u + '/websocket';
-}
+type IncomingCallHandler = (payload: import('./rocketChatRealtimeMessage').IncomingCallPayload) => void;
 
 /**
  * Rocket.Chat DDP WebSocket 客户端
@@ -247,94 +214,45 @@ export class RocketChatRealtimeClient {
         this.send({ msg: 'pong' });
         break;
 
-      case 'changed': {
-        const collection = data.collection as string | undefined;
+      case 'changed':
+      case 'added': {
         const fields = data.fields as Record<string, unknown> | undefined;
         const args = (fields?.args as unknown[]) ?? [];
+        const collection = data.collection as string | undefined;
+
         if (collection === 'stream-room-messages' && args.length > 0) {
           const payload = args[0] as Record<string, unknown>;
-          const roomId = payload?.rid as string | undefined;
-          const message = payload?.message ?? payload?.msg ?? payload;
+          const roomId = (payload?.rid ?? payload?.roomId ?? data.roomId) as string | undefined;
+          const message = (msg === 'changed' ? payload?.message ?? payload?.msg ?? payload : payload) as Record<string, unknown>;
           if (roomId && message && typeof message === 'object') {
-            const m = message as Record<string, unknown>;
-            const rcMsg: RcMessage = {
-              _id: String(m._id ?? m.id ?? ''),
-              msg: String(m.msg ?? m.message ?? ''),
-              ts: String(m.ts ?? ''),
-              t: m.t as string | undefined,
-              u: m.u as RcMessage['u'],
-              extra: m.extra as Record<string, unknown> | undefined,
-            };
-            this._checkIncomingCall(m, roomId!);
-            this.roomHandlers.get(roomId)?.forEach((h) => h(rcMsg));
+            const rcMsg = parseRcMessage(message, roomId);
+            if (rcMsg) {
+              checkIncomingCall(message, roomId, this.incomingCallHandlers);
+              this.roomHandlers.get(roomId)?.forEach((h) => h(rcMsg));
+            }
           }
         }
         if (collection === 'stream-notify-user') {
           this.subscriptionsHandler?.();
-          const eventName = ((fields?.eventName ?? fields?.name) as string) ?? '';
+          const eventName = (fields?.eventName ?? fields?.name) as string ?? '';
           if (eventName.endsWith('/rooms-changed') && args.length >= 2) {
             const roomPayload = args[1] as Record<string, unknown> | undefined;
-            if (roomPayload) {
-              const lastMsg = roomPayload.lastMessage as Record<string, unknown> | undefined;
-              const rid = roomPayload._id as string | undefined;
-              if (lastMsg && rid) {
-                this._checkIncomingCall(lastMsg, rid);
-              }
-            }
+            const lastMsg = roomPayload?.lastMessage as Record<string, unknown> | undefined;
+            const rid = roomPayload?._id as string | undefined;
+            if (lastMsg && rid) checkIncomingCall(lastMsg, rid, this.incomingCallHandlers);
           }
         }
-        break;
-      }
-
-      case 'added': {
-        const collection = data.collection as string | undefined;
-        const fields = data.fields as Record<string, unknown> | undefined;
-        const args = (fields?.args as unknown[]) ?? [];
-        if (collection === 'stream-room-messages' && args.length > 0) {
-          const message = args[0] as Record<string, unknown>;
-          const roomId = (message?.rid ?? message?.roomId ?? data.roomId) as string | undefined;
-          if (roomId && message) {
-            const rcMsg: RcMessage = {
-              _id: String(message._id ?? message.id ?? ''),
-              msg: String(message.msg ?? message.message ?? ''),
-              ts: String(message.ts ?? ''),
-              t: message.t as string | undefined,
-              u: message.u as RcMessage['u'],
-              extra: message.extra as Record<string, unknown> | undefined,
-            };
-            this._checkIncomingCall(message, roomId);
-            this.roomHandlers.get(roomId)?.forEach((h) => h(rcMsg));
-          }
-        }
-        if (collection === 'stream-notify-user') {
-          this.subscriptionsHandler?.();
-          const eventName = ((fields?.eventName ?? fields?.name) as string) ?? '';
-          if (eventName.endsWith('/rooms-changed') && args.length >= 2) {
-            const roomPayload = args[1] as Record<string, unknown> | undefined;
-            if (roomPayload) {
-              const lastMsg = roomPayload.lastMessage as Record<string, unknown> | undefined;
-              const rid = roomPayload._id as string | undefined;
-              if (lastMsg && rid) {
-                this._checkIncomingCall(lastMsg, rid);
-              }
-            }
-          }
-        }
-        if (collection === 'stream-notify-room' && args.length >= 2) {
-          const eventName = ((fields?.eventName ?? fields?.name) as string) ?? '';
+        if (collection === 'stream-notify-room' && args.length >= 2 && msg === 'added') {
+          const eventName = (fields?.eventName ?? fields?.name) as string ?? '';
           const username = String(args[0] ?? '');
           const isTyping = !!args[1];
           const rid = eventName.replace(/\/typing$/, '');
-          if (rid && username) {
-            this.typingHandlers.get(rid)?.forEach((h) => h(username, isTyping));
-          }
+          if (rid && username) this.typingHandlers.get(rid)?.forEach((h) => h(username, isTyping));
         }
         break;
       }
 
       case 'nosub':
-        break;
-
       default:
         break;
     }
@@ -346,13 +264,10 @@ export class RocketChatRealtimeClient {
     const isNew = handlers.size === 0;
     handlers.add(onMessage);
     this.roomHandlers.set(roomId, handlers);
-    if (isNew) {
-      this._subRoom(roomId);
-    }
+    if (isNew) this._subRoom(roomId);
     return () => {
       handlers.delete(onMessage);
       if (handlers.size === 0) {
-        this.roomHandlers.delete(roomId);
         const subId = this.roomSubIds.get(roomId);
         if (subId) {
           this.roomSubIds.delete(roomId);
@@ -443,26 +358,6 @@ export class RocketChatRealtimeClient {
   onIncomingCall(handler: IncomingCallHandler): () => void {
     this.incomingCallHandlers.add(handler);
     return () => { this.incomingCallHandlers.delete(handler); };
-  }
-
-  private _checkIncomingCall(payload: Record<string, unknown>, conversationId: string): void {
-    const t = payload.t as string | undefined;
-    const isGroupCall = t === 'group_call_started';
-    if (t !== 'call_started' && !isGroupCall) return;
-    const extra = (payload.extra ?? payload.callData) as Record<string, unknown> | undefined;
-    if (!extra) return;
-    const callPayload: IncomingCallPayload = {
-      callId: Number(extra.callId ?? 0),
-      roomName: String(extra.roomName ?? ''),
-      mode: (extra.mode === 'video' ? 'video' : 'audio'),
-      callerName: String(extra.callerName ?? (payload.u ? (payload.u as Record<string, unknown>).username : '') ?? ''),
-      callerId: Number(extra.callerId ?? 0),
-      conversationId,
-      isGroupCall,
-    };
-    if (callPayload.callId > 0) {
-      this.incomingCallHandlers.forEach((h) => h(callPayload));
-    }
   }
 
   disconnect(): void {

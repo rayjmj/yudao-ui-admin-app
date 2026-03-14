@@ -88,23 +88,36 @@ export function MeetingFloatingOverlay() {
     meeting?.expandMeeting();
   }, [meeting]);
 
+  const positionRef = useRef(position);
+  positionRef.current = position;
+  const boundsRef = useRef({
+    minX: padding,
+    minY: insets.top + padding,
+    maxX: SCREEN_WIDTH - floatingSize.width - padding,
+    maxY: SCREEN_HEIGHT - floatingSize.height - insets.bottom - padding,
+  });
+  boundsRef.current = {
+    minX: padding,
+    minY: insets.top + padding,
+    maxX: SCREEN_WIDTH - floatingSize.width - padding,
+    maxY: SCREEN_HEIGHT - floatingSize.height - insets.bottom - padding,
+  };
+
   const dragStart = useRef({ x: 0, y: 0 });
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
-        dragStart.current = { x: position.x, y: position.y };
-        pan.setOffset({ x: position.x, y: position.y });
+        const pos = positionRef.current;
+        dragStart.current = { x: pos.x, y: pos.y };
+        pan.setOffset({ x: pos.x, y: pos.y });
         pan.setValue({ x: 0, y: 0 });
       },
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
       onPanResponderRelease: (_, g) => {
         pan.flattenOffset();
-        const minX = padding;
-        const minY = insets.top + padding;
-        const maxX = SCREEN_WIDTH - floatingSize.width - padding;
-        const maxY = SCREEN_HEIGHT - floatingSize.height - insets.bottom - padding;
+        const { minX, minY, maxX, maxY } = boundsRef.current;
         const newX = Math.max(minX, Math.min(maxX, dragStart.current.x + g.dx));
         const newY = Math.max(minY, Math.min(maxY, dragStart.current.y + g.dy));
         setPosition({ x: newX, y: newY });

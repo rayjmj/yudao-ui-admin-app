@@ -1,0 +1,101 @@
+/**
+ * 选择汇报对象页样式
+ */
+import { StyleSheet } from 'react-native';
+import { Theme, ReportTheme, rpx } from '@/constants/theme';
+
+export const selectReceiversStyles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: ReportTheme.bgPage },
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: rpx(120) },
+  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.bgWhite,
+    marginHorizontal: rpx(20),
+    marginVertical: rpx(16),
+    paddingHorizontal: rpx(20),
+    height: 40,
+    borderRadius: rpx(8),
+    borderWidth: 1,
+    borderColor: Theme.border,
+  },
+  searchIcon: { marginRight: rpx(12) },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+    paddingVertical: 0,
+    padding: 0,
+  },
+  deptHeader: {
+    backgroundColor: ReportTheme.primaryLight + '60',
+    paddingVertical: rpx(12),
+    paddingHorizontal: rpx(24),
+  },
+  deptName: { fontSize: rpx(26), color: Theme.textPrimary, fontWeight: '600' },
+  userRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.bgWhite,
+    paddingVertical: rpx(20),
+    paddingHorizontal: rpx(24),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+  },
+  userAvatar: {
+    width: rpx(80),
+    height: rpx(80),
+    borderRadius: rpx(40),
+    marginRight: rpx(20),
+  },
+  userAvatarPlaceholder: {
+    backgroundColor: ReportTheme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarText: { fontSize: rpx(32), color: '#fff', fontWeight: '600' },
+  userInfo: { flex: 1 },
+  userName: {
+    fontSize: rpx(28),
+    color: Theme.textPrimary,
+    fontWeight: '500',
+    marginBottom: rpx(4),
+  },
+  userMeta: { fontSize: rpx(24), color: Theme.textSecondary },
+  checkbox: {
+    width: rpx(40),
+    height: rpx(40),
+    borderRadius: rpx(8),
+    borderWidth: 1,
+    borderColor: Theme.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: ReportTheme.primary,
+    borderColor: ReportTheme.primary,
+  },
+  emptyWrap: { paddingVertical: rpx(60), alignItems: 'center' },
+  emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
+  footer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: rpx(24),
+    paddingBottom: rpx(48),
+    backgroundColor: Theme.bgWhite,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Theme.border,
+  },
+  confirmBtn: {
+    backgroundColor: ReportTheme.primary,
+    paddingVertical: rpx(24),
+    borderRadius: rpx(8),
+    alignItems: 'center',
+  },
+  confirmBtnText: { fontSize: rpx(30), color: '#fff', fontWeight: '600' },
+});

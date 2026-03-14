@@ -1,0 +1,175 @@
+/**
+ * IM 聊天室页面布局样式（页面、Header、骨架屏、列表、录音、预览、输入栏等）
+ */
+import { StyleSheet } from 'react-native';
+import {
+  INPUT_BAR_BG,
+  SCREEN_WIDTH,
+  SCREEN_HEIGHT,
+  PAGE_BG,
+} from '@/src/features/im/roomConstants';
+
+const SCREEN_W = SCREEN_WIDTH;
+
+export const imRoomPageStyles = {
+  page: { flex: 1, backgroundColor: PAGE_BG },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { fontSize: 14, color: '#999' },
+  membersBlockTop: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    backgroundColor: PAGE_BG,
+  },
+  listContent: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 },
+  loadMoreWrap: {
+    flexDirection: 'row' as const,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  loadMoreText: { fontSize: 12, color: '#999' },
+  flatListWrap: { flex: 1, position: 'relative' as const },
+  flatList: { flex: 1 },
+  panelOverlay: { ...StyleSheet.absoluteFillObject },
+
+  skeletonWrap: { flex: 1, paddingHorizontal: 12, paddingTop: 16, justifyContent: 'center', alignItems: 'center' },
+  skeletonRow: { flexDirection: 'row' as const, width: '100%' as const, marginBottom: 12 },
+  skeletonRowLeft: { justifyContent: 'flex-start' as const },
+  skeletonRowRight: { justifyContent: 'flex-end' as const },
+  skeletonBubble: { height: 36, borderRadius: 8 },
+  skeletonBubbleSelf: { width: SCREEN_W * 0.35, backgroundColor: '#d0e8c4' },
+  skeletonBubbleOther: { width: SCREEN_W * 0.5, backgroundColor: '#e8e8e8' },
+
+  header: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    height: 44,
+    backgroundColor: '#fff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E0E0E0',
+  },
+  headerBack: { width: 44, justifyContent: 'center', alignItems: 'center' },
+  headerBackIcon: { fontSize: 32, lineHeight: 34, color: '#333', fontWeight: '300' as const },
+  headerTitle: { flex: 1, textAlign: 'center' as const, fontSize: 17, fontWeight: '600', color: '#333' },
+
+  recordOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    zIndex: 100,
+  },
+  recordPanel: {
+    width: 160,
+    height: 160,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  recordMicCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  recordTimer: { color: '#fff', fontSize: 22, fontWeight: '600' },
+  recordHint: { color: 'rgba(255,255,255,0.65)', fontSize: 13 },
+
+  previewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.93)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewImage: { width: SCREEN_W, height: SCREEN_HEIGHT * 0.75 },
+  previewHint: {
+    position: 'absolute' as const,
+    bottom: 60,
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 13,
+  },
+
+  typingWrap: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    backgroundColor: INPUT_BAR_BG,
+  },
+  typingText: { fontSize: 12, color: '#07C160' },
+
+  uploadProgressWrap: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: INPUT_BAR_BG,
+    gap: 8,
+  },
+  uploadProgressBar: {
+    flex: 1,
+    height: 4,
+    backgroundColor: '#ddd',
+    borderRadius: 2,
+    overflow: 'hidden' as const,
+  },
+  uploadProgressFill: { height: '100%' as const, backgroundColor: '#07C160', borderRadius: 2 },
+  uploadProgressText: { fontSize: 12, color: '#666', minWidth: 36 },
+
+  timeDivider: { alignItems: 'center' as const, marginVertical: 12 },
+  timeDividerText: {
+    fontSize: 12,
+    color: '#BBBBBB',
+    backgroundColor: '#DEDEDE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 3,
+    overflow: 'hidden' as const,
+  },
+  systemMsgWrap: { alignItems: 'center' as const, marginVertical: 10, paddingHorizontal: 16 },
+  systemMsgText: { fontSize: 12, color: '#999', textAlign: 'center' as const },
+  recallReEditText: { fontSize: 12, color: '#576B95' },
+  groupCallCard: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    alignSelf: 'center' as const,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginVertical: 10,
+    marginHorizontal: 40,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  groupCallCardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#e8f8ef',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  groupCallCardContent: { flex: 1 },
+  groupCallCardTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  groupCallCardSub: { fontSize: 12, color: '#999' },
+  meetingInviteJoinText: {
+    fontSize: 13,
+    color: '#1890ff',
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+};

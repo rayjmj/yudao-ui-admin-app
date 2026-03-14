@@ -1,0 +1,401 @@
+/**
+ * IM 音视频通话主屏逻辑
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { useLocalSearchParams } from 'expo-router';
+import { useMeetingParamsOverride } from '@/src/contexts/MeetingParamsOverrideContext';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
+import { useScreenAwake } from '@/src/hooks/meeting/useScreenAwake';
+import { endCall } from '@/src/services/im/imCall';
+import { leaveGroupCall } from '@/src/services/meeting/online';
+import { sendCustomMessage } from '@/src/services/im/rocketChat';
+import { getRcRealtimeClient } from '@/src/services/im/rocketChatRealtime';
+import {
+  IS_HARMONY,
+  LK_DISCONNECT_CLIENT_INITIATED,
+  LK_DISCONNECT_LEAVE_REQUEST,
+} from '@/src/features/im/callConstants';
+import { toWsUrl, getLk, hashColor } from '@/src/features/im/callUtils';
+import { createSafeRoom } from '@/src/features/meeting/roomUtils';
+
+export type CallState = 'connecting' | 'ringing' | 'active' | 'ended';
+
+export interface ImCallParams {
+  callId: number;
+  token: string;
+  serverUrl: string;
+  mode: 'video' | 'audio';
+  otherName: string;
+  isGroup: boolean;
+  conversationId: string;
+}
+
+export function useImCallScreen() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const override = useMeetingParamsOverride();
+  const meetingCtx = useMeetingContextOptional();
+  const routeParams = useLocalSearchParams<{
+    callId: string;
+    roomName: string;
+    token: string;
+    serverUrl: string;
+    mode: string;
+    otherName?: string;
+    isGroupCall?: string;
+    conversationId?: string;
+  }>();
+  const params = override ? override.params : routeParams;
+
+  const callId = params.callId ? Number(params.callId) : 0;
+  const token = params.token ?? '';
+  const serverUrl = toWsUrl(params.serverUrl ?? '');
+  const mode = (params.mode === 'video' ? 'video' : 'audio') as 'video' | 'audio';
+  const otherName = params.otherName ?? t('im.callee');
+  const isGroup = params.isGroupCall === 'true';
+  const conversationId = params.conversationId ?? '';
+
+  const [callState, setCallState] = useState<CallState>('connecting');
+  const [rejectReason, setRejectReason] = useState<string | null>(null);
+  const [duration, setDuration] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
+  const [audioReady, setAudioReady] = useState(false);
+  const [roomReady, setRoomReady] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
+
+  const roomRef = useRef<any>(null);
+  const durRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioRef = useRef(false);
+  const endingRef = useRef(false);
+  const roomReadyRef = useRef(false);
+  const setRoomRefRef = useRef(meetingCtx?.setRoomRef);
+  setRoomRefRef.current = meetingCtx?.setRoomRef;
+
+  useScreenAwake('lk-call');
+
+  if (!IS_HARMONY && !roomRef.current) {
+    const m = getLk();
+    if (m) {
+      roomRef.current = createSafeRoom(m.Room, {
+        adaptiveStream: { pixelDensity: 'screen' },
+      });
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      setRoomRefRef.current?.(null);
+      const room = roomRef.current;
+      if (room) {
+        if (room.state === 'connected') {
+          try {
+            room.disconnect(true);
+          } catch {
+            /* */
+          }
+        }
+        roomRef.current = null;
+      }
+    };
+    // Empty deps: cleanup only on unmount. meetingCtx in deps caused infinite loop (context value recreated each render).
+  }, []);
+
+  useEffect(() => {
+    if (callState === 'active') {
+      durRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
+    }
+    return () => {
+      if (durRef.current) clearInterval(durRef.current);
+    };
+  }, [callState]);
+
+  useEffect(() => {
+    if (IS_HARMONY || isGroup || !conversationId || callId <= 0) return;
+    const client = getRcRealtimeClient();
+    const unsub = client.subscribeRoom(conversationId, (msg) => {
+      const msgType = msg.t as string | undefined;
+      const extra = msg.extra as Record<string, unknown> | undefined;
+      const msgCallId = extra ? Number(extra.callId ?? 0) : 0;
+      if (msgCallId !== callId) return;
+      if (msgType === 'call_rejected') {
+        const reason = (extra?.reason as string) ?? 'declined';
+        setCallState('ended');
+        setRejectReason(
+          reason === 'busy' ? 'busy' : reason === 'timeout' ? 'timeout' : 'declined'
+        );
+        const room = roomRef.current;
+        if (room && room.state === 'connected') {
+          try {
+            room.disconnect(true);
+          } catch {
+            /* */
+          }
+        }
+      } else if (msgType === 'call_cancelled') {
+        setCallState('ended');
+        setRejectReason('cancelled');
+        const room = roomRef.current;
+        if (room && room.state === 'connected') {
+          try {
+            room.disconnect(true);
+          } catch {
+            /* */
+          }
+        }
+      }
+    });
+    return unsub;
+  }, [conversationId, callId, isGroup]);
+
+  const meetingMinimized = meetingCtx?.state?.minimized ?? false;
+  useEffect(() => {
+    if (callState !== 'ended' || !rejectReason) return;
+    const delay = meetingMinimized ? 0 : 2000;
+    const timer = setTimeout(() => {
+      if (override) override.onEnd();
+      else router.back();
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [callState, rejectReason, override, router, meetingMinimized]);
+
+  const rejectReasonText =
+    rejectReason === 'busy'
+      ? t('im.callerBusy')
+      : rejectReason === 'timeout'
+        ? t('im.callTimeout')
+        : rejectReason === 'cancelled'
+          ? t('im.callCancelled')
+          : rejectReason === 'declined'
+            ? t('im.callerDeclined')
+            : null;
+
+  useEffect(() => {
+    if (IS_HARMONY) return;
+    let dead = false;
+    const m = getLk();
+    if (!m) {
+      setErr(t('im.callSdkNotAvailable'));
+      return;
+    }
+    (async () => {
+      try {
+        await m.AudioSession.startAudioSession();
+        if (!dead) {
+          audioRef.current = true;
+          setAudioReady(true);
+        }
+      } catch {
+        if (!dead) setErr(t('im.callSdkNotAvailable'));
+      }
+    })();
+    return () => {
+      dead = true;
+      if (!audioRef.current) return;
+      try {
+        m.AudioSession.stopAudioSession?.()?.catch?.(() => {});
+      } catch {
+        /* */
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Audio init runs once on mount; t in deps causes infinite loop
+  }, []);
+
+  const handleEndCall = useCallback(async () => {
+    if (endingRef.current) return;
+    endingRef.current = true;
+    setCallState('ended');
+    if (durRef.current) clearInterval(durRef.current);
+
+    const room = roomRef.current;
+    if (room) {
+      try {
+        const lp = room.localParticipant;
+        if (lp) {
+          const pubs = lp.trackPublications;
+          if (pubs && typeof pubs.forEach === 'function') {
+            pubs.forEach((pub: any) => {
+              try {
+                pub.track?.stop?.();
+              } catch {
+                /* */
+              }
+            });
+          }
+          try {
+            await lp.setMicrophoneEnabled(false);
+          } catch {
+            /* */
+          }
+          try {
+            await lp.setCameraEnabled(false);
+          } catch {
+            /* */
+          }
+        }
+      } catch {
+        /* */
+      }
+      // 仅在已连接时调用 disconnect，否则会触发 "cannot send signal request before connected"
+      if (room.state === 'connected') {
+        try {
+          await room.disconnect(true);
+        } catch {
+          /* */
+        }
+      }
+    }
+
+    try {
+      if (callId > 0) {
+        isGroup ? await leaveGroupCall(callId) : await endCall(callId);
+      }
+    } catch {
+      /* */
+    }
+    if (conversationId) {
+      const msgType = isGroup
+        ? 'group_call_ended'
+        : duration > 0
+          ? 'call_ended'
+          : null;
+      if (msgType) {
+        sendCustomMessage(conversationId, msgType, '', {
+          callId,
+          mode,
+          duration,
+        }).catch(() => {});
+      }
+    }
+    if (override) {
+      override.onEnd();
+    } else {
+      router.back();
+    }
+  }, [callId, isGroup, override, router, conversationId, mode, duration]);
+
+  const onLkConnected = useCallback(() => {
+    if (roomReadyRef.current) return;
+    roomReadyRef.current = true;
+    setErr(null);
+    setIsReconnecting(false);
+    setRoomReady(true);
+    setCallState('active');
+    meetingCtx?.setRoomRef(roomRef.current);
+  }, [meetingCtx]);
+
+  const onLkDisconnected = useCallback(() => {
+    roomReadyRef.current = false;
+    setRoomReady(false);
+  }, []);
+
+  const onLkError = useCallback((e: Error) => {
+    roomReadyRef.current = false;
+    setRoomReady(false);
+    setIsReconnecting(false);
+    const msg = e?.message ?? '';
+    const isLeaveRequest = /leave request|LeaveRequest/i.test(msg);
+    setErr(isLeaveRequest ? null : (msg || 'Call failed'));
+    if (isLeaveRequest) handleEndCall();
+  }, [handleEndCall]);
+
+  useEffect(() => {
+    const room = roomRef.current;
+    const m = getLk();
+    if (!room || !m?.RoomEvent) return;
+    const { RoomEvent, DisconnectReason } = m;
+    const clientInitiated =
+      DisconnectReason?.CLIENT_INITIATED ?? LK_DISCONNECT_CLIENT_INITIATED;
+    const onDisconnected = (arg?: number | { reason?: number }) => {
+      const reason =
+        typeof arg === 'object' && arg?.reason !== undefined ? arg.reason : arg;
+      const isClientInitiated = reason === clientInitiated;
+      const isLeaveRequest = reason === LK_DISCONNECT_LEAVE_REQUEST;
+      if (isClientInitiated || isLeaveRequest) {
+        handleEndCall();
+      } else {
+        setIsReconnecting(true);
+        setRoomReady(false);
+      }
+    };
+    const onReconnecting = () => {
+      setIsReconnecting(true);
+      setErr(null);
+    };
+    const onReconnected = () => {
+      setIsReconnecting(false);
+      setRoomReady(true);
+      roomReadyRef.current = true;
+      setErr(null);
+    };
+    room.on(RoomEvent.Disconnected, onDisconnected);
+    room.on(RoomEvent.Reconnecting, onReconnecting);
+    room.on(RoomEvent.Reconnected, onReconnected);
+    return () => {
+      room.off(RoomEvent.Disconnected, onDisconnected);
+      room.off(RoomEvent.Reconnecting, onReconnecting);
+      room.off(RoomEvent.Reconnected, onReconnected);
+    };
+  }, [handleEndCall]);
+
+  // 连接超时：若 SDK 内部抛错导致 onError 未触发，25 秒后强制显示错误，避免一直卡在「连接中」
+  useEffect(() => {
+    if (IS_HARMONY || !roomRef.current || !token || !serverUrl || roomReady || err) return;
+    const id = setTimeout(() => {
+      setErr((prev) => (roomReadyRef.current ? prev : prev ?? t('im.connectTimeout')));
+    }, 25000);
+    return () => clearTimeout(id);
+  }, [roomReady, err, token, serverUrl, t]);
+
+  // App 从后台回到前台时，若处于重连中则主动触发 room.reconnect（后台时定时器暂停，SDK 自动重连可能失败）
+  const isReconnectingRef = useRef(isReconnecting);
+  isReconnectingRef.current = isReconnecting;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
+      if (next !== 'active') return;
+      const room = roomRef.current;
+      if (!room || !isReconnectingRef.current) return;
+      const state = room.state as string;
+      if (state !== 'disconnected' && state !== 'reconnecting') return;
+      const t = token;
+      if (!t) return;
+      room.reconnect(t).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [token]);
+
+  const lk = getLk();
+  const ini = otherName.charAt(0).toUpperCase();
+  const bg = hashColor(otherName);
+
+  return {
+    callId,
+    token,
+    serverUrl,
+    mode,
+    otherName,
+    isGroup,
+    conversationId,
+    callState,
+    setCallState,
+    rejectReason,
+    rejectReasonText,
+    duration,
+    err,
+    setErr,
+    audioReady,
+    roomReady,
+    roomRef,
+    isReconnecting,
+    handleEndCall,
+    onLkConnected,
+    onLkDisconnected,
+    onLkError,
+    onMinimize: override?.onMinimize,
+    lk,
+    ini,
+    bg,
+  };
+}
