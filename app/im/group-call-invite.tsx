@@ -1,7 +1,7 @@
 /**
  * 群通话邀请页 — 选择群成员后发起群语音/视频通话
  */
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,25 +9,30 @@ import {
   Pressable,
   ActivityIndicator,
   Alert,
+  Platform,
+  StyleSheet,
 } from 'react-native';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useJoinCallCooldown } from '@/src/hooks/useJoinCallCooldown';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { IconIon } from '@/src/platform/IconIon';
 import { startGroupCall } from '@/src/services/meeting/online';
 import { sendCustomMessage } from '@/src/services/im/rocketChat';
+import { confirmReplaceAndStartMeeting, willShowConflictModal, isInConflictModalCooldown, DISMISS_COOLDOWN_MS } from '@/src/utils/meetingConflict';
 import { useGroupCallInvite } from '@/src/hooks/im/useGroupCallInvite';
 import { GroupCallInviteMemberRow } from '@/src/components/im/GroupCallInviteMemberRow';
 import { groupCallInviteStyles } from '@/src/features/im/groupCallInviteStyles';
 
 export default function GroupCallInviteScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
+  const router = useAppRouter();
   const meetingCtx = useMeetingContextOptional();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{
+  const params = useAppLocalSearchParams<{
     roomId: string;
     roomName?: string;
     mode?: string;
@@ -49,6 +54,19 @@ export default function GroupCallInviteScreen() {
     getAvatarUri,
   } = useGroupCallInvite(roomId);
 
+  const { startCooldown, frozen: callFrozen } = useJoinCallCooldown();
+
+  const startButtonDisabled =
+    (Platform.OS as string) === 'harmony' &&
+    !!meetingCtx?.state?.active &&
+    isInConflictModalCooldown();
+  const [, setCooldownTick] = useState(0);
+  useEffect(() => {
+    if (!startButtonDisabled) return;
+    const t = setTimeout(() => setCooldownTick((c) => c + 1), DISMISS_COOLDOWN_MS);
+    return () => clearTimeout(t);
+  }, [startButtonDisabled]);
+
   const handleStart = useCallback(async () => {
     if (selected.size === 0) {
       Alert.alert(t('common.tip'), t('im.selectAtLeastOne'));
@@ -63,7 +81,7 @@ export default function GroupCallInviteScreen() {
         mode: resp.mode,
         serverUrl: resp.serverUrl,
       }).catch(() => {});
-      const params = {
+      const meetingParams = {
         type: 'call' as const,
         callId: String(resp.callId),
         roomName: resp.roomName,
@@ -74,15 +92,25 @@ export default function GroupCallInviteScreen() {
         isGroupCall: 'true',
         conversationId: roomId,
       };
-      meetingCtx?.startMeeting(params);
-      router.back();
+      if ((Platform.OS as string) === 'harmony' && willShowConflictModal(meetingCtx, meetingParams)) {
+        startCooldown();
+      }
+      const replaced = await confirmReplaceAndStartMeeting(meetingCtx, meetingParams, t);
+      if (replaced) {
+        // 鸿蒙 RN Overlay：setState 后需等待 overlay 渲染完成再返回，否则直接返回聊天页看不到通话
+        if ((Platform.OS as string) === 'harmony') {
+          setTimeout(() => router.back(), 120);
+        } else {
+          router.back();
+        }
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('im.callStartFailed');
       Alert.alert(t('common.tip'), msg);
     } finally {
       setStarting(false);
     }
-  }, [selected, roomId, mode, roomName, meetingCtx, t, setStarting]);
+  }, [selected, roomId, mode, roomName, meetingCtx, t, setStarting, startCooldown]);
 
   const renderMember = useCallback(
     ({ item }: { item: import('@/src/features/im/groupCallInviteConstants').MemberItem }) => (
@@ -143,15 +171,22 @@ export default function GroupCallInviteScreen() {
           style={[
             groupCallInviteStyles.startBtn,
             selected.size === 0 && groupCallInviteStyles.startBtnDisabled,
-            starting && groupCallInviteStyles.startBtnDisabled,
+            (starting || callFrozen || startButtonDisabled) && groupCallInviteStyles.startBtnDisabled,
           ]}
           onPress={handleStart}
-          disabled={selected.size === 0 || starting}
+          disabled={selected.size === 0 || starting || callFrozen || startButtonDisabled}
         >
           {starting ? (
             <ActivityIndicator color="#fff" size="small" />
+          ) : callFrozen || startButtonDisabled ? (
+            <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text style={groupCallInviteStyles.startBtnText}>
+            <Text
+              style={groupCallInviteStyles.startBtnText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
               {selected.size > 0
                 ? t('im.startCallWithSelected', { n: selected.size })
                 : mode === 'video'
@@ -164,3 +199,4 @@ export default function GroupCallInviteScreen() {
     </View>
   );
 }
+

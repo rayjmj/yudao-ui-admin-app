@@ -24,7 +24,7 @@ export interface MessageListItemProps {
   onPress: () => void;
 }
 
-export function MessageListItem({
+export const MessageListItem = React.memo(function MessageListItem({
   item,
   preview,
   displayName,
@@ -101,4 +101,4 @@ export function MessageListItem({
       </View>
     </Pressable>
   );
-}
+});

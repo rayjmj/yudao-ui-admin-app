@@ -1,6 +1,6 @@
 import '@/src/suppressKeepAwakeError';
 
-import { LogBox, Platform } from 'react-native';
+import { LogBox, Platform, View } from 'react-native';
 
 // Hermes 缺少 Web API，须在 LiveKit 加载前补齐，否则内部引用 WebSocket.CLOSING 等会崩溃
 if (typeof globalThis.Event === 'undefined') {
@@ -53,7 +53,9 @@ import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
 import { MeetingProvider } from '@/src/contexts/MeetingContext';
 import { IncomingCallProvider } from '@/src/contexts/IncomingCallContext';
 import { MeetingFloatingOverlay } from '@/src/components/MeetingFloatingOverlay';
+import { MeetingConflictOverlay } from '@/src/components/MeetingConflictOverlay';
 import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
+import { HarmonyWebViewPreloader } from '@/src/components/HarmonyWebViewPreloader';
 
 initI18n();
 
@@ -165,10 +167,11 @@ function RootLayoutNav() {
 
   const stackContent = (
     <MeetingProvider>
+    <View style={{ flex: 1, position: 'relative' }}>
     <HarmonyCallRejectListener />
     <IncomingCallProvider>
     <CloudUploadProvider>
-    <Stack>
+    <Stack screenOptions={{ detachInactiveScreens: false }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="attendance" options={{ headerShown: false }} />
       <Stack.Screen name="approval" options={{ headerShown: false }} />
@@ -194,7 +197,10 @@ function RootLayoutNav() {
     </Stack>
     </CloudUploadProvider>
     <MeetingFloatingOverlay />
+    <MeetingConflictOverlay />
+    {(Platform.OS as string) === 'harmony' && <HarmonyWebViewPreloader />}
     </IncomingCallProvider>
+    </View>
     </MeetingProvider>
   );
 

@@ -120,7 +120,11 @@ export function MainStack() {
     <ApprovalSelectProvider>
     <ApprovalApplicantFilterProvider>
     <Stack.Navigator
-      screenOptions={{ headerShown: false }}
+      screenOptions={{
+        headerShown: false,
+        // 防止 push 新页面时 detach 底层屏，避免通话小窗被意外关闭
+        detachInactiveScreens: false,
+      }}
       screenListeners={{ focus: () => Keyboard.dismiss() }}
     >
       <Stack.Screen name="(tabs)" component={TabNavigator} />

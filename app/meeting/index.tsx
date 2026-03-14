@@ -68,7 +68,9 @@ export default function MeetingRoomListScreen() {
           >
             <Text style={MeetingRoomListStyles.backArrow}>{'‹'}</Text>
           </TouchableOpacity>
-          <Text style={MeetingRoomListStyles.headerTitle}>{t('meeting.title')}</Text>
+          <View style={MeetingRoomListStyles.headerTitle} pointerEvents="none">
+            <Text style={MeetingRoomListStyles.headerTitleText}>{t('meeting.title')}</Text>
+          </View>
           <TouchableOpacity
             onPress={() =>
               activeTab === 'room'

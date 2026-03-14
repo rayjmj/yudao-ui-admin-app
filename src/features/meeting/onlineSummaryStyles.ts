@@ -15,18 +15,22 @@ export const onlineSummaryStyles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
   },
-  backBtn: { width: 32, alignItems: 'flex-start', justifyContent: 'center', zIndex: 1 },
+  backBtn: { width: 32, alignItems: 'flex-start', justifyContent: 'center', zIndex: 10 },
   backArrow: { fontSize: 32, lineHeight: 34, color: Theme.textPrimary, fontWeight: '300' },
-  headerTitle: {
+  headerTitleWrap: {
     position: 'absolute',
     left: 0,
     right: 0,
-    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 0,
+  },
+  headerTitle: {
     fontSize: 17,
     fontWeight: '600',
     color: Theme.textPrimary,
   },
-  rightBtn: { width: 32, alignItems: 'flex-end', justifyContent: 'center', zIndex: 1 },
+  rightBtn: { width: 32, alignItems: 'flex-end', justifyContent: 'center', zIndex: 10 },
 
   tabBar: {
     flexDirection: 'row',

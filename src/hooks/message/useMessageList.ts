@@ -155,7 +155,9 @@ export function useMessageList(t: (key: string) => string) {
         hasCache = !!(cachedList && cachedList.length > 0);
         if (hasCache && cachedList) {
           setList(cachedList);
-          if (cachedLastMsg) setLastMessageMap(mergeRecalledIntoLastMsg(cachedLastMsg));
+          const lastMsg =
+            cachedLastMsg ?? buildLastMessageMapFromSubs(cachedList, t);
+          setLastMessageMap(mergeRecalledIntoLastMsg(lastMsg));
           if (cachedAvatars) setGroupAvatarListMap(cachedAvatars);
           if (cachedSettings) setRoomSettingsMap(cachedSettings);
           if (cachedGroupNames) setGroupDisplayNames(cachedGroupNames);

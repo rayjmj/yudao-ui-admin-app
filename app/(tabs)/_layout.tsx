@@ -64,6 +64,8 @@ export default function TabLayout() {
           screenOptions={{
             ...headerStyle,
             tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+            // 防止切换 tab 时 detach 非活跃屏，避免通话小窗被意外关闭
+            detachInactiveScreens: false,
           }}
           initialRouteName={canAccessDataEase ? 'bi' : 'message'}
         >

@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconIon } from '@/src/platform/IconIon';
 import { Theme } from '@/constants/theme';
 import type { MeetingResp } from '@/src/services/meeting/online';
@@ -17,7 +17,7 @@ type Props = {
 };
 
 export function OnlineMeetingListCard({ item, getStatusLabel }: Props) {
-  const router = useRouter();
+  const router = useAppRouter();
 
   const timeDisplay =
     item.startTime && item.endTime

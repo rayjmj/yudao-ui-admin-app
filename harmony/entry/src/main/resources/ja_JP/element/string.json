@@ -13,6 +13,8 @@
     { "name": "meeting_check_network_retry", "value": "ネットワークを確認して再試行してください" },
     { "name": "meeting_in_progress_short", "value": "会議中" },
     { "name": "meeting_tap_to_expand", "value": "タップして展開" },
-    { "name": "meeting_in_progress_title", "value": "会議進行中" }
+    { "name": "meeting_in_progress_title", "value": "会議進行中" },
+    { "name": "meeting_end_call", "value": "通話を終了" },
+    { "name": "float_window_reason", "value": "会議・通話を小窓で表示し、他アプリ使用中も継続参加可能にします" }
   ]
 }

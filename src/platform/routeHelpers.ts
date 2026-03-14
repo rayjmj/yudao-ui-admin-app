@@ -31,6 +31,15 @@ export function getMeetingHtmlStrings() {
     reconnecting: i18n.t('im.reconnecting'),
     connected: i18n.t('im.connected'),
     connectFailed: i18n.t('im.connectFailed'),
+    mute: i18n.t('im.mute'),
+    unmute: i18n.t('im.unmute'),
+    speakerOn: i18n.t('im.speakerOn'),
+    speakerOff: i18n.t('im.speakerOff'),
+    cameraOn: i18n.t('im.cameraOn'),
+    cameraOff: i18n.t('im.cameraOff'),
+    flipCamera: i18n.t('im.flipCamera'),
+    endCall: i18n.t('im.endCall'),
+    participantCount: i18n.t('im.participantCount'),
   };
 }
 
@@ -312,7 +321,7 @@ function navigateToImCall(merged: PushParams, navigation: HarmonyNav): void {
   if (isHarmony) {
     const { getMeetingCallHtml } = require('@/src/components/meetingCallHtml');
     const { MeetingNative } = require('@/src/platform/MeetingNativeModule');
-    const html = getMeetingCallHtml(roomName, token, toWsUrl(serverUrlRaw), mode, otherName, true, getMeetingHtmlStrings());
+    const html = getMeetingCallHtml(roomName, token, toWsUrl(serverUrlRaw), mode, otherName, true, getMeetingHtmlStrings(), otherName);
     MeetingNative.openMeeting({ ...callParams, otherName, serverUrl: toWsUrl(serverUrlRaw), html }).catch(() => {
       navigation.navigate('harmony-call', callParams);
     });

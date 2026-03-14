@@ -1,10 +1,10 @@
 /**
  * MeetingContext — 会议/通话全局状态，支持 App 内小窗与系统 PiP
- * iOS/Android: Overlay 渲染；鸿蒙: MeetingModule.openMeeting(SubWindow)
+ * iOS/Android/鸿蒙: 均使用 RN Overlay 渲染，拖拽/点击展开/结束体验一致
  */
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
-import { Platform, DeviceEventEmitter, AppState, type AppStateStatus } from 'react-native';
-import i18n from 'i18next';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { Platform, DeviceEventEmitter, AppState, InteractionManager, type AppStateStatus } from 'react-native';
+import { setTabJustSwitched } from '@/src/utils/tabSwitchGuard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MeetingNative } from '@/src/platform/MeetingNativeModule';
 
@@ -27,7 +27,7 @@ export type MeetingParams = {
 
 export type MinimizeMode = 'overlay' | 'system-pip';
 
-/** 鸿蒙 SubWindow 通话进行中时的 callId/conversationId，用于订阅 call_rejected */
+/** 鸿蒙通话进行中时的 callId/conversationId，用于订阅 call_rejected */
 export type HarmonyActiveCall = { callId: number; conversationId: string } | null;
 
 type MeetingState = {
@@ -36,20 +36,39 @@ type MeetingState = {
   params: MeetingParams | null;
   roomRef: unknown | null;
   minimizeMode: MinimizeMode;
-  /** 鸿蒙：SubWindow 通话中，用于 call_rejected 时关闭窗口 */
+  /** 鸿蒙：通话中，用于 call_rejected 时结束 */
   harmonyActiveCall: HarmonyActiveCall;
+  /** 通话开始时间戳（ms），用于小窗计时；由 H5 call-connected 上报 */
+  meetingStartTimeMs: number;
+};
+
+export type ShowConflictModalOptions = {
+  title: string;
+  message: string;
+  endAndJoinText: string;
+  stayText: string;
+  onEndAndJoin: () => void;
+  onStay: () => void;
 };
 
 type MeetingContextValue = {
   state: MeetingState;
-  startMeeting: (params: MeetingParams) => void;
+  /** 鸿蒙 RN Overlay 返回 void；若曾返回 Promise 则兼容旧逻辑 */
+  startMeeting: (params: MeetingParams) => void | Promise<void | { navigated: true }>;
   minimizeMeeting: () => void;
   expandMeeting: () => void;
   endMeeting: () => void;
   setRoomRef: (ref: unknown | null) => void;
   setMinimizeMode: (mode: MinimizeMode) => void;
+  /** H5 接通后上报开始时间，供小窗计时 */
+  setMeetingStartTimeMs: (ms: number) => void;
   preferSystemPiP: boolean;
   setPreferSystemPiP: (v: boolean) => void;
+  /** 冲突弹窗：由 MeetingFloatingOverlay 内嵌渲染，避免 Modal/Alert 导致 WebView 失焦 */
+  showConflictModal: (options: ShowConflictModalOptions) => Promise<boolean>;
+  conflictModal: ShowConflictModalOptions | null;
+  onConflictEndAndJoin: () => void;
+  onConflictStay: () => void;
 };
 
 const MeetingContext = createContext<MeetingContextValue | null>(null);
@@ -76,8 +95,51 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     roomRef: null,
     minimizeMode: 'overlay',
     harmonyActiveCall: null,
+    meetingStartTimeMs: 0,
   });
   const [preferSystemPiP, setPreferSystemPiPState] = useState(false);
+  const [conflictModal, setConflictModal] = useState<ShowConflictModalOptions | null>(null);
+  const conflictResolveRef = useRef<((value: boolean) => void) | null>(null);
+
+  const showConflictModal = useCallback((options: ShowConflictModalOptions) => {
+    setTabJustSwitched();
+    return new Promise<boolean>((resolve) => {
+      conflictResolveRef.current = resolve;
+      setConflictModal(options);
+    });
+  }, []);
+
+  const handleConflictEndAndJoin = useCallback(() => {
+    if (!conflictModal) return;
+    const opts = conflictModal;
+    setConflictModal(null);
+    conflictResolveRef.current?.(true);
+    conflictResolveRef.current = null;
+    setTabJustSwitched();
+    InteractionManager.runAfterInteractions(() => {
+      try {
+        opts.onEndAndJoin();
+      } catch (e) {
+        if (__DEV__) console.warn('[MeetingContext] onEndAndJoin error:', e);
+      }
+    });
+  }, [conflictModal]);
+
+  const handleConflictStay = useCallback(() => {
+    if (!conflictModal) return;
+    const opts = conflictModal;
+    setConflictModal(null);
+    conflictResolveRef.current?.(false);
+    conflictResolveRef.current = null;
+    setTabJustSwitched();
+    InteractionManager.runAfterInteractions(() => {
+      try {
+        opts.onStay();
+      } catch (e) {
+        if (__DEV__) console.warn('[MeetingContext] onStay error:', e);
+      }
+    });
+  }, [conflictModal]);
 
   useEffect(() => {
     AsyncStorage.getItem(PREFER_SYSTEM_PIP_KEY).then((v) => {
@@ -90,39 +152,20 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(PREFER_SYSTEM_PIP_KEY, v ? 'true' : 'false').catch(() => {});
   }, []);
 
-  const startMeeting = useCallback((params: MeetingParams) => {
+  const startMeeting = useCallback((params: MeetingParams): void | Promise<void | { navigated: true }> => {
     if ((Platform.OS as string) === 'harmony') {
-      const { getMeetingCallHtml } = require('@/src/components/meetingCallHtml');
-      let serverUrl = (params.serverUrl || '').trim() || 'http://localhost:7880';
-      if (serverUrl.startsWith('https://')) serverUrl = 'wss://' + serverUrl.slice(8);
-      else if (serverUrl.startsWith('http://')) serverUrl = 'ws://' + serverUrl.slice(7);
-      const mode = (params.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
-      const title = params.title || params.otherName || '';
-      const strings = {
-        connecting: i18n.t('im.connecting'),
-        mic: i18n.t('im.micTitle'),
-        speaker: i18n.t('im.speakerTitle'),
-        camera: i18n.t('im.cameraTitle'),
-        minimize: i18n.t('im.minimize'),
-        hangup: i18n.t('im.endCall'),
-        sdkLoadFailed: i18n.t('im.sdkLoadFailed'),
-        self: i18n.t('im.self'),
-        waitingCamera: i18n.t('im.waitingCamera'),
-        disconnectReconnecting: i18n.t('im.disconnectReconnecting'),
-        reconnecting: i18n.t('im.reconnecting'),
-        connected: i18n.t('im.connected'),
-        connectFailed: i18n.t('im.connectFailed'),
-      };
-      const html = getMeetingCallHtml(params.roomName || '', params.token || '', serverUrl, mode, title, true, strings);
-      MeetingNative.openMeeting({ ...params, html }).then(() => {
-        if (params.type === 'call') {
-          const callId = params.callId ? Number(params.callId) : 0;
-          const convId = params.conversationId ? String(params.conversationId) : '';
-          if (callId > 0 && convId) {
-            setState((prev) => ({ ...prev, harmonyActiveCall: { callId, conversationId: convId } }));
-          }
-        }
-      }).catch(() => {});
+      // 鸿蒙改用 RN Overlay 小窗，与 Android 一致，拖拽/点击/结束均丝滑
+      setState({
+        active: true,
+        minimized: false,
+        params,
+        roomRef: null,
+        minimizeMode: 'overlay',
+        harmonyActiveCall: params.type === 'call' && params.callId && params.conversationId
+          ? { callId: Number(params.callId), conversationId: String(params.conversationId) }
+          : null,
+        meetingStartTimeMs: 0,
+      });
       return;
     }
     setState({
@@ -132,6 +175,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       roomRef: null,
       minimizeMode: 'overlay',
       harmonyActiveCall: null,
+      meetingStartTimeMs: 0,
     });
     if (Platform.OS === 'android') {
       const meetingId = params.meetingId ? Number(params.meetingId) : params.callId ? Number(params.callId) : 0;
@@ -174,6 +218,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       roomRef: null,
       minimizeMode: 'overlay',
       harmonyActiveCall: null,
+      meetingStartTimeMs: 0,
     });
     if (Platform.OS === 'android') {
       MeetingNative.stopForegroundService().catch(() => {});
@@ -195,6 +240,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const setMinimizeMode = useCallback((mode: MinimizeMode) => {
     setState((prev) => ({ ...prev, minimizeMode: mode }));
+  }, []);
+
+  const setMeetingStartTimeMs = useCallback((ms: number) => {
+    setState((prev) => (prev.active && prev.meetingStartTimeMs !== ms ? { ...prev, meetingStartTimeMs: ms } : prev));
   }, []);
 
   // Android: 监听系统 PiP 窗口被点击展开
@@ -234,21 +283,40 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, []);
 
-  const value: MeetingContextValue = {
-    state,
-    startMeeting,
-    minimizeMeeting,
-    expandMeeting,
-    endMeeting,
-    setRoomRef,
-    setMinimizeMode,
-    preferSystemPiP,
-    setPreferSystemPiP,
-  };
-
-  return (
-    <MeetingContext.Provider value={value}>
-      {children}
-    </MeetingContext.Provider>
+  const value = useMemo<MeetingContextValue>(
+    () => ({
+      state,
+      startMeeting,
+      minimizeMeeting,
+      expandMeeting,
+      endMeeting,
+      setRoomRef,
+      setMinimizeMode,
+      setMeetingStartTimeMs,
+      preferSystemPiP,
+      setPreferSystemPiP,
+      showConflictModal,
+      conflictModal,
+      onConflictEndAndJoin: handleConflictEndAndJoin,
+      onConflictStay: handleConflictStay,
+    }),
+    [
+      state,
+      preferSystemPiP,
+      conflictModal,
+      startMeeting,
+      minimizeMeeting,
+      expandMeeting,
+      endMeeting,
+      setRoomRef,
+      setMinimizeMode,
+      setMeetingStartTimeMs,
+      setPreferSystemPiP,
+      showConflictModal,
+      handleConflictEndAndJoin,
+      handleConflictStay,
+    ]
   );
+
+  return <MeetingContext.Provider value={value}>{children}</MeetingContext.Provider>;
 }

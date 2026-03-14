@@ -1,0 +1,10 @@
+# LiveKit Egress 录制服务配置
+# 与 livekit-server 共用 Redis、API Key
+api_key: devkey
+api_secret: 4a1a0c9f7d2e4f88b1c3e2d5f7a9c4e0
+ws_url: ws://livekit-server:7880
+insecure: true
+log_level: info
+
+redis:
+  address: redis:6379

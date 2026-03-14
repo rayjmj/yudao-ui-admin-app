@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
@@ -124,6 +125,17 @@ export default function MessageScreen() {
 
   const unreadCount = list.reduce((sum, x) => sum + (x.unread ?? 0), 0);
 
+  const flatListConfig = useMemo(() => {
+    const isHarmony = (Platform.OS as string) === 'harmony';
+    if (Platform.OS === 'ios') {
+      return { initialNumToRender: 15, maxToRenderPerBatch: 12, windowSize: 11 };
+    }
+    if (Platform.OS === 'android' || isHarmony) {
+      return { initialNumToRender: 12, maxToRenderPerBatch: 10, windowSize: 9 };
+    }
+    return { initialNumToRender: 15, maxToRenderPerBatch: 12, windowSize: 11 };
+  }, []);
+
   const onItemPress = useCallback(
     (item: (typeof displayList)[0]) => {
       if (item.rid.startsWith('new:')) {
@@ -232,6 +244,10 @@ export default function MessageScreen() {
             data={displayList}
             keyExtractor={(item) => item.rid}
             contentContainerStyle={{ flexGrow: 1, paddingBottom: 0 }}
+            removeClippedSubviews={Platform.OS !== 'ios'}
+            {...flatListConfig}
+            updateCellsBatchingPeriod={50}
+            extraData={openRowRid}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfig}
             refreshControl={

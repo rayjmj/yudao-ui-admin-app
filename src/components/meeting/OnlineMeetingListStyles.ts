@@ -7,6 +7,13 @@ import { SELECTED_BG, SELECTED_COLOR, TRIGGER_TEXT_COLOR } from '@/src/features/
 
 export const OnlineMeetingListStyles = StyleSheet.create({
   wrapper: { flex: 1 },
+  filterRowWrap: {
+    position: 'relative',
+    zIndex: 100,
+    backgroundColor: Theme.bgWhite,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e8e9eb',
+  },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -14,9 +21,13 @@ export const OnlineMeetingListStyles = StyleSheet.create({
     paddingHorizontal: rpx(24),
     paddingVertical: rpx(4),
     minHeight: 36,
-    backgroundColor: Theme.bgWhite,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e8e9eb',
+  },
+  /** 鸿蒙悬浮下拉：绝对定位，不占布局，不撑开搜索栏 */
+  dropdownInlineWrap: {
+    position: 'absolute',
+    top: 44,
+    left: rpx(24),
+    zIndex: 101,
   },
   filterCapsule: {
     flexDirection: 'row',
@@ -75,7 +86,6 @@ export const OnlineMeetingListStyles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
     justifyContent: 'flex-start',
-    paddingHorizontal: rpx(24),
   },
   dropdown: {
     backgroundColor: Theme.bgWhite,
@@ -89,6 +99,12 @@ export const OnlineMeetingListStyles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 12,
     elevation: 8,
+  },
+  /** 鸿蒙内联下拉：随文档流，无 Modal，宽度由调用方传入 */
+  dropdownInline: {
+    alignSelf: 'flex-start',
+    minWidth: 160,
+    maxWidth: 260,
   },
   dropdownItem: {
     flexDirection: 'row',

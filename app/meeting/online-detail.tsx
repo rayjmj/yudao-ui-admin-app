@@ -2,8 +2,9 @@
  * 在线会议详情 — 商业级，含时间/参与者/议事录/操作
  */
 import React from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, Pressable } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { View, Text, TouchableOpacity, ActivityIndicator, Pressable, StyleSheet, Platform } from 'react-native';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconIon } from '@/src/platform/IconIon';
@@ -14,9 +15,9 @@ import { onlineDetailStyles as s } from '@/src/features/meeting/onlineDetailStyl
 
 export default function OnlineMeetingDetailScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const { id, invitedBy } = useLocalSearchParams<{ id: string; invitedBy?: string }>();
+  const { id, invitedBy } = useAppLocalSearchParams<{ id: string; invitedBy?: string }>();
   const meetingId = id ? Number(id) : 0;
   const inviterId = invitedBy ? Number(invitedBy) : 0;
 
@@ -24,6 +25,9 @@ export default function OnlineMeetingDetailScreen() {
     meeting,
     loading,
     joining,
+    toastMessage,
+    joinFrozen,
+    joinDisabled,
     enrichedNames,
     participantsExpanded,
     setParticipantsExpanded,
@@ -105,9 +109,15 @@ export default function OnlineMeetingDetailScreen() {
             </Pressable>
           )}
           {canJoin && (
-            <Pressable style={[s.joinBtn, joining && { opacity: 0.6 }]} onPress={handleJoin} disabled={joining}>
+            <Pressable
+              style={[s.joinBtn, (joining || joinFrozen || joinDisabled) && { opacity: 0.6 }]}
+              onPress={handleJoin}
+              disabled={joining || joinFrozen || joinDisabled}
+            >
               {joining ? (
                 <ActivityIndicator color="#fff" />
+              ) : joinFrozen || joinDisabled ? (
+                <ActivityIndicator color="#fff" size="small" />
               ) : (
                 <>
                   <IconIon name="videocam" size={20} color="#fff" />
@@ -118,6 +128,31 @@ export default function OnlineMeetingDetailScreen() {
           )}
         </View>
       )}
+
+      {(Platform.OS as string) === 'harmony' && toastMessage && (
+        <View style={[toastStyles.toast, { bottom: insets.bottom + 80 }]}>
+          <Text style={toastStyles.toastText}>{toastMessage}</Text>
+        </View>
+      )}
     </View>
   );
 }
+
+const toastStyles = StyleSheet.create({
+  toast: {
+    position: 'absolute',
+    left: 24,
+    right: 24,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignSelf: 'center',
+    maxWidth: 280,
+  },
+  toastText: {
+    color: '#fff',
+    fontSize: 15,
+    textAlign: 'center',
+  },
+});

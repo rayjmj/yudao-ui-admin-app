@@ -1,7 +1,8 @@
 /**
  * IncomingCallContext — 来电统一调度，支持队列、会议中冲突、自动拒接
+ * iOS/Android/鸿蒙 均支持
  */
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { IncomingCallPayload } from '@/src/services/im/rocketChatRealtime';
@@ -12,6 +13,7 @@ import { getUserId } from '@/src/store/auth';
 import { isLoggedIn } from '@/src/store/auth';
 import { useRcRealtime } from '@/src/hooks/useRcRealtime';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
+import { getHarmonyNavigationRef } from '@/src/platform/harmonyNavigationRef';
 
 type IncomingCallContextValue = {
   queue: IncomingCallPayload[];
@@ -28,8 +30,15 @@ export function useIncomingCallContext() {
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 
-export function IncomingCallProvider({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
+type RouterLike = { push: (path: string) => void; back: () => void };
+
+function IncomingCallProviderInner({
+  children,
+  router,
+}: {
+  children: React.ReactNode;
+  router: RouterLike;
+}) {
   const meetingCtx = useMeetingContextOptional();
   const { client, isConnected, connectIfNeeded } = useRcRealtime();
 
@@ -46,7 +55,7 @@ export function IncomingCallProvider({ children }: { children: React.ReactNode }
     if (current) {
       if (!hadCurrentRef.current) {
         hadCurrentRef.current = true;
-        router.push('/im/incoming-call' as any);
+        router.push('/im/incoming-call');
       }
     } else if (hadCurrentRef.current) {
       hadCurrentRef.current = false;
@@ -54,9 +63,8 @@ export function IncomingCallProvider({ children }: { children: React.ReactNode }
     }
   }, [current, router]);
 
-  // 订阅 onIncomingCall
+  // 订阅 onIncomingCall（iOS/Android/鸿蒙 均订阅）
   useEffect(() => {
-    if (isHarmony) return;
     if (!isLoggedIn()) return;
     connectIfNeeded();
     if (!isConnected) return;
@@ -84,7 +92,7 @@ export function IncomingCallProvider({ children }: { children: React.ReactNode }
 
   // 订阅 call_rejected / call_cancelled，收到后从队列移除对应 callId
   useEffect(() => {
-    if (isHarmony || !isConnected || !current?.conversationId) return;
+    if (!isConnected || !current?.conversationId) return;
     const client = getRcRealtimeClient();
     const unsub = client.subscribeRoom(current.conversationId, (msg) => {
       const t = msg.t as string | undefined;
@@ -111,4 +119,22 @@ export function IncomingCallProvider({ children }: { children: React.ReactNode }
       {children}
     </IncomingCallContext.Provider>
   );
+}
+
+export function IncomingCallProvider({ children }: { children: React.ReactNode }) {
+  const harmonyRouter = useMemo<RouterLike>(
+    () => ({
+      push: () => getHarmonyNavigationRef()?.navigate?.('im-incoming-call' as never, {} as never),
+      back: () => getHarmonyNavigationRef()?.goBack?.(),
+    }),
+    []
+  );
+  if (isHarmony) {
+    return <IncomingCallProviderInner router={harmonyRouter}>{children}</IncomingCallProviderInner>;
+  }
+  const ExpoRouterProvider = () => {
+    const router = useRouter();
+    return <IncomingCallProviderInner router={router}>{children}</IncomingCallProviderInner>;
+  };
+  return <ExpoRouterProvider />;
 }

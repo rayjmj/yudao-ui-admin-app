@@ -1,6 +1,5 @@
 # 商业级部署：含 redis 多节点、livekit-egress
 # 详见 docs/livekit-multilang-meeting-design.md
-version: '3.8'
 
 services:
   redis:
@@ -8,18 +7,21 @@ services:
     container_name: livekit-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6380:6379"  # 宿主机 6380 避免与已有 Redis 冲突，容器内仍 6379
 
   livekit-egress:
     image: livekit/egress:latest
     container_name: livekit-egress
     restart: unless-stopped
+    cap_add:
+      - SYS_ADMIN
     environment:
-      LIVEKIT_URL: ws://livekit-server:7880
-      LIVEKIT_API_KEY: devkey
-      LIVEKIT_API_SECRET: 4a1a0c9f7d2e4f88b1c3e2d5f7a9c4e0
+      EGRESS_CONFIG_FILE: /config/egress.yaml
+    volumes:
+      - ./livekit-config:/config
     depends_on:
       - livekit-server
+      - redis
 
   livekit-server:
     image: livekit/livekit-server:latest
@@ -39,6 +41,7 @@ services:
     ports:
       - "7880:7880"
       - "7881:7881"
+      - "443:443/udp"
       - "50000-50050:50000-50050/udp"
     volumes:
       - ./livekit-config:/config

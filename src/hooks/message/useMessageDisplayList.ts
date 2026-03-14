@@ -107,6 +107,7 @@ export function useMessageDisplayList(
         if (!isNaN(yudaoId)) {
           const user = userMapRef.current.get(yudaoId);
           if (user) return user.nickname || user.username || name;
+          return sub.fname || name || sub.rid;
         }
       }
       return name || sub.rid;

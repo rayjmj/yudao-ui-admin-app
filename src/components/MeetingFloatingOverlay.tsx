@@ -2,7 +2,7 @@
  * MeetingFloatingOverlay — App 内小窗
  * 挂载在根布局，会议/通话时显示全屏或可拖拽小窗
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -24,11 +24,22 @@ const isHarmony = (Platform.OS as string) === 'harmony';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-/** 小窗尺寸：按屏幕比例，限制在 80–160 宽 */
+/** 小窗尺寸：按屏幕比例，限制在 80–160 宽，高度足够容纳图标+标题+结束按钮 */
 function getFloatingSize() {
   const w = Math.max(80, Math.min(160, SCREEN_WIDTH * 0.15));
-  const h = w * (9 / 12);
+  const h = Math.max(w * 1.35, 120); // 增高，蓝色背景更好包裹电话图标
   return { width: w, height: h };
+}
+
+function fmtDur(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m >= 60) {
+    const h = Math.floor(m / 60);
+    const mm = m % 60;
+    return `${h}:${mm < 10 ? '0' : ''}${mm}:${s < 10 ? '0' : ''}${s}`;
+  }
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
 /** 全屏会议/通话内容 — 懒加载避免循环依赖 */
@@ -53,6 +64,8 @@ function loadCallScreen() {
   return CallScreen;
 }
 
+import { HarmonyMeetingOverlayScreen } from '@/src/components/HarmonyMeetingOverlayScreen';
+
 const ANIM_DURATION = 250;
 
 export function MeetingFloatingOverlay() {
@@ -75,6 +88,28 @@ export function MeetingFloatingOverlay() {
   const minimized = state?.minimized ?? false;
   const minimizeMode = state?.minimizeMode ?? 'overlay';
   const params = state?.params;
+  const meetingStartTimeMs = state?.meetingStartTimeMs ?? 0;
+
+  const [durationDisplay, setDurationDisplay] = useState('0:00');
+
+  // 仅在没有开始时间或会议结束时重置为 0:00；展开时保留当前值，避免点击进全屏瞬间小窗仍可见时闪成 0:00
+  useEffect(() => {
+    if (meetingStartTimeMs <= 0) {
+      setDurationDisplay('0:00');
+      return;
+    }
+    if (!minimized) {
+      // 展开态不重置也不跑定时器，保留上次显示值；小窗淡出期间仍显示正确计时
+      return;
+    }
+    const update = () => {
+      const elapsed = Math.floor((Date.now() - meetingStartTimeMs) / 1000);
+      setDurationDisplay(fmtDur(elapsed));
+    };
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [minimized, meetingStartTimeMs]);
 
   const handleEnd = useCallback(() => {
     meeting?.endMeeting();
@@ -88,16 +123,34 @@ export function MeetingFloatingOverlay() {
     meeting?.expandMeeting();
   }, [meeting]);
 
+  const overrideValue = useMemo(
+    () =>
+      params
+        ? {
+            params,
+            onEnd: handleEnd,
+            onMinimize: handleMinimize,
+            isOverlay: true as const,
+          }
+        : null,
+    [params, handleEnd, handleMinimize]
+  );
+
+  const handleExpandRef = useRef(handleExpand);
+  handleExpandRef.current = handleExpand;
+
   const positionRef = useRef(position);
   positionRef.current = position;
+  // 限制小窗只能在屏幕右半侧，避免拖到左侧覆盖会议详情等主内容区
+  const minX = Math.max(padding, SCREEN_WIDTH * 0.5 - floatingSize.width);
   const boundsRef = useRef({
-    minX: padding,
+    minX,
     minY: insets.top + padding,
     maxX: SCREEN_WIDTH - floatingSize.width - padding,
     maxY: SCREEN_HEIGHT - floatingSize.height - insets.bottom - padding,
   });
   boundsRef.current = {
-    minX: padding,
+    minX,
     minY: insets.top + padding,
     maxX: SCREEN_WIDTH - floatingSize.width - padding,
     maxY: SCREEN_HEIGHT - floatingSize.height - insets.bottom - padding,
@@ -116,6 +169,11 @@ export function MeetingFloatingOverlay() {
       },
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
       onPanResponderRelease: (_, g) => {
+        const moved = Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8;
+        if (!moved) {
+          handleExpandRef.current();
+          return;
+        }
         pan.flattenOffset();
         const { minX, minY, maxX, maxY } = boundsRef.current;
         const newX = Math.max(minX, Math.min(maxX, dragStart.current.x + g.dx));
@@ -156,24 +214,21 @@ export function MeetingFloatingOverlay() {
     }
   }, [minimized]);
 
-  if (isHarmony || !meeting) return null;
-  if (!active || !params) return null;
+  if (!meeting) return null;
+  if (!active || !params || !overrideValue) return null;
 
   const type = params.type;
-  const overrideValue = {
-    params,
-    onEnd: handleEnd,
-    onMinimize: handleMinimize,
-    isOverlay: true as const,
-  };
 
-  const MeetingScreen = type === 'meeting' ? loadMeetingScreen() : loadCallScreen();
+  const MeetingScreen = isHarmony
+    ? HarmonyMeetingOverlayScreen
+    : (type === 'meeting' ? loadMeetingScreen() : loadCallScreen());
 
   return (
     <Animated.View
+      collapsable={false}
       style={[
         StyleSheet.absoluteFill,
-        hasIncomingCall && { zIndex: -1 },
+        hasIncomingCall ? { zIndex: -1 } : { zIndex: 99999, elevation: 999 },
         { opacity: incomingCallOpacity },
       ]}
       pointerEvents={hasIncomingCall ? 'none' : 'box-none'}
@@ -207,17 +262,29 @@ export function MeetingFloatingOverlay() {
               ],
             },
           ]}
-          {...panResponder.panHandlers}
         >
-          <Pressable style={StyleSheet.absoluteFill} onPress={handleExpand}>
-            <View style={styles.floatingInner}>
-              <IconIon name="videocam" size={24} color="#fff" />
-              <Text style={styles.floatingTitle} numberOfLines={1}>
-                {params.title || params.otherName || (type === 'meeting' ? t('im.meetingRoom') : t('im.groupCall'))}
-              </Text>
-              <Text style={styles.floatingHint}>{t('im.tapToExpand')}</Text>
-            </View>
-          </Pressable>
+          <View style={styles.floatingDragArea} {...panResponder.panHandlers}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={handleExpand}>
+              <View style={styles.floatingInner}>
+                <IconIon
+                  name={type === 'meeting' ? 'videocam-outline' : 'call-outline'}
+                  size={28}
+                  color="#fff"
+                />
+                <Text style={styles.floatingTitle} numberOfLines={1}>
+                  {params.title || params.otherName || (type === 'meeting' ? t('im.meetingRoom') : t('im.groupCall'))}
+                </Text>
+                {meetingStartTimeMs > 0 && (
+                  <Text style={styles.floatingDuration}>{durationDisplay}</Text>
+                )}
+              </View>
+            </Pressable>
+          </View>
+          <View style={styles.floatingEndArea}>
+            <Pressable style={styles.floatingEndBtn} onPress={handleEnd}>
+              <Text style={styles.floatingEndBtnText}>{t('im.endCall')}</Text>
+            </Pressable>
+          </View>
         </Animated.View>
       )}
     </Animated.View>
@@ -239,28 +306,58 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
-    backgroundColor: '#1a1a2e',
-    borderRadius: 12,
+    backgroundColor: '#16213e',
+    borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
+    borderColor: 'rgba(255,255,255,0.12)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 12,
     zIndex: 99999,
+  },
+  floatingDragArea: {
+    flex: 1,
+    minHeight: 0, // 允许在空间不足时收缩，避免挤压下方
   },
   floatingInner: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 8,
+    padding: 12,
+    paddingTop: 18,
   },
   floatingTitle: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  floatingDuration: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 13,
     marginTop: 4,
     textAlign: 'center',
   },
-  floatingHint: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 10,
-    marginTop: 2,
+  floatingEndArea: {
+    flexShrink: 0, // 结束按钮区域不收缩，避免与标题/展开重叠
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+    paddingTop: 4,
+  },
+  floatingEndBtn: {
+    backgroundColor: '#e74c3c',
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floatingEndBtnText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

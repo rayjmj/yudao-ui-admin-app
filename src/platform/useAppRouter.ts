@@ -27,6 +27,9 @@ function useAppRouterHarmony() {
       goBack?: () => void;
     };
   };
+  const { CommonActions } = require('@react-navigation/native') as {
+    CommonActions: { goBack: () => any };
+  };
   const navigation = useNavigation();
 
   return {
@@ -41,7 +44,15 @@ function useAppRouterHarmony() {
       executeHarmonyReplace(path, merged, navigation);
     },
     back: () => {
-      if ((navigation as any).goBack) (navigation as any).goBack();
+      try {
+        if (typeof (navigation as any).goBack === 'function') {
+          (navigation as any).goBack();
+        } else {
+          (navigation as any).dispatch(CommonActions.goBack());
+        }
+      } catch {
+        (navigation as any).dispatch(CommonActions.goBack());
+      }
     },
   };
 }

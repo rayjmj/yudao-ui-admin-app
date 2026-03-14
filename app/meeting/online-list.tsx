@@ -13,7 +13,8 @@ import {
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme } from '@/constants/theme';
@@ -27,10 +28,9 @@ import {
 import { OnlineMeetingListStyles as s } from '@/src/components/meeting/OnlineMeetingListStyles';
 
 export function OnlineMeetingContent() {
-  const params = useLocalSearchParams<{ conversationRid?: string }>();
+  const params = useAppLocalSearchParams<{ conversationRid?: string }>();
   const conversationRid = params.conversationRid ?? '';
   const { width: screenWidth } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
 
   const {
     monthYear,
@@ -55,8 +55,6 @@ export function OnlineMeetingContent() {
     setSearchExpanded,
     filterDropdownVisible,
     setFilterDropdownVisible,
-    dropdownTop,
-    setDropdownTop,
     handleRefresh,
     getStatusLabel,
     getFilterLabel,
@@ -87,11 +85,8 @@ export function OnlineMeetingContent() {
         setSearchExpanded={setSearchExpanded}
         filterDropdownVisible={filterDropdownVisible}
         setFilterDropdownVisible={setFilterDropdownVisible}
-        dropdownTop={dropdownTop}
-        setDropdownTop={setDropdownTop}
         getFilterLabel={getFilterLabel}
         screenWidth={screenWidth}
-        insetsTop={insets.top}
       />
 
       {loading ? (
@@ -100,17 +95,17 @@ export function OnlineMeetingContent() {
         </View>
       ) : (
         <FlatList
-          data={meetings}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => (
-            <OnlineMeetingListCard item={item} getStatusLabel={getStatusLabel} />
-          )}
-          contentContainerStyle={s.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
-          ListEmptyComponent={
-            <OnlineMeetingListEmpty hasSearchKeyword={!!searchKeyword.trim()} />
-          }
-        />
+            data={meetings}
+            keyExtractor={(item) => String(item.id)}
+            renderItem={({ item }) => (
+              <OnlineMeetingListCard item={item} getStatusLabel={getStatusLabel} />
+            )}
+            contentContainerStyle={s.listContent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+            ListEmptyComponent={
+              <OnlineMeetingListEmpty hasSearchKeyword={!!searchKeyword.trim()} />
+            }
+          />
       )}
     </View>
   );
@@ -121,7 +116,7 @@ export function OnlineMeetingContent() {
  */
 export default function OnlineMeetingListScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
+  const router = useAppRouter();
   const insets = useSafeAreaInsets();
 
   return (
@@ -135,7 +130,9 @@ export default function OnlineMeetingListScreen() {
         >
           <Text style={ss.backArrow}>{'‹'}</Text>
         </TouchableOpacity>
-        <Text style={ss.headerTitle}>{t('im.onlineMeetingList')}</Text>
+        <View style={ss.headerTitle} pointerEvents="none">
+          <Text style={ss.headerTitleText}>{t('im.onlineMeetingList')}</Text>
+        </View>
         <TouchableOpacity
           onPress={() => router.push('/meeting/online-create')}
           activeOpacity={0.5}
@@ -162,17 +159,21 @@ const ss = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.border,
   },
-  backBtn: { width: 32, alignItems: 'flex-start', justifyContent: 'center', zIndex: 1 },
+  backBtn: { width: 32, alignItems: 'flex-start', justifyContent: 'center', zIndex: 10 },
   backArrow: { fontSize: 32, lineHeight: 34, color: Theme.textPrimary, fontWeight: '300' },
   headerTitle: {
     position: 'absolute',
     left: 0,
     right: 0,
-    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 0,
+  },
+  headerTitleText: {
     fontSize: 17,
     fontWeight: '600',
     color: Theme.textPrimary,
   },
-  rightBtn: { marginLeft: 'auto', paddingHorizontal: 8, justifyContent: 'center', zIndex: 1 },
+  rightBtn: { marginLeft: 'auto', paddingHorizontal: 8, justifyContent: 'center', zIndex: 10 },
   rightText: { fontSize: 14 },
 });

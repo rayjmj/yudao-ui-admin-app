@@ -17,19 +17,31 @@ type MeetingModuleAndroid = {
 };
 
 type MeetingModuleHarmony = {
-  openMeeting: (params: Record<string, unknown>) => Promise<void>;
-  closeMeeting: () => Promise<void>;
-  showSubWindow: (params: Record<string, unknown>) => Promise<void>;
-  hideSubWindow: () => Promise<void>;
-  enterPiPMode: () => Promise<boolean>;
-  isPiPSupported: () => Promise<boolean>;
+  openMeeting: (params: Record<string, unknown>, callback: (err: string | null) => void) => void;
+  closeMeeting: (callback: (err: string | null) => void) => void;
+  showSubWindow?: (params: Record<string, unknown>) => Promise<void>;
+  hideSubWindow?: () => Promise<void>;
+  enterPiPMode?: () => Promise<boolean>;
+  isPiPSupported?: (callback: (supported: boolean) => void) => void;
 };
 
 const AndroidModule = isAndroid ? (NativeModules as { MeetingModule?: MeetingModuleAndroid }).MeetingModule : null;
-const HarmonyModule = isHarmony
-  ? ((TurboModuleRegistry as { get?: (n: string) => unknown }).get?.('MeetingModule') ??
-    (NativeModules as { MeetingModule?: MeetingModuleHarmony }).MeetingModule) as MeetingModuleHarmony | null
-  : null;
+
+// 鸿蒙 MeetingModule：优先 TurboModuleRegistry（RNOH ArkTS 模块），其次 NativeModules
+function getHarmonyMeetingModule(): MeetingModuleHarmony | null {
+  if (!isHarmony) return null;
+  try {
+    const fromRegistry = (TurboModuleRegistry as { get?: (n: string) => unknown }).get?.('MeetingModule');
+    if (fromRegistry && typeof (fromRegistry as MeetingModuleHarmony).openMeeting === 'function') {
+      return fromRegistry as MeetingModuleHarmony;
+    }
+    const fromNative = (NativeModules as { MeetingModule?: MeetingModuleHarmony }).MeetingModule;
+    return fromNative && typeof fromNative.openMeeting === 'function' ? fromNative : null;
+  } catch {
+    return null;
+  }
+}
+const HarmonyModule = getHarmonyMeetingModule();
 
 export const MeetingNative = {
   /** 请求通知权限（Android 13+），会议开始前调用 */
@@ -109,16 +121,16 @@ export const MeetingNative = {
 
   /** 鸿蒙：打开会议（SubWindow / PiPWindow） */
   async openMeeting(params: Record<string, unknown>): Promise<void> {
-    if (!isHarmony || !HarmonyModule?.openMeeting) return;
+    if (!isHarmony) return;
+    if (!HarmonyModule?.openMeeting) {
+      return Promise.reject(new Error('MeetingModule not available on Harmony'));
+    }
     return new Promise((resolve, reject) => {
       try {
-        (HarmonyModule as { openMeeting: (p: object, cb: (err: string | null) => void) => void }).openMeeting(
-          params as Record<string, Object>,
-          (err) => {
-            if (err) reject(new Error(err));
-            else resolve();
-          }
-        );
+        HarmonyModule.openMeeting(params as Record<string, Object>, (err) => {
+          if (err) reject(new Error(err));
+          else resolve();
+        });
       } catch (e) {
         reject(e);
       }

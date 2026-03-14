@@ -18,7 +18,6 @@ export function useOnlineMeetingList(conversationRid: string) {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [filterDropdownVisible, setFilterDropdownVisible] = useState(false);
-  const [dropdownTop, setDropdownTop] = useState(0);
   const isFirstLoad = useRef(true);
 
   const fetchMeetings = useCallback(async () => {
@@ -120,8 +119,6 @@ export function useOnlineMeetingList(conversationRid: string) {
     setSearchExpanded,
     filterDropdownVisible,
     setFilterDropdownVisible,
-    dropdownTop,
-    setDropdownTop,
     handleRefresh,
     fetchMeetings,
     getStatusLabel,

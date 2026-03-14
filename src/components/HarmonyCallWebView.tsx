@@ -10,6 +10,8 @@ import {
   Text,
   StatusBar,
   useWindowDimensions,
+  Pressable,
+  Platform,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +28,7 @@ type HarmonyCallParams = {
   serverUrl: string;
   mode: 'audio' | 'video';
   title?: string;
+  otherName?: string;
   meetingId?: string;
   callId?: string;
   conversationId?: string;
@@ -34,6 +37,16 @@ type HarmonyCallParams = {
 
 function toWsUrl(url: string): string {
   let s = (url || '').trim() || 'http://localhost:7880';
+  // 仅开发环境：鸿蒙/Android 模拟器 localhost 指向自身，需用 10.0.2.2 访问宿主机；生产环境用后端返回的 URL 原样
+  if (__DEV__ && ((Platform.OS as string) === 'harmony' || Platform.OS === 'android')) {
+    s = s
+      .replace(/^http:\/\/localhost(:\d+)?/i, 'http://10.0.2.2$1')
+      .replace(/^http:\/\/127\.0\.0\.1(:\d+)?/i, 'http://10.0.2.2$1')
+      .replace(/^ws:\/\/localhost(:\d+)?/i, 'ws://10.0.2.2$1')
+      .replace(/^ws:\/\/127\.0\.0\.1(:\d+)?/i, 'ws://10.0.2.2$1')
+      .replace(/^wss:\/\/localhost(:\d+)?/i, 'wss://10.0.2.2$1')
+      .replace(/^wss:\/\/127\.0\.0\.1(:\d+)?/i, 'wss://10.0.2.2$1');
+  }
   if (s.startsWith('wss://') || s.startsWith('ws://')) return s;
   if (s.startsWith('https://')) return 'wss://' + s.slice(8);
   if (s.startsWith('http://')) return 'ws://' + s.slice(7);
@@ -82,18 +95,34 @@ export function HarmonyCallWebViewScreen() {
     }
   }, [type, meetingId, callId, isGroup, navigation]);
 
+  const handleMinimize = useCallback(() => {
+    // 鸿蒙无 MeetingFloatingOverlay，小窗不可用；最小化时返回上一页并结束通话
+    handleLeave();
+  }, [handleLeave]);
+
   const handleMessage = useCallback(
     (event: { nativeEvent: { data: string } }) => {
       try {
         const data = JSON.parse(event.nativeEvent.data);
+        if (data?.type === 'request-minimize') {
+          handleMinimize();
+          return;
+        }
         if (data?.type === 'call-ended') {
-          handleLeave();
+          if (data.reason === 'connect_failed') {
+            const msg = data.error
+              ? `${i18n.t('im.connectFailed')}: ${data.error}`
+              : i18n.t('im.connectFailed');
+            setError(msg);
+          } else {
+            handleLeave();
+          }
         }
       } catch {
         // ignore
       }
     },
-    [handleLeave]
+    [handleLeave, handleMinimize]
   );
 
   useEffect(() => {
@@ -109,6 +138,9 @@ export function HarmonyCallWebViewScreen() {
         <StatusBar barStyle="light-content" />
         <View style={styles.center}>
           <Text style={styles.errorText}>{error}</Text>
+          <Pressable style={styles.backBtn} onPress={handleLeave}>
+            <Text style={styles.backBtnText}>{i18n.t('common.back')}</Text>
+          </Pressable>
         </View>
       </View>
     );
@@ -128,8 +160,27 @@ export function HarmonyCallWebViewScreen() {
     reconnecting: i18n.t('im.reconnecting'),
     connected: i18n.t('im.connected'),
     connectFailed: i18n.t('im.connectFailed'),
+    mute: i18n.t('im.mute'),
+    unmute: i18n.t('im.unmute'),
+    speakerOn: i18n.t('im.speakerOn'),
+    speakerOff: i18n.t('im.speakerOff'),
+    cameraOn: i18n.t('im.cameraOn'),
+    cameraOff: i18n.t('im.cameraOff'),
+    flipCamera: i18n.t('im.flipCamera'),
+    endCall: i18n.t('im.endCall'),
+    participantCount: i18n.t('im.participantCount'),
   };
-  const html = getMeetingCallHtml(roomName, token, serverUrl, mode, params.title, true, strings);
+  const html = getMeetingCallHtml(
+    roomName,
+    token,
+    serverUrl,
+    mode,
+    params.title,
+    true,
+    strings,
+    params.otherName,
+    insets.top
+  );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -165,7 +216,7 @@ export function HarmonyCallWebViewScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#0d1117',
+    backgroundColor: '#111',
   },
   center: {
     flex: 1,
@@ -176,6 +227,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#8b949e',
     paddingHorizontal: 24,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  backBtn: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 8,
+  },
+  backBtnText: {
+    fontSize: 16,
+    color: '#fff',
   },
   loading: {
     position: 'absolute',

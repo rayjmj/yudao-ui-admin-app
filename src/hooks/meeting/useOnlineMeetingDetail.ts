@@ -1,21 +1,23 @@
 /**
  * 在线会议详情：数据获取、用户补全、操作
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import { useRouter } from 'expo-router';
-import { Alert } from 'react-native';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { Alert, Platform } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
 import { getMeeting, cancelMeeting, getMeetingToken, type MeetingResp } from '@/src/services/meeting/online';
 import { getUser } from '@/src/services/systemUser';
 import { setStringAsync } from '@/src/platform/clipboard';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
+import { confirmReplaceAndStartMeeting, willShowConflictModal, isSameMeetingOrCall, isInConflictModalCooldown, DISMISS_COOLDOWN_MS } from '@/src/utils/meetingConflict';
 import { isPlaceholderName, formatDateTimeFull, getMeetingDuration } from '@/src/features/meeting/onlineDetailUtils';
+import { useJoinCallCooldown } from '@/src/hooks/useJoinCallCooldown';
 
 export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
   const { t } = useTranslation();
-  const router = useRouter();
+  const router = useAppRouter();
   const meetingCtx = useMeetingContextOptional();
   const [meeting, setMeeting] = useState<MeetingResp | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,10 +25,50 @@ export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
   const [enrichedNames, setEnrichedNames] = useState<Record<number, string>>({});
   const [participantsExpanded, setParticipantsExpanded] = useState(false);
   const [inviterName, setInviterName] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFirstLoad = useRef(true);
+  const [cooldownTick, setCooldownTick] = useState(0);
+  const { startCooldown, frozen: joinFrozen } = useJoinCallCooldown();
+
+  const minimalMeetingParams = useMemo(
+    () => ({
+      type: 'meeting' as const,
+      meetingId: String(meetingId),
+      roomName: '',
+      token: '',
+      serverUrl: '',
+      mode: 'video' as const,
+    }),
+    [meetingId]
+  );
+  const joinDisabled =
+    (Platform.OS as string) === 'harmony' &&
+    !!meetingCtx?.state?.active &&
+    !isSameMeetingOrCall(meetingCtx.state.params, minimalMeetingParams) &&
+    isInConflictModalCooldown();
+  useEffect(() => {
+    if (!joinDisabled) return;
+    const t = setTimeout(() => setCooldownTick((c) => c + 1), DISMISS_COOLDOWN_MS);
+    return () => clearTimeout(t);
+  }, [joinDisabled]);
+
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMessage(msg);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
 
   const fetchDetail = useCallback(async () => {
-    if (!meetingId) return;
+    if (!meetingId) {
+      setLoading(false);
+      return;
+    }
     try {
       const data = await getMeeting(meetingId);
       setMeeting(data);
@@ -87,6 +129,17 @@ export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
 
   const handleJoin = useCallback(async () => {
     if (!meetingId || joining) return;
+    // 已在同一会议中：不展开、不结束，保持小窗和当前页面，避免小窗被意外关闭
+    const current = meetingCtx?.state;
+    if (current?.active && current?.params?.type === 'meeting' && String(current.params?.meetingId) === String(meetingId)) {
+      if ((Platform.OS as string) === 'harmony') {
+        showToast(t('im.alreadyInMeeting'));
+        startCooldown();
+      } else {
+        Alert.alert('', t('im.alreadyInMeeting'));
+      }
+      return;
+    }
     setJoining(true);
     try {
       const resp = await getMeetingToken(meetingId);
@@ -99,13 +152,16 @@ export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
         mode: 'video' as const,
         title: meeting?.title ?? '',
       };
-      meetingCtx?.startMeeting(params);
+      if ((Platform.OS as string) === 'harmony' && willShowConflictModal(meetingCtx, params)) {
+        startCooldown();
+      }
+      await confirmReplaceAndStartMeeting(meetingCtx, params, t);
     } catch (e) {
       Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.meetingStartFailed'));
     } finally {
       setJoining(false);
     }
-  }, [meetingId, joining, meeting, meetingCtx, t]);
+  }, [meetingId, joining, meeting, meetingCtx, t, showToast, startCooldown]);
 
   const handleCancel = useCallback(() => {
     Alert.alert(t('common.tip'), t('im.confirmCancelMeeting'), [
@@ -156,6 +212,9 @@ export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
     meeting,
     loading,
     joining,
+    toastMessage,
+    joinFrozen,
+    joinDisabled,
     enrichedNames,
     participantsExpanded,
     setParticipantsExpanded,

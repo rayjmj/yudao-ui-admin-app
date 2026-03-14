@@ -105,7 +105,9 @@ export const groupCallInviteStyles = StyleSheet.create({
     backgroundColor: '#27ae60',
     borderRadius: 8,
     paddingVertical: 14,
+    paddingHorizontal: 16,
     alignItems: 'center',
+    alignSelf: 'stretch',
   },
   startBtnDisabled: {
     opacity: 0.4,

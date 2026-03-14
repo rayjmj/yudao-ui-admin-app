@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useTranslation } from 'react-i18next';
 import { IconIon } from '@/src/platform/IconIon';
 import { TAB_ACTIVE_COLOR } from '@/src/features/meeting/onlineSummaryConstants';
@@ -8,17 +8,17 @@ import { onlineSummaryStyles as s } from '@/src/features/meeting/onlineSummarySt
 
 interface OnlineSummaryHeaderProps {
   generating: boolean;
-  hasTranscriptions: boolean;
+  canGenerate: boolean;
   onGenerate: () => void;
 }
 
 export function OnlineSummaryHeader({
   generating,
-  hasTranscriptions,
+  canGenerate,
   onGenerate,
 }: OnlineSummaryHeaderProps) {
   const { t } = useTranslation();
-  const router = useRouter();
+  const router = useAppRouter();
 
   return (
     <View style={s.headerInner}>
@@ -30,10 +30,12 @@ export function OnlineSummaryHeader({
       >
         <Text style={s.backArrow}>{'‹'}</Text>
       </TouchableOpacity>
-      <Text style={s.headerTitle}>{t('im.meetingSummary')}</Text>
+      <View style={s.headerTitleWrap} pointerEvents="none">
+        <Text style={s.headerTitle}>{t('im.meetingSummary')}</Text>
+      </View>
       <TouchableOpacity
         onPress={onGenerate}
-        disabled={generating || !hasTranscriptions}
+        disabled={generating || !canGenerate}
         activeOpacity={0.5}
         hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         style={s.rightBtn}
@@ -44,7 +46,7 @@ export function OnlineSummaryHeader({
           <IconIon
             name="sparkles-outline"
             size={22}
-            color={!hasTranscriptions ? '#ccc' : TAB_ACTIVE_COLOR}
+            color={!canGenerate ? '#ccc' : TAB_ACTIVE_COLOR}
           />
         )}
       </TouchableOpacity>

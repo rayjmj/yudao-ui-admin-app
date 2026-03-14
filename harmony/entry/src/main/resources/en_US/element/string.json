@@ -13,6 +13,8 @@
     { "name": "meeting_check_network_retry", "value": "Check network and retry" },
     { "name": "meeting_in_progress_short", "value": "In meeting" },
     { "name": "meeting_tap_to_expand", "value": "Tap to expand" },
-    { "name": "meeting_in_progress_title", "value": "Meeting in progress" }
+    { "name": "meeting_in_progress_title", "value": "Meeting in progress" },
+    { "name": "meeting_end_call", "value": "End call" },
+    { "name": "float_window_reason", "value": "Show meeting or call in a small window so you can continue while using other apps" }
   ]
 }

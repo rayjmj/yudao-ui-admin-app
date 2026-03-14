@@ -38,15 +38,10 @@ export function useOnlineSummary(meetingId: number) {
     setLoadingSummary(true);
     if (force) setRefreshing(true);
     try {
-      const [s, tr] = await Promise.all([
-        getMeetingSummaries(meetingId),
-        getTranscriptions(meetingId),
-      ]);
+      const s = await getMeetingSummaries(meetingId);
       const filtered = (s ?? []).filter((x) => !isEmptyPlaceholder(x));
       setSummaries(filtered);
-      setTranscriptions(tr ?? []);
       setLoadedSummary(true);
-      setLoadedTranscription(true);
       setSelectedLang((prev) =>
         (prev === '' || !filtered.some((x) => x.language === prev)) && filtered.length > 0
           ? filtered[0].language || ''
@@ -126,12 +121,18 @@ export function useOnlineSummary(meetingId: number) {
 
   const handleGenerate = useCallback(async () => {
     if (generating) return;
-    if (transcriptions.length === 0) {
-      Alert.alert(t('common.tip'), t('im.noTranscriptionCannotGenerate'));
-      return;
-    }
     setGenerating(true);
     try {
+      let tr = transcriptions;
+      if (!loadedTranscription) {
+        tr = await getTranscriptions(meetingId);
+        setTranscriptions(tr ?? []);
+        setLoadedTranscription(true);
+      }
+      if (!tr || tr.length === 0) {
+        Alert.alert(t('common.tip'), t('im.noTranscriptionCannotGenerate'));
+        return;
+      }
       await generateSummary(meetingId);
       Alert.alert('', t('im.summarySubmitHint'));
       await fetchSummaryTab(true);
@@ -140,7 +141,7 @@ export function useOnlineSummary(meetingId: number) {
     } finally {
       setGenerating(false);
     }
-  }, [meetingId, generating, transcriptions.length, fetchSummaryTab, t]);
+  }, [meetingId, generating, transcriptions, loadedTranscription, fetchSummaryTab, t]);
 
   const handleShareSummary = useCallback(
     (item: MeetingSummaryResp) => {
@@ -172,6 +173,8 @@ export function useOnlineSummary(meetingId: number) {
     (tab === 'transcription' && loadingTranscription) ||
     (tab === 'recordings' && loadingRecordings);
 
+  const canGenerate = !loadedTranscription || transcriptions.length > 0;
+
   return {
     tab,
     summaries,
@@ -182,6 +185,7 @@ export function useOnlineSummary(meetingId: number) {
     refreshing,
     generating,
     loadingCurrentTab,
+    canGenerate,
     handleTabChange,
     handleRefresh,
     handleGenerate,

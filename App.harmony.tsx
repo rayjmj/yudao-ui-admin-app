@@ -21,6 +21,12 @@ import Sidebar from './components/Sidebar';
 import { requestInitPermissions } from './src/utils/initPermissions';
 import { addNotificationResponseListener, checkPendingNotificationExtrasOnReady } from './src/utils/notificationSetup.harmony';
 import { setHarmonyNavigationRef } from './src/platform/harmonyNavigationRef';
+import { setTabJustSwitched } from './src/utils/tabSwitchGuard';
+import { MeetingProvider } from './src/contexts/MeetingContext';
+import { IncomingCallProvider } from './src/contexts/IncomingCallContext';
+import { MeetingFloatingOverlay } from './src/components/MeetingFloatingOverlay';
+import { MeetingConflictOverlay } from './src/components/MeetingConflictOverlay';
+import { HarmonyCallRejectListener } from './src/components/HarmonyCallRejectListener';
 
 initI18n();
 
@@ -81,17 +87,27 @@ function AppInner() {
       ref={navigationRef}
       linking={linking}
       onReady={checkPendingNotificationExtrasOnReady}
+      onStateChange={() => setTabJustSwitched()}
     >
-      <CloudUploadProvider>
-        <SidebarProvider>
-          <SwipeMenuProvider>
-            <View style={{ flex: 1 }}>
-              <RootNavigator />
-              <Sidebar />
-            </View>
-          </SwipeMenuProvider>
-        </SidebarProvider>
-      </CloudUploadProvider>
+      <MeetingProvider>
+        <View style={{ flex: 1, position: 'relative' }}>
+          <HarmonyCallRejectListener />
+          <IncomingCallProvider>
+          <CloudUploadProvider>
+            <SidebarProvider>
+              <SwipeMenuProvider>
+                <View style={{ flex: 1 }}>
+                  <RootNavigator />
+                  <Sidebar />
+                </View>
+              </SwipeMenuProvider>
+            </SidebarProvider>
+          </CloudUploadProvider>
+          </IncomingCallProvider>
+          <MeetingFloatingOverlay />
+          <MeetingConflictOverlay />
+        </View>
+      </MeetingProvider>
     </NavigationContainer>
   );
 }

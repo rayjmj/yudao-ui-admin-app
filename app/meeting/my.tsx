@@ -24,6 +24,8 @@ import {
   type MeetingBookingVO,
 } from '@/src/services/meeting/booking';
 import { getMeetingToken } from '@/src/services/meeting/online';
+import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
+import { confirmReplaceAndStartMeeting } from '@/src/utils/meetingConflict';
 
 const MEETING_TEAL = '#0d9488';
 
@@ -71,6 +73,7 @@ function canSignIn(item: MeetingBookingVO): boolean {
 export default function MyBookingsScreen() {
   const { t } = useTranslation();
   const router = useAppRouter();
+  const meetingCtx = useMeetingContextOptional();
   const insets = useSafeAreaInsets();
   const [list, setList] = useState<MeetingBookingVO[]>([]);
   const [total, setTotal] = useState(0);
@@ -219,16 +222,16 @@ export default function MyBookingsScreen() {
                         onPress={async () => {
                           try {
                             const resp = await getMeetingToken(item.meetingId!);
-                            router.push({
-                              pathname: '/meeting/online-room',
-                              params: {
-                                meetingId: String(item.meetingId),
-                                roomName: resp.roomName,
-                                token: resp.token,
-                                serverUrl: resp.serverUrl,
-                                title: item.title || '',
-                              },
-                            } as any);
+                            const params = {
+                              type: 'meeting' as const,
+                              meetingId: String(item.meetingId),
+                              roomName: resp.roomName,
+                              token: resp.token,
+                              serverUrl: resp.serverUrl,
+                              mode: 'video' as const,
+                              title: item.title || '',
+                            };
+                            await confirmReplaceAndStartMeeting(meetingCtx, params, t);
                           } catch (e) {
                             Alert.alert(t('common.tip'), e instanceof Error ? e.message : t('im.meetingStartFailed'));
                           }

@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { onlineCreateStyles as s } from '@/src/features/meeting/onlineCreateStyles';
 
 type Props = {
@@ -12,7 +12,7 @@ type Props = {
 };
 
 export function OnlineMeetingCreateHeader({ title, topInset }: Props) {
-  const router = useRouter();
+  const router = useAppRouter();
   return (
     <View style={[s.header, { paddingTop: topInset }]}>
       <View style={s.headerInner}>

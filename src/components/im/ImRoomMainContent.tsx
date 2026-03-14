@@ -10,7 +10,6 @@ import { MessageBubble } from '@/src/components/im/MessageBubble';
 import { GroupCallBanner } from '@/src/components/im/GroupCallBanner';
 import { ImRoomHeader } from '@/src/components/im/ImRoomHeader';
 import { ImRoomSkeleton } from '@/src/components/im/ImRoomSkeleton';
-import { ImRoomMembersBlock } from '@/src/components/im/ImRoomMembersBlock';
 import { ImRoomMeetingBlock } from '@/src/components/im/ImRoomMeetingBlock';
 import { ImRoomRecordOverlay } from '@/src/components/im/ImRoomRecordOverlay';
 import { ImRoomMessageList } from '@/src/components/im/ImRoomMessageList';
@@ -223,9 +222,6 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
       >
-        {!loading && type === 'p' && groupMemberNames.length > 0 && (
-          <ImRoomMembersBlock groupMemberNames={groupMemberNames} t={t} />
-        )}
         {!loading && canStartMeeting && meetings.length > 0 && (
           <ImRoomMeetingBlock
             meetings={meetings}

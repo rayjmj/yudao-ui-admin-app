@@ -1,8 +1,9 @@
 /**
  * 弹层抽象：iOS/Android 用 react-native-popover-view，鸿蒙用 Modal + 测量定位。
+ * 鸿蒙需在打开前测量（onOpenRequest），且用 left/top 直接定位以对齐 iOS 行为。
  */
 import React, { useRef, useEffect, useState } from 'react';
-import { Platform, Modal, Pressable, View, StyleSheet, LayoutChangeEvent } from 'react-native';
+import { Platform, Modal, Pressable, View, StyleSheet, Dimensions } from 'react-native';
 
 type AnimationConfig = { duration: number; easing: (t: number) => number };
 
@@ -21,6 +22,8 @@ type PopoverOrModalProps = {
   arrowSize?: { width: number; height: number };
   /** 弹层方向：bottom 使菜单紧贴触发下方 */
   placement?: PopoverPlacement;
+  /** 鸿蒙专用：点击触发时先测量再打开，保证定位准确 */
+  onOpenRequest?: () => void;
 };
 
 function PopoverOrModalExpo(props: PopoverOrModalProps) {
@@ -47,51 +50,90 @@ function PopoverOrModalExpo(props: PopoverOrModalProps) {
 }
 
 function PopoverOrModalHarmony(props: PopoverOrModalProps) {
-  const { visible, onRequestClose, trigger, children, offset } = props;
+  const { visible, onRequestClose, trigger, children, offset, onOpenRequest } = props;
   const triggerWrapRef = useRef<View>(null);
+  const overlayRef = useRef<View>(null);
   const [triggerPos, setTriggerPos] = useState({ x: 0, y: 0, w: 0, h: 0, ok: false });
-  const [modalWidth, setModalWidth] = useState(0);
+  const [overlayScreenPos, setOverlayScreenPos] = useState<{ x: number; y: number } | null>(null);
 
-  const measureTrigger = () => {
+  const measureTrigger = (cb?: () => void) => {
     requestAnimationFrame(() => {
       triggerWrapRef.current?.measureInWindow((x, y, w, h) => {
-        if (h > 0) setTriggerPos({ x, y, w, h, ok: true });
+        if (h > 0) {
+          setTriggerPos({ x, y, w, h, ok: true });
+          cb?.();
+        }
       });
     });
   };
 
-  useEffect(() => {
-    if (visible) measureTrigger();
-  }, [visible]);
+  const measureOverlay = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        overlayRef.current?.measureInWindow((x, y) => {
+          setOverlayScreenPos({ x, y });
+        });
+      });
+    });
+  };
+  const overlayPos = overlayScreenPos ?? { x: 0, y: 0 };
 
-  const onOverlayLayout = (e: LayoutChangeEvent) => {
-    const { width } = e.nativeEvent.layout;
-    if (width > 0) setModalWidth(width);
+  // 鸿蒙：使用 onOpenRequest 时，在点击时先测量再打开，避免 Modal 打开后 measureInWindow 返回错误坐标
+  const handleTriggerPress = () => {
+    measureTrigger(() => onOpenRequest?.());
   };
 
-  const isRightSide = triggerPos.ok && modalWidth > 0 && (triggerPos.x + triggerPos.w / 2) > modalWidth / 2;
-  const rightOffset = modalWidth > 0 ? modalWidth - triggerPos.x - triggerPos.w : 0;
+  useEffect(() => {
+    if (visible && !onOpenRequest) measureTrigger();
+  }, [visible, onOpenRequest]);
+
+  useEffect(() => {
+    if (visible) {
+      setOverlayScreenPos(null);
+      measureOverlay();
+    }
+  }, [visible]);
+
+  const onOverlayLayout = () => {
+    if (visible) measureOverlay();
+  };
+
+  // 参考 iOS：下拉左边缘对齐触发左边缘，紧贴触发下方
+  // 用 overlay 的 measureInWindow 获取其屏幕坐标，将 trigger 的屏幕坐标转为 overlay 内相对坐标
+  const { width: winWidth } = Dimensions.get('window');
+  const isRightSide = triggerPos.ok && winWidth > 0 && (triggerPos.x + triggerPos.w / 2) > winWidth / 2;
+  const gap = 4 + (offset ?? 0);
+  const popoverTop = triggerPos.y + triggerPos.h + gap - overlayPos.y;
+  const popoverLeft = triggerPos.x - overlayPos.x;
+  const popoverRight = overlayPos.x + winWidth - (triggerPos.x + triggerPos.w);
+
+  const triggerNode = onOpenRequest ? (
+    <Pressable onPress={handleTriggerPress} style={{ alignSelf: 'flex-start' }}>
+      {trigger}
+    </Pressable>
+  ) : (
+    trigger
+  );
 
   return (
     <>
-      <View ref={triggerWrapRef} onLayout={measureTrigger} collapsable={false}>
-        {trigger}
+      <View ref={triggerWrapRef} onLayout={() => measureTrigger()} collapsable={false}>
+        {triggerNode}
       </View>
       {visible && (
         <Modal visible transparent animationType="none" onRequestClose={onRequestClose}>
-          <Pressable style={styles.harmonyOverlay} onPress={onRequestClose} onLayout={onOverlayLayout}>
-            {triggerPos.ok && modalWidth > 0 && (
+          <Pressable style={styles.harmonyOverlay} onPress={onRequestClose}>
+            <View ref={overlayRef} style={StyleSheet.absoluteFill} onLayout={onOverlayLayout} collapsable={false} pointerEvents="box-none" />
+            {triggerPos.ok && (
               <View
                 style={[
+                  styles.popoverWrap,
                   {
-                    position: 'absolute',
-                    top: triggerPos.y + triggerPos.h + 4 + (offset ?? 0),
-                    left: 0,
-                    right: 0,
+                    top: popoverTop,
+                    ...(isRightSide
+                      ? { right: popoverRight, left: undefined, alignItems: 'flex-end' as const }
+                      : { left: popoverLeft, right: undefined, alignItems: 'flex-start' as const }),
                   },
-                  isRightSide
-                    ? { alignItems: 'flex-end', paddingRight: Math.max(0, rightOffset - 8) }
-                    : { alignItems: 'flex-start', paddingLeft: triggerPos.x },
                 ]}
                 onStartShouldSetResponder={() => true}
               >
@@ -109,6 +151,9 @@ const styles = StyleSheet.create({
   harmonyOverlay: {
     flex: 1,
     backgroundColor: 'transparent',
+  },
+  popoverWrap: {
+    position: 'absolute',
   },
 });
 

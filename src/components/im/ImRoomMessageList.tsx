@@ -1,7 +1,7 @@
 /**
  * IM 聊天室消息列表：FlatList + 选择到这里浮动按钮 + 面板遮罩
  */
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -59,6 +59,14 @@ export function ImRoomMessageList<T extends RcMessage>({
   onScrollBeginDrag,
   t,
 }: ImRoomMessageListProps<T>) {
+  const onViewableItemsChangedRef = useRef(onViewableItemsChanged);
+  onViewableItemsChangedRef.current = onViewableItemsChanged;
+  const stableOnViewableItemsChanged = useCallback((info: { viewableItems: Array<{ index?: number | null }> }) => {
+    onViewableItemsChangedRef.current({
+      viewableItems: info.viewableItems.map((v) => ({ index: v.index ?? null })),
+    });
+  }, []);
+
   return (
     <View style={s.flatListWrap}>
       {multiSelectMode && (
@@ -95,11 +103,7 @@ export function ImRoomMessageList<T extends RcMessage>({
         }}
         onEndReachedThreshold={0.2}
         viewabilityConfig={viewabilityConfigRef.current as object}
-        onViewableItemsChanged={(info) =>
-          onViewableItemsChanged({
-            viewableItems: info.viewableItems.map((v) => ({ index: v.index })),
-          })
-        }
+        onViewableItemsChanged={stableOnViewableItemsChanged}
         onMomentumScrollEnd={trimSelectionToVisibleRange}
         onScrollEndDrag={trimSelectionToVisibleRange}
         ListFooterComponent={

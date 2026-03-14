@@ -45,7 +45,7 @@ export async function startMeetingBackground(context: Context, title: string): P
     await createAndActivateAVSession(context, title);
   } catch (e) {
     console.error(`[${TAG}] startMeetingBackground failed:`, e);
-    throw e;
+    throw new Error(String(e));
   }
 }
 
@@ -112,6 +112,6 @@ async function createAndActivateAVSession(context: Context, title: string): Prom
     console.info(`[${TAG}] AVSession 已激活`);
   } catch (e) {
     console.error(`[${TAG}] createAndActivateAVSession failed:`, e);
-    throw e;
+    throw new Error(String(e));
   }
 }

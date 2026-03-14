@@ -4,6 +4,12 @@
   "private": true,
   "description": "鸿蒙 RNOH 分支依赖：RN 0.72 + RNOH，无 Expo。见 docs/PLAN_A_HARMONYOS_RNOH.md",
   "main": "entry-harmony.js",
+  "harmony": {
+    "codegenConfig": {
+      "version": 2,
+      "specPaths": ["./src/specs"]
+    }
+  },
   "scripts": {
     "start": "react-native start",
     "codegen": "react-native codegen-harmony --cpp-output-path ./harmony/entry/src/main/cpp/generated --rnoh-module-path ./harmony/entry/oh_modules/@rnoh/react-native-openharmony"
@@ -43,7 +49,8 @@
     "@fortawesome/fontawesome-svg-core": "^6.7.2",
     "@fortawesome/free-solid-svg-icons": "^7.2.0",
     "@fortawesome/free-regular-svg-icons": "^7.2.0",
-    "ionicons": "^8.0.13"
+    "ionicons": "^8.0.13",
+    "memfs": "^4.56.11"
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",

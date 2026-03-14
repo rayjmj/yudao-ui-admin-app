@@ -7,8 +7,40 @@ import type { AnyThreadTurboModuleContext } from '@rnoh/react-native-openharmony
 import { window } from '@kit.ArkUI';
 import display from '@ohos.display';
 import { startMeetingBackground, stopMeetingBackground } from './MeetingBackgroundService';
+import { setMeetingOnEndCallback, clearMeetingOnEndCallback } from './MeetingCallbackStore';
+import { setMeetingContent, clearMeetingContent, setMainWindowOffset, setMeetingWindowPosition } from './MeetingContentStore';
+import { saveMeetingHtmlToFile, clearMeetingHtml } from './MeetingPreferences';
 
 const MEETING_SUB_WINDOW_NAME = 'meeting_sub_window';
+
+interface WindowErr {
+  code?: number;
+}
+
+interface MainTaskDispatcher {
+  asyncDispatch: (task: () => void) => void;
+}
+
+interface UIContextWithDispatcher {
+  getMainTaskDispatcher?: () => MainTaskDispatcher;
+}
+
+class EmptyEventData {
+  constructor() {}
+}
+
+interface RnInstanceLike {
+  emitDeviceEvent?: (name: string, data: EmptyEventData) => void;
+}
+
+interface CtxWithRnInstance {
+  rnInstance?: RnInstanceLike;
+}
+
+function isWindowErrSuccess(err: WindowErr | null | undefined): boolean {
+  if (!err) return true;
+  return err.code === undefined || err.code === 0;
+}
 
 export class MeetingTurboModule extends AnyThreadTurboModule {
   static readonly NAME = 'MeetingModule';
@@ -37,12 +69,9 @@ export class MeetingTurboModule extends AnyThreadTurboModule {
         return;
       }
 
-      AppStorage.setOrCreate('meetingHtml', html);
-      AppStorage.setOrCreate('meetingParams', params);
-      AppStorage.setOrCreate('meetingMinimized', false);
-
-      winStage.createSubWindow(MEETING_SUB_WINDOW_NAME, (err, data) => {
-        if (err) {
+      const doCreate = (): void => {
+        winStage.createSubWindow(MEETING_SUB_WINDOW_NAME, (err: WindowErr | null, data: window.Window | null) => {
+        if (!isWindowErrSuccess(err)) {
           callback('createSubWindow failed: ' + JSON.stringify(err));
           return;
         }
@@ -52,18 +81,27 @@ export class MeetingTurboModule extends AnyThreadTurboModule {
         }
 
         this.subWindow = data;
-        AppStorage.setOrCreate('meetingSubWindowRef', data);
+        setMeetingContent(html, params, data);
+        saveMeetingHtmlToFile(this.ctx.uiAbilityContext, html);
 
-        data.setUIContent('pages/MeetingSubWindow', (uiErr) => {
-          if (uiErr) {
+        data.setUIContent('pages/MeetingSubWindow', (uiErr: WindowErr | null) => {
+          if (!isWindowErrSuccess(uiErr)) {
             callback('setUIContent failed: ' + JSON.stringify(uiErr));
             this.subWindow = null;
             return;
           }
+          try {
+            const mainWin = winStage.getMainWindowSync();
+            if (mainWin) {
+              const props = mainWin.getWindowProperties();
+              const rect = props.windowRect;
+              setMainWindowOffset(rect.left ?? 0, rect.top ?? 0);
+            }
+          } catch (_) {}
           data.setWindowBackgroundColor('#0d1117');
           data.setWindowLayoutFullScreen(true);
-          data.showWindow((showErr) => {
-            if (showErr) {
+          data.showWindow((showErr: WindowErr | null) => {
+            if (!isWindowErrSuccess(showErr)) {
               callback('showWindow failed: ' + JSON.stringify(showErr));
             } else {
               callback(null);
@@ -72,23 +110,38 @@ export class MeetingTurboModule extends AnyThreadTurboModule {
               if (!title) {
                 try {
                   title = this.ctx.uiAbilityContext.resourceManager.getStringSync($r('app.string.meeting_in_progress_title').id);
-                } catch (_) {
+                } catch {
                   title = 'Meeting in progress';
                 }
               }
-              startMeetingBackground(this.ctx.uiAbilityContext, title).catch((e) => {
-                console.warn('[MeetingModule] startMeetingBackground failed:', e);
+              startMeetingBackground(this.ctx.uiAbilityContext, title).catch(() => {
+                console.warn('[MeetingModule] startMeetingBackground failed');
               });
-              // 注册挂断回调：H5 挂断时停止后台保活
+              // 注册挂断回调：H5/小窗挂断时停止后台保活，并通知 RN 更新状态
               const ctx = this.ctx.uiAbilityContext;
-              AppStorage.setOrCreate('meetingOnEndCallback', () => {
+              const rnCtx = this.ctx as CtxWithRnInstance;
+              const moduleRef = this;
+              setMeetingOnEndCallback(() => {
                 stopMeetingBackground(ctx).catch(() => {});
-                AppStorage.delete('meetingOnEndCallback');
+                clearMeetingOnEndCallback();
+                clearMeetingHtml(ctx);
+                moduleRef.subWindow = null;
+                try {
+                  rnCtx.rnInstance?.emitDeviceEvent?.('MeetingEndedFromNative', new EmptyEventData());
+                } catch (_) {}
               });
             }
           });
         });
       });
+      };
+
+      const mainDispatcher = (this.ctx.uiAbilityContext as UIContextWithDispatcher).getMainTaskDispatcher?.();
+      if (mainDispatcher) {
+        mainDispatcher.asyncDispatch(doCreate);
+      } else {
+        doCreate();
+      }
     } catch (e) {
       callback('openMeeting failed: ' + String(e));
     }
@@ -99,18 +152,16 @@ export class MeetingTurboModule extends AnyThreadTurboModule {
    */
   closeMeeting(callback: (err: string | null) => void): void {
     try {
-      stopMeetingBackground(this.ctx.uiAbilityContext).catch((e) => {
-        console.warn('[MeetingModule] stopMeetingBackground failed:', e);
+      stopMeetingBackground(this.ctx.uiAbilityContext).catch(() => {
+        console.warn('[MeetingModule] stopMeetingBackground failed');
       });
-      AppStorage.delete('meetingOnEndCallback');
+      clearMeetingOnEndCallback();
+      clearMeetingContent();
+      clearMeetingHtml(this.ctx.uiAbilityContext);
       if (this.subWindow) {
         this.subWindow.destroyWindow();
         this.subWindow = null;
       }
-      AppStorage.delete('meetingHtml');
-      AppStorage.delete('meetingParams');
-      AppStorage.delete('meetingSubWindowRef');
-      AppStorage.delete('meetingMinimized');
       callback(null);
     } catch (e) {
       callback('closeMeeting failed: ' + String(e));
@@ -134,7 +185,33 @@ export class MeetingTurboModule extends AnyThreadTurboModule {
           }
         } catch (_) {}
         this.subWindow.resize(w, h);
-        this.subWindow.moveWindowTo(20, 200);
+        let x = 0;
+        let mainLeft = 0;
+        let mainTop = 0;
+        try {
+          const winStage = this.ctx.uiAbilityContext.windowStage;
+          if (winStage) {
+            const mainWin = winStage.getMainWindowSync();
+            if (mainWin) {
+              const rect = mainWin.getWindowProperties().windowRect;
+              mainLeft = rect.left ?? 0;
+              mainTop = rect.top ?? 0;
+              setMainWindowOffset(mainLeft, mainTop);
+              x = -mainLeft;
+            }
+          }
+        } catch (_) {}
+        this.subWindow.moveWindowTo(x, 200);
+        try {
+          const subRect = this.subWindow.getWindowProperties().windowRect;
+          const actualLeft = subRect.left ?? 0;
+          if (actualLeft > 0) {
+            x = x - actualLeft;
+            this.subWindow.moveWindowTo(x, 200);
+            setMainWindowOffset(mainLeft + actualLeft, mainTop);
+          }
+        } catch (_) {}
+        setMeetingWindowPosition(x, 200);
         this.subWindow.setWindowTouchable(true);
       }
       callback(null);
@@ -149,7 +226,9 @@ export class MeetingTurboModule extends AnyThreadTurboModule {
   hideSubWindow(callback: (err: string | null) => void): void {
     try {
       if (this.subWindow) {
-        this.subWindow.hideWindow();
+        // SubWindow 无 hide API，用 resize + move 移出屏幕实现“隐藏”
+        this.subWindow.resize(1, 1);
+        this.subWindow.moveWindowTo(-10000, -10000);
       }
       callback(null);
     } catch (e) {

@@ -45,6 +45,7 @@ export function customMsgPreview(msgType: string | undefined, tr: (key: string) 
     call_ended: tr('im.callEnded'),
     call_missed: tr('im.callMissed'),
     recalled: tr('im.recallMessage'),
+    meeting_invite: tr('im.meetingInviteTitle'),
   };
   return map[msgType] || '';
 }

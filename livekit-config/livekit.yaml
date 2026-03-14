@@ -2,6 +2,17 @@
 # 挂载到容器 /config，通过 --config /config/livekit.yaml 加载
 # 与 docker-compose 中的 env 互补：env 优先，此处补充 room 等默认值
 
+# 开发环境：鸿蒙/Android 模拟器通过 10.0.2.2 访问宿主机，需显式指定 node_ip
+# 真机或生产环境可改为 use_external_ip: true 或 node_ip: 宿主机 LAN IP
+rtc:
+  use_external_ip: false
+  node_ip: 10.0.2.2
+
+# TURN/UDP 443：无需证书，提升 NAT/防火墙穿透，三端自动获取
+turn:
+  enabled: true
+  udp_port: 443
+
 room:
   # 单房间最大参与人数，防止超限（0=无限制）
   max_participants: 200

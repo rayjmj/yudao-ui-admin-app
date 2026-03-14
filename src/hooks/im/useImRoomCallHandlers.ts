@@ -8,6 +8,7 @@ import { sendCustomMessage } from '@/src/services/im/rocketChat';
 import { joinGroupCall } from '@/src/services/meeting/online';
 import { getCachedUserProfile } from '@/src/store/userProfile';
 import { getUserId } from '@/src/store/auth';
+import { confirmReplaceAndStartMeeting } from '@/src/utils/meetingConflict';
 import type { Router } from '@/src/platform/useAppRouter';
 import type { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 
@@ -114,7 +115,7 @@ export function useImRoomCallHandlers({
           otherName: headerName,
           conversationId: effectiveRoomId,
         };
-        meetingCtx?.startMeeting(params);
+        await confirmReplaceAndStartMeeting(meetingCtx, params, t);
       } catch (e) {
         const msg = e instanceof Error ? e.message : t('im.callStartFailed');
         Alert.alert(t('common.tip'), msg);
@@ -146,7 +147,7 @@ export function useImRoomCallHandlers({
           isGroupCall: 'true',
           conversationId: effectiveRoomId || '',
         };
-        meetingCtx?.startMeeting(params);
+        await confirmReplaceAndStartMeeting(meetingCtx, params, t);
       } catch {
         Alert.alert(t('common.tip'), t('im.groupCallAlreadyEnded'));
       } finally {
@@ -174,7 +175,7 @@ export function useImRoomCallHandlers({
         isGroupCall: 'true',
         conversationId: effectiveRoomId || '',
       };
-      meetingCtx?.startMeeting(params);
+      await confirmReplaceAndStartMeeting(meetingCtx, params, t);
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('im.callStartFailed');
       Alert.alert(t('common.tip'), msg);

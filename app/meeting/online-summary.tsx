@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { View, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme } from '@/constants/theme';
 import { useOnlineSummary } from '@/src/hooks/meeting/useOnlineSummary';
@@ -16,7 +16,7 @@ import { onlineSummaryStyles as s } from '@/src/features/meeting/onlineSummarySt
 
 export default function OnlineMeetingSummaryScreen() {
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id } = useAppLocalSearchParams<{ id: string }>();
   const meetingId = id ? Number(id) : 0;
 
   const {
@@ -29,6 +29,7 @@ export default function OnlineMeetingSummaryScreen() {
     refreshing,
     generating,
     loadingCurrentTab,
+    canGenerate,
     handleTabChange,
     handleRefresh,
     handleGenerate,
@@ -41,7 +42,7 @@ export default function OnlineMeetingSummaryScreen() {
       <View style={[s.header, { paddingTop: insets.top }]}>
         <OnlineSummaryHeader
           generating={generating}
-          hasTranscriptions={transcriptions.length > 0}
+          canGenerate={canGenerate}
           onGenerate={handleGenerate}
         />
         <OnlineSummaryTabBar tab={tab} onTabChange={handleTabChange} />

@@ -5,6 +5,7 @@ import React from 'react';
 import { View, Text, Modal, TouchableOpacity, Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
+import { confirmReplaceAndStartMeeting } from '@/src/utils/meetingConflict';
 import { MeetingRoomListStyles } from './MeetingRoomListStyles';
 import { getSegmentColor } from '@/src/features/meeting/roomListUtils';
 import { getMeetingToken } from '@/src/services/meeting/online';
@@ -35,7 +36,7 @@ export function MeetingBookingDetailModal({ visible, selectedBooking, onClose }:
         mode: 'video' as const,
         title: selectedBooking?.title || '',
       };
-      meetingCtx?.startMeeting(params);
+      await confirmReplaceAndStartMeeting(meetingCtx, params, t);
     } catch (e) {
       Alert.alert(
         t('common.tip'),
