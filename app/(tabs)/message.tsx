@@ -121,9 +121,10 @@ export default function MessageScreen() {
     getItemPreview,
     resolveDisplayName,
     getItemAvatarUri,
+    getEffectiveUnread,
   } = displayData;
 
-  const unreadCount = list.reduce((sum, x) => sum + (x.unread ?? 0), 0);
+  const unreadCount = list.reduce((sum, x) => sum + getEffectiveUnread(x), 0);
 
   const flatListConfig = useMemo(() => {
     const isHarmony = (Platform.OS as string) === 'harmony';
@@ -203,7 +204,7 @@ export default function MessageScreen() {
           rowId={item.rid}
           openRowRid={openRowRid}
           onOpenChange={setOpenRowRid}
-          hasUnread={(item.unread ?? 0) > 0}
+          hasUnread={getEffectiveUnread(item) > 0}
           onMarkUnread={() => onMarkUnread(item)}
           onMarkRead={() => onMarkRead(item)}
           onHide={() => onHide(item.rid)}
@@ -222,7 +223,7 @@ export default function MessageScreen() {
             timeStr={timeStr}
             isPinned={roomSettingsMap[item.rid]?.pin}
             isMuted={roomSettingsMap[item.rid]?.mute}
-            unreadCount={item.unread ?? 0}
+            unreadCount={getEffectiveUnread(item)}
             openRowRid={openRowRid}
             onPress={() => {
               if (openRowRid != null) setOpenRowRid(null);

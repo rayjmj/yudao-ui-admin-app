@@ -11,7 +11,7 @@ import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useScreenAwake } from '@/src/hooks/meeting/useScreenAwake';
 import { endCall } from '@/src/services/im/imCall';
 import { leaveGroupCall } from '@/src/services/meeting/online';
-import { sendCustomMessage } from '@/src/services/im/rocketChat';
+import { sendCustomMessage, markRoomRead } from '@/src/services/im/rocketChat';
 import { getRcRealtimeClient } from '@/src/services/im/rocketChatRealtime';
 import {
   IS_HARMONY,
@@ -273,11 +273,13 @@ export function useImCallScreen() {
       }
       if (userInitiated === true && conversationId) {
         const msgType = isGroup ? 'group_call_ended' : 'call_ended';
+        // 主叫端挂断时发送通话结束信令，并立即将会话标记为已读，避免自己产生一条「未读通话」角标
         sendCustomMessage(conversationId, msgType, '', {
           callId,
           mode,
           duration,
         }).catch(() => {});
+        markRoomRead(conversationId).catch(() => {});
       }
       router.back();
     } else {

@@ -11,6 +11,7 @@ import { joinGroupCall } from '@/src/services/meeting/online';
 import { getCachedUserProfile } from '@/src/store/userProfile';
 import { getUserId } from '@/src/store/auth';
 import { confirmReplaceAndStartMeeting } from '@/src/utils/meetingConflict';
+import { saveRecentSent } from '@/src/utils/imRecentSent';
 import type { Router } from '@/src/platform/useAppRouter';
 import type { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 
@@ -131,6 +132,13 @@ export function useImRoomCallHandlers({
         } catch {
           // 忽略事件发送失败，不影响通话流程
         }
+
+        // 更新消息列表预览：通话进行中时不要显示「暂无消息」
+        saveRecentSent(
+          effectiveRoomId,
+          optimisticMsg.msg || (resp.mode === 'video' ? '[视频通话]' : '[语音通话]'),
+          optimisticMsg.ts
+        ).catch(() => {});
 
         sendCustomMessage(effectiveRoomId, 'call_started', '', {
           callId: resp.callId,

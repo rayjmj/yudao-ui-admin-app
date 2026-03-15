@@ -5,6 +5,7 @@ import { useCallback, useMemo } from 'react';
 import type { RcSubscription } from '@/src/services/im/rocketChat';
 import type { SystemUserVO } from '@/src/services/systemUser';
 import { extractLastMessagePreview } from '@/src/features/message/messageUtils';
+import { getUserId } from '@/src/store/auth';
 
 export function useMessageDisplayList(
   list: RcSubscription[],
@@ -17,8 +18,46 @@ export function useMessageDisplayList(
   groupDisplayNames: Record<string, string>,
   hasUnreadNotify: boolean,
   userMapRef: React.MutableRefObject<Map<number, SystemUserVO>>,
-  t: (key: string) => string
+  t: (key: string, options?: Record<string, unknown>) => string
 ) {
+  const myUserId = getUserId();
+  const myUsername = myUserId != null ? `yu_${myUserId}` : undefined;
+
+  const getEffectiveUnread = useCallback(
+    (sub: RcSubscription): number => {
+      const base = sub.unread ?? 0;
+      if (base <= 0) return 0;
+
+      const lastMsg = sub.lastMessage as
+        | (Record<string, unknown> & {
+            t?: string;
+            u?: { _id?: string | number; username?: string };
+          })
+        | undefined;
+      if (!lastMsg || typeof lastMsg !== 'object') return base;
+
+      const msgType = lastMsg.t as string | undefined;
+      if (msgType !== 'call_started' && msgType !== 'call_ended') return base;
+
+      // 仅当「最后一条消息是自己发起/结束的单聊通话」且未读数为 1 时，将其视为已读；
+      // 避免误把真正未读文本消息吃掉。
+      if (base !== 1) return base;
+
+      const sender = lastMsg.u;
+      const senderIdRaw = sender?._id;
+      const senderId =
+        typeof senderIdRaw === 'string' ? Number(senderIdRaw) : (senderIdRaw as number | undefined);
+      const senderUsername = sender?.username;
+
+      const isMe =
+        (myUserId != null && senderId === myUserId) ||
+        (!!myUsername && senderUsername === myUsername);
+
+      return isMe ? 0 : base;
+    },
+    [myUserId, myUsername]
+  );
+
   const getLastActivityTs = useCallback(
     (item: RcSubscription): number => {
       const ts =
@@ -40,7 +79,7 @@ export function useMessageDisplayList(
   const displayList = useMemo(() => {
     let arr = list.filter((s) => !hiddenRids.has(s.rid));
 
-    if (filterKey === 'unread') arr = arr.filter((x) => (x.unread ?? 0) > 0);
+    if (filterKey === 'unread') arr = arr.filter((x) => getEffectiveUnread(x) > 0);
     else if (filterKey === 'at') arr = arr.filter((x) => (x.userMentions ?? 0) > 0);
     else if (filterKey === 'single') arr = arr.filter((x) => x.t === 'd');
     else if (filterKey === 'group') arr = arr.filter((x) => x.t === 'p' || x.t === 'c');
@@ -155,5 +194,6 @@ export function useMessageDisplayList(
     resolveDisplayName,
     getItemAvatarUri,
     getLastActivityTs,
+    getEffectiveUnread,
   };
 }
