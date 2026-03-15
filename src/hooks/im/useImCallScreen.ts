@@ -73,6 +73,10 @@ export function useImCallScreen() {
   const roomReadyRef = useRef(false);
   const setRoomRefRef = useRef(meetingCtx?.setRoomRef);
   setRoomRefRef.current = meetingCtx?.setRoomRef;
+  /** 通话接通时刻（ms），与大窗小窗共用同一时间源，保证计时一致 */
+  const connectedAtRef = useRef(0);
+  const meetingStartTimeMsRef = useRef(0);
+  meetingStartTimeMsRef.current = meetingCtx?.state?.meetingStartTimeMs ?? 0;
   /** 非主动挂断时延迟结束：若 N 秒内未重连成功则结束通话并关闭 overlay，避免卡在「重连中」、聊天里仍显示「点击加入」 */
   const disconnectEndTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const DISCONNECT_END_DELAY_MS = 5000;
@@ -106,10 +110,17 @@ export function useImCallScreen() {
     // Empty deps: cleanup only on unmount. meetingCtx in deps caused infinite loop (context value recreated each render).
   }, []);
 
+  // 与大窗小窗共用 meetingStartTimeMs 计算已用时长，避免最小化再展开后计时归零或与小窗不同步
   useEffect(() => {
-    if (callState === 'active') {
-      durRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
-    }
+    if (callState !== 'active') return;
+    const startMs = () => meetingStartTimeMsRef.current || connectedAtRef.current;
+    const tick = () => {
+      const ms = startMs();
+      if (ms <= 0) return;
+      setDuration(Math.max(0, Math.floor((Date.now() - ms) / 1000)));
+    };
+    tick();
+    durRef.current = setInterval(tick, 1000);
     return () => {
       if (durRef.current) clearInterval(durRef.current);
     };
@@ -277,12 +288,14 @@ export function useImCallScreen() {
   const onLkConnected = useCallback(() => {
     if (roomReadyRef.current) return;
     roomReadyRef.current = true;
+    const now = Date.now();
+    connectedAtRef.current = now;
     setErr(null);
     setIsReconnecting(false);
     setRoomReady(true);
     setCallState('active');
     meetingCtx?.setRoomRef(roomRef.current);
-    meetingCtx?.setMeetingStartTimeMs?.(Date.now());
+    meetingCtx?.setMeetingStartTimeMs?.(now);
   }, [meetingCtx]);
 
   const onLkDisconnected = useCallback(() => {

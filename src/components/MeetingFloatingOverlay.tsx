@@ -212,12 +212,14 @@ export function MeetingFloatingOverlay() {
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         const pos = positionRef.current;
         dragStart.current = { x: pos.x, y: pos.y };
         pan.setOffset({ x: pos.x, y: pos.y });
         pan.setValue({ x: 0, y: 0 });
       },
+      // 此处须用 useNativeDriver: false，否则 Animated.event 返回对象而非函数，PanResponder 调用会报错
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
       onPanResponderRelease: (_, g) => {
         const moved = Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8;
@@ -227,11 +229,39 @@ export function MeetingFloatingOverlay() {
         }
         pan.flattenOffset();
         const { minX, minY, maxX, maxY } = boundsRef.current;
-        const newX = Math.max(minX, Math.min(maxX, dragStart.current.x + g.dx));
-        const newY = Math.max(minY, Math.min(maxY, dragStart.current.y + g.dy));
-        setPosition({ x: newX, y: newY });
-        pan.setOffset({ x: newX, y: newY });
-        pan.setValue({ x: 0, y: 0 });
+        const releaseX = dragStart.current.x + g.dx;
+        const releaseY = dragStart.current.y + g.dy;
+        // 松手后贴边：吸附到最近的一条边（左/右/上/下），沿该边另一轴可自由停留，中间不停留
+        const distLeft = releaseX - minX;
+        const distRight = maxX - releaseX;
+        const distTop = releaseY - minY;
+        const distBottom = maxY - releaseY;
+        const minDist = Math.min(distLeft, distRight, distTop, distBottom);
+        let newX: number;
+        let newY: number;
+        if (minDist === distLeft) {
+          newX = minX;
+          newY = Math.max(minY, Math.min(maxY, releaseY));
+        } else if (minDist === distRight) {
+          newX = maxX;
+          newY = Math.max(minY, Math.min(maxY, releaseY));
+        } else if (minDist === distTop) {
+          newX = Math.max(minX, Math.min(maxX, releaseX));
+          newY = minY;
+        } else {
+          newX = Math.max(minX, Math.min(maxX, releaseX));
+          newY = maxY;
+        }
+        // 须与 transform 中 scale 的 useNativeDriver: true 一致，否则会报 "run JS driven animation on animated node that has been moved to native"
+        Animated.timing(pan, {
+          toValue: { x: newX, y: newY },
+          duration: ANIM_DURATION,
+          useNativeDriver: true,
+        }).start(() => {
+          setPosition({ x: newX, y: newY });
+          pan.setOffset({ x: newX, y: newY });
+          pan.setValue({ x: 0, y: 0 });
+        });
       },
     })
   ).current;

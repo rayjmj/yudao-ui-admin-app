@@ -63,7 +63,7 @@ export default function TabLayout() {
             key={localeKey}
             screenOptions={{
               ...headerStyle,
-              tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+              tabBarActiveTintColor: Colors[(colorScheme ?? 'light') as keyof typeof Colors].tint,
             }}
             initialRouteName={canAccessDataEase ? 'bi' : 'message'}
           >
@@ -73,14 +73,14 @@ export default function TabLayout() {
             options={{
               href: canAccessDataEase ? undefined : null,
               title: t('tabs.bi'),
-              tabBarIcon: ({ color }) => <TabBarIcon name="bar-chart" color={color} />,
+              tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="bar-chart" color={color} />,
             }}
           />
           <Tabs.Screen
             name="message"
             options={{
               title: t('tabs.message'),
-              tabBarIcon: ({ color }) => <TabBarIcon name="comments-o" color={color} />,
+              tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="comments-o" color={color} />,
               headerRight: () => <MessagePlusMenu />,
             }}
           />
@@ -88,7 +88,7 @@ export default function TabLayout() {
             name="workbench"
             options={{
               title: t('tabs.workbench'),
-              tabBarIcon: ({ color }) => (
+              tabBarIcon: ({ color }: { color: string }) => (
                 <IconIon name="grid-outline" size={24} color={color} style={{ marginBottom: -2 }} />
               ),
             }}
@@ -97,7 +97,7 @@ export default function TabLayout() {
             name="contacts"
             options={{
               title: t('tabs.contacts'),
-              tabBarIcon: ({ color }) => <TabBarIcon name="user-o" color={color} />,
+              tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="user-o" color={color} />,
             }}
           />
           <Tabs.Screen name="me" options={{ href: null }} />
