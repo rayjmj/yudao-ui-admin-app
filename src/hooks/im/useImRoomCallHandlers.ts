@@ -1,10 +1,12 @@
 /**
  * IM 聊天室通话相关 Handlers
+ * 发起 1v1 通话时发送乐观更新，使「语音通话 / xxx 发起」卡片立即出现在会话中
  */
 import { useCallback } from 'react';
-import { Alert } from 'react-native';
+import { Alert, DeviceEventEmitter } from 'react-native';
 import { startCall } from '@/src/services/im/imCall';
 import { sendCustomMessage } from '@/src/services/im/rocketChat';
+import type { RcMessage } from '@/src/services/im/rocketChat';
 import { joinGroupCall } from '@/src/services/meeting/online';
 import { getCachedUserProfile } from '@/src/store/userProfile';
 import { getUserId } from '@/src/store/auth';
@@ -98,14 +100,47 @@ export function useImRoomCallHandlers({
       try {
         const resp = await startCall(effectiveRoomId, Number(otherUserId), mode);
         const profile = getCachedUserProfile();
+        const callerId = getUserId() ?? 0;
+        const callerName = profile?.nickname || profile?.username || '';
+
+        // 乐观更新：先插入「语音通话 / xxx 发起」到会话，再发服务端，与 call_ended 一致
+        const optimisticMsg: RcMessage = {
+          _id: `opt-call-started-${resp.callId}-${Date.now()}`,
+          msg: resp.mode === 'video' ? '[视频通话]' : '[语音通话]',
+          ts: new Date().toISOString(),
+          t: 'call_started',
+          extra: {
+            callId: resp.callId,
+            roomName: resp.roomName,
+            mode: resp.mode,
+            callerName,
+            callerId,
+            serverUrl: resp.serverUrl,
+          },
+          u: {
+            _id: String(callerId),
+            username: `yu_${callerId}`,
+            name: callerName || undefined,
+          },
+        };
+        try {
+          DeviceEventEmitter.emit('ImRoomOptimisticCallStarted', {
+            conversationId: effectiveRoomId,
+            message: optimisticMsg,
+          });
+        } catch {
+          // 忽略事件发送失败，不影响通话流程
+        }
+
         sendCustomMessage(effectiveRoomId, 'call_started', '', {
           callId: resp.callId,
           roomName: resp.roomName,
           mode: resp.mode,
-          callerName: profile?.nickname || profile?.username || '',
-          callerId: getUserId() ?? 0,
+          callerName,
+          callerId,
           serverUrl: resp.serverUrl,
         }).catch(() => {});
+
         const params = {
           type: 'call' as const,
           callId: String(resp.callId),

@@ -255,6 +255,26 @@ export function useImRoomHistory({
     return () => sub.remove();
   }, [effectiveRoomId, type]);
 
+  // 乐观更新：发起通话后立即在本地插入「语音通话/视频通话 · xxx 发起」，避免卡片延迟 2～3 分钟才出现
+  useEffect(() => {
+    if (!effectiveRoomId || effectiveRoomId === 'new') return;
+    const sub = DeviceEventEmitter.addListener(
+      'ImRoomOptimisticCallStarted',
+      (e: { conversationId?: string; message?: RcMessage }) => {
+        if (e?.conversationId === effectiveRoomId && e?.message) {
+          setMessages((prev) => {
+            if (prev.some((m) => m._id === e.message!._id)) return prev;
+            const next = [e.message!, ...prev];
+            setRoomMessagesMemory(effectiveRoomId, type, next);
+            setCachedRoomMessages(effectiveRoomId, type, next);
+            return next;
+          });
+        }
+      }
+    );
+    return () => sub.remove();
+  }, [effectiveRoomId, type]);
+
   const loadMoreHistory = useCallback(async () => {
     if (!effectiveRoomId || effectiveRoomId === 'new' || loadingMore || !hasMoreHistory || messages.length === 0) return;
     const oldestTs = messages[messages.length - 1]?.ts;

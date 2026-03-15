@@ -85,13 +85,14 @@ export function useImRoomRealtime({
     return unsub;
   }, [effectiveRoomId, isConnected, client, nameMapRef]);
 
-  // 订阅房间新消息（含 RC 推送的 call_ended/group_call_ended，与乐观更新合并去重）
+  // 订阅房间新消息（含 RC 推送的 call_ended/group_call_ended/call_started，与乐观更新合并去重）
   useEffect(() => {
     if (!effectiveRoomId || effectiveRoomId === 'new' || !isConnected) return;
     const unsub = client.subscribeRoom(effectiveRoomId, (msg) => {
       setMessages((prev) => {
         if (prev.some((m) => m._id === msg._id)) return prev;
         const isCallEnded = msg.t === 'call_ended' || msg.t === 'group_call_ended';
+        const isCallStarted = msg.t === 'call_started';
         const callId = Number(msg.extra?.callId ?? 0);
         let base = prev;
         if (isCallEnded && callId > 0) {
@@ -102,6 +103,15 @@ export function useImRoomRealtime({
               Number(m.extra?.callId) === callId
           );
           if (optIndex >= 0) base = prev.filter((_, i) => i !== optIndex);
+        }
+        if (isCallStarted && callId > 0) {
+          const optIndex = base.findIndex(
+            (m) =>
+              m._id?.startsWith?.('opt-call-started-') &&
+              m.t === 'call_started' &&
+              Number(m.extra?.callId) === callId
+          );
+          if (optIndex >= 0) base = base.filter((_, i) => i !== optIndex);
         }
         const next = [msg, ...base];
         const roomType = type || 'd';
