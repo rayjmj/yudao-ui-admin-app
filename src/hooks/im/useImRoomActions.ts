@@ -177,7 +177,7 @@ export function useImRoomActions({
         ? [{ icon: 'videocam-outline' as const, label: t('im.videoCall'), onPress: handleOpenCallTypeSheet }]
         : []),
       ...(canStartGroupCall
-        ? [{ icon: 'call-outline' as const, label: t('im.voiceCall'), onPress: handleOpenCallTypeSheet }]
+        ? [{ icon: 'call-outline' as const, label: t('im.groupCall'), onPress: () => handleOpenGroupCallInvite('audio') }]
         : []),
       ...(canStartMeeting
         ? [{ icon: 'calendar-outline' as const, label: t('im.startMeeting'), onPress: handleStartMeeting }]

@@ -62,6 +62,8 @@ function ParticipantRow({
 
 type Props = {
   meeting: MeetingResp;
+  /** 展示用状态（含客户端过期视为已结束） */
+  effectiveStatus: string;
   inviterId: number;
   inviterName: string | null;
   enrichedNames: Record<number, string>;
@@ -76,6 +78,7 @@ type Props = {
 
 export function OnlineMeetingDetailContent({
   meeting,
+  effectiveStatus,
   inviterId,
   inviterName,
   enrichedNames,
@@ -108,10 +111,10 @@ export function OnlineMeetingDetailContent({
       <View style={s.card}>
         <View style={s.titleRow}>
           <Text style={s.meetingTitle} numberOfLines={2}>{meeting.title}</Text>
-          <View style={[s.statusBadge, { backgroundColor: STATUS_BG[meeting.status] || '#f4f4f4' }]}>
-            <View style={[s.statusDot, { backgroundColor: STATUS_COLORS[meeting.status] || '#999' }]} />
-            <Text style={[s.statusText, { color: STATUS_COLORS[meeting.status] || '#999' }]}>
-              {getStatusLabel(meeting.status)}
+          <View style={[s.statusBadge, { backgroundColor: STATUS_BG[effectiveStatus] || '#f4f4f4' }]}>
+            <View style={[s.statusDot, { backgroundColor: STATUS_COLORS[effectiveStatus] || '#999' }]} />
+            <Text style={[s.statusText, { color: STATUS_COLORS[effectiveStatus] || '#999' }]}>
+              {getStatusLabel(effectiveStatus)}
             </Text>
           </View>
         </View>
@@ -180,7 +183,7 @@ export function OnlineMeetingDetailContent({
         )}
       </View>
 
-      {(meeting.status === 'ENDED' || meeting.status === 'ONGOING') && (
+      {(effectiveStatus === 'ENDED' || effectiveStatus === 'ONGOING') && (
         <View style={s.actionGroup}>
           <Pressable style={s.actionCard} onPress={onViewSummary}>
             <IconIon name="document-text-outline" size={22} color={Theme.primary} />

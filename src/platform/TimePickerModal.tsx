@@ -1,5 +1,6 @@
 /**
- * 时间选择弹层：iOS/Android 用 react-native-paper-dates，鸿蒙用 TimePickerWheel；支持多语言
+ * 时间选择弹层：默认图二（键盘/数字），可切换图一（钟面）。
+ * iOS/Android 用 react-native-paper-dates（defaultInputType='keyboard'），鸿蒙用 TimePickerWheel。
  */
 import React from 'react';
 import { Platform, Modal, View, Pressable, StyleSheet } from 'react-native';
@@ -39,6 +40,7 @@ function TimePickerModalExpo(props: TimePickerModalProps) {
       locale={locale}
       use24HourClock
       uppercase={false}
+      defaultInputType="keyboard"
     />
   );
 }

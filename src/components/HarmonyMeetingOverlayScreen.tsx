@@ -92,6 +92,12 @@ export function HarmonyMeetingOverlayScreen() {
             if (onEndCalledRef.current) return;
             onEndCalledRef.current = true;
             if (isMountedRef.current) onEnd?.();
+            return;
+          }
+          if (reason === 'disconnected') {
+            if (onEndCalledRef.current) return;
+            onEndCalledRef.current = true;
+            if (isMountedRef.current) onEnd?.();
           }
         }
       } catch {
@@ -158,13 +164,32 @@ export function HarmonyMeetingOverlayScreen() {
     if (isMountedRef.current) setLoading(false);
   }, []);
 
-  // 从最小化恢复全屏时，WebView 内 setInterval 可能被系统节流已停，用 RN 侧 meetingStartTimeMs 同步 H5 计时
-  useEffect(() => {
-    if (minimized || meetingStartTimeMs <= 0) return;
+  // 以 RN 的 meetingStartTimeMs 为唯一计时基准，同步到 H5，避免小窗与全屏计时不一致（H5 在后台时 setInterval 可能被节流）
+  const syncDurationToH5 = useCallback(() => {
+    if (meetingStartTimeMs <= 0) return;
     const elapsed = Math.floor((Date.now() - meetingStartTimeMs) / 1000);
     const script = `(function(){if(typeof window.__meetingSyncDuration==='function'){window.__meetingSyncDuration(${elapsed});}})();true;`;
     webViewRef.current?.injectJavaScript(script);
-  }, [minimized, meetingStartTimeMs]);
+  }, [meetingStartTimeMs]);
+
+  // 从最小化恢复全屏时立即同步，并延迟再同步两次，确保 WebView 可见后能执行到
+  useEffect(() => {
+    if (minimized || meetingStartTimeMs <= 0) return;
+    syncDurationToH5();
+    const t1 = setTimeout(syncDurationToH5, 200);
+    const t2 = setTimeout(syncDurationToH5, 500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [minimized, meetingStartTimeMs, syncDurationToH5]);
+
+  // 全屏时定期用 RN 计时同步 H5，避免 H5 因节流漂移导致与小窗不一致
+  useEffect(() => {
+    if (minimized || meetingStartTimeMs <= 0) return;
+    const interval = setInterval(syncDurationToH5, 3000);
+    return () => clearInterval(interval);
+  }, [minimized, meetingStartTimeMs, syncDurationToH5]);
 
   return (
     <View style={styles.root} collapsable={false}>

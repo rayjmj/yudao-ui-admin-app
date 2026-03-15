@@ -186,6 +186,71 @@ export default function MessageScreen() {
     [setFilterKey, setDropdownVisible]
   );
 
+  const keyExtractor = useCallback((item: (typeof displayList)[0]) => item.rid, []);
+
+  const renderItem = useCallback(
+    ({ item }: { item: (typeof displayList)[0] }) => {
+      const preview = getItemPreview(item);
+      const timeStr = formatTimeWeChat(
+        recentSentMap[item.rid]?.ts ??
+          lastMessageMap[item.rid]?.ts ??
+          (item.lastMessage as { ts?: string })?.ts ??
+          item.ts,
+        t
+      );
+      return (
+        <SwipeableRow
+          rowId={item.rid}
+          openRowRid={openRowRid}
+          onOpenChange={setOpenRowRid}
+          hasUnread={(item.unread ?? 0) > 0}
+          onMarkUnread={() => onMarkUnread(item)}
+          onMarkRead={() => onMarkRead(item)}
+          onHide={() => onHide(item.rid)}
+          onDelete={() => onDelete(item)}
+        >
+          <MessageListItem
+            item={item}
+            preview={preview}
+            displayName={resolveDisplayName(item)}
+            avatarUri={getItemAvatarUri(item)}
+            groupAvatarSlots={
+              (item.t === 'p' || item.t === 'c') && groupAvatarListMap[item.rid]?.length
+                ? groupAvatarListMap[item.rid]
+                : undefined
+            }
+            timeStr={timeStr}
+            isPinned={roomSettingsMap[item.rid]?.pin}
+            isMuted={roomSettingsMap[item.rid]?.mute}
+            unreadCount={item.unread ?? 0}
+            openRowRid={openRowRid}
+            onPress={() => {
+              if (openRowRid != null) setOpenRowRid(null);
+              else onItemPress(item);
+            }}
+          />
+        </SwipeableRow>
+      );
+    },
+    [
+      getItemPreview,
+      resolveDisplayName,
+      getItemAvatarUri,
+      groupAvatarListMap,
+      roomSettingsMap,
+      lastMessageMap,
+      recentSentMap,
+      openRowRid,
+      setOpenRowRid,
+      onItemPress,
+      onMarkUnread,
+      onMarkRead,
+      onHide,
+      onDelete,
+      t,
+    ]
+  );
+
   if (loading && list.length === 0) {
     return (
       <View style={messageStyles.centered}>
@@ -242,7 +307,7 @@ export default function MessageScreen() {
         <View style={messageStyles.listWrap}>
           <FlatList
             data={displayList}
-            keyExtractor={(item) => item.rid}
+            keyExtractor={keyExtractor}
             contentContainerStyle={{ flexGrow: 1, paddingBottom: 0 }}
             removeClippedSubviews={Platform.OS !== 'ios'}
             {...flatListConfig}
@@ -295,48 +360,7 @@ export default function MessageScreen() {
                 pointerEvents={openRowRid != null ? 'auto' : 'none'}
               />
             }
-            renderItem={({ item }) => {
-              const preview = getItemPreview(item);
-              const timeStr = formatTimeWeChat(
-                recentSentMap[item.rid]?.ts ??
-                  lastMessageMap[item.rid]?.ts ??
-                  (item.lastMessage as { ts?: string })?.ts ??
-                  item.ts,
-                t
-              );
-              return (
-                <SwipeableRow
-                  rowId={item.rid}
-                  openRowRid={openRowRid}
-                  onOpenChange={setOpenRowRid}
-                  hasUnread={(item.unread ?? 0) > 0}
-                  onMarkUnread={() => onMarkUnread(item)}
-                  onMarkRead={() => onMarkRead(item)}
-                  onHide={() => onHide(item.rid)}
-                  onDelete={() => onDelete(item)}
-                >
-                  <MessageListItem
-                    item={item}
-                    preview={preview}
-                    displayName={resolveDisplayName(item)}
-                    avatarUri={getItemAvatarUri(item)}
-                    groupAvatarSlots={
-                      (item.t === 'p' || item.t === 'c') && groupAvatarListMap[item.rid]?.length
-                        ? groupAvatarListMap[item.rid]
-                        : undefined
-                    }
-                    timeStr={timeStr}
-                    isPinned={roomSettingsMap[item.rid]?.pin}
-                    isMuted={roomSettingsMap[item.rid]?.mute}
-                    unreadCount={item.unread ?? 0}
-                    onPress={() => {
-                      if (openRowRid != null) setOpenRowRid(null);
-                      else onItemPress(item);
-                    }}
-                  />
-                </SwipeableRow>
-              );
-            }}
+            renderItem={renderItem}
           />
         </View>
       )}

@@ -11,7 +11,6 @@ export interface CallTypeSheetProps {
   onClose: () => void;
   onVideoCall: () => void;
   onVoiceCall: () => void;
-  canStartGroupCall: boolean;
   callStarting: boolean;
   paddingBottom?: number;
   t: (key: string) => string;
@@ -22,7 +21,6 @@ export function CallTypeSheet({
   onClose,
   onVideoCall,
   onVoiceCall,
-  canStartGroupCall,
   callStarting,
   paddingBottom = 12,
   t,

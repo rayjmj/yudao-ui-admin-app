@@ -56,8 +56,8 @@ export function MsgActionMenu({
   if (!visible || !msg) return null;
 
   const menuWidth = 280;
-  const gap = 6;
-  let top = menuPosition ? menuPosition.y - menuRenderedHeight - gap : 100;
+  const gapAboveBubble = 14;
+  let top = menuPosition ? menuPosition.y - menuRenderedHeight - gapAboveBubble : 100;
   const minTop = insets.top + 12;
   const maxTop = winH - menuRenderedHeight - insets.bottom - 20;
   top = Math.max(minTop, Math.min(top, maxTop));
@@ -66,43 +66,44 @@ export function MsgActionMenu({
     : menuPosition ? menuPosition.x - menuWidth / 2 : (winW - menuWidth) / 2;
   const left = Math.max(12, Math.min(leftRaw, winW - menuWidth - 12));
 
+  const iconSize = 18;
   const ActionRow = () => (
     <View style={s.msgActionRow}>
       <TouchableOpacity style={s.msgActionItem} onPress={onCopy} activeOpacity={0.6}>
-        <IconIon name="copy-outline" size={20} color="#fff" />
+        <IconIon name="copy-outline" size={iconSize} color="#fff" />
         <Text style={s.msgActionLabel}>{t('im.copy')}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.msgActionItem} onPress={onForward} activeOpacity={0.6}>
-        <IconIon name="arrow-redo-outline" size={20} color="#fff" />
+        <IconIon name="arrow-redo-outline" size={iconSize} color="#fff" />
         <Text style={s.msgActionLabel}>{t('im.forward')}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.msgActionItem} onPress={onDelete} activeOpacity={0.6}>
-        <IconIon name="trash-outline" size={20} color="#fff" />
+        <IconIon name="trash-outline" size={iconSize} color="#fff" />
         <Text style={s.msgActionLabel}>{t('im.delete')}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.msgActionItem} onPress={onQuote} activeOpacity={0.6}>
-        <IconIon name="chatbubble-outline" size={20} color="#fff" />
+        <IconIon name="chatbubble-outline" size={iconSize} color="#fff" />
         <Text style={s.msgActionLabel}>{t('im.quote')}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.msgActionItem} onPress={onMultiSelect} activeOpacity={0.6}>
-        <IconIon name="checkbox-outline" size={20} color="#fff" />
+        <IconIon name="checkbox-outline" size={iconSize} color="#fff" />
         <Text style={s.msgActionLabel}>{t('im.multiSelect')}</Text>
       </TouchableOpacity>
       {msg.u?._id === currentRcUserId && canRecallOrEdit(msg) && (
         <TouchableOpacity style={s.msgActionItem} onPress={onRecall} activeOpacity={0.6}>
-          <IconIon name="arrow-undo-outline" size={20} color="#fff" />
+          <IconIon name="arrow-undo-outline" size={iconSize} color="#fff" />
           <Text style={s.msgActionLabel}>{t('im.recall')}</Text>
         </TouchableOpacity>
       )}
       {msg.attachments?.some((a) => a.audio_url) && (
         <>
           <TouchableOpacity style={s.msgActionItem} onPress={onVoiceToText} activeOpacity={0.6}>
-            <IconIon name="text-outline" size={20} color="#fff" />
+            <IconIon name="text-outline" size={iconSize} color="#fff" />
             <Text style={s.msgActionLabel}>{t('im.toText')}</Text>
           </TouchableOpacity>
           {msg._id && voiceTranscriptionMap[msg._id] && voiceTranscriptionMap[msg._id] !== 'loading' && (
             <TouchableOpacity style={s.msgActionItem} onPress={onCancelVoiceToText} activeOpacity={0.6}>
-              <IconIon name="close-circle-outline" size={20} color="#fff" />
+              <IconIon name="close-circle-outline" size={iconSize} color="#fff" />
               <Text style={s.msgActionLabel}>{t('im.cancelToText')}</Text>
             </TouchableOpacity>
           )}
@@ -115,7 +116,7 @@ export function MsgActionMenu({
     <Modal visible transparent animationType="fade">
       <Pressable style={s.actionMenuOverlay} onPress={onClose}>
         <Pressable
-          style={[s.msgActionMenuWrap, { top, left }]}
+          style={[s.msgActionMenuWrap, { top, left, width: menuWidth }]}
           onPress={() => {}}
           onLayout={(e) => {
             const { height } = e.nativeEvent.layout;

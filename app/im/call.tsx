@@ -63,7 +63,7 @@ export default function ImCallScreen() {
     return (
       <>
         <StatusBar barStyle="light-content" />
-        <ImCallHarmonyPlaceholder insets={insets} onEndCall={handleEndCall} />
+        <ImCallHarmonyPlaceholder insets={insets} onEndCall={() => handleEndCall(true)} />
       </>
     );
   }
@@ -76,7 +76,7 @@ export default function ImCallScreen() {
           insets={insets}
           err={err}
           onRetry={() => setErr(null)}
-          onEndCall={handleEndCall}
+          onEndCall={() => handleEndCall(true)}
         />
       </>
     );
@@ -117,7 +117,7 @@ export default function ImCallScreen() {
             callState={callState}
             setCallState={setCallState}
             duration={duration}
-            onEndCall={handleEndCall}
+            onEndCall={() => handleEndCall(true)}
             onMinimize={onMinimize}
             insets={insets}
           />
@@ -129,7 +129,7 @@ export default function ImCallScreen() {
           insets={insets}
           otherName={otherName}
           rejectReasonText={rejectReasonText}
-          onEndCall={handleEndCall}
+          onEndCall={() => handleEndCall(true)}
           ini={ini}
           bg={bg}
         />
@@ -138,7 +138,7 @@ export default function ImCallScreen() {
         <ImCallReconnectingOverlay
           insets={insets}
           otherName={otherName}
-          onEndCall={handleEndCall}
+          onEndCall={() => handleEndCall(true)}
         />
       )}
     </View>

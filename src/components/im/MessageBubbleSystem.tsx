@@ -163,7 +163,31 @@ export function MessageBubbleSystem({
     );
   }
 
-  if (item.t === 'call_ended') return null;
+  if (item.t === 'call_ended') {
+    const extra = item.extra;
+    const durationSec = typeof extra?.duration === 'number' ? extra.duration : 0;
+    const durationStr =
+      durationSec > 0
+        ? `${Math.floor(durationSec / 60)}:${String(durationSec % 60).padStart(2, '0')}`
+        : '';
+    const durationText =
+      durationStr ? ` · ${t('im.callEndedDuration', { duration: durationStr })}` : '';
+    return (
+      <View>
+        {showTime && (
+          <View style={s.timeDivider}>
+            <Text style={s.timeDividerText}>{formatTimeDivider(item.ts, t)}</Text>
+          </View>
+        )}
+        <View style={s.systemMsgWrap}>
+          <Text style={s.systemMsgText}>
+            {t('im.callEnded')}
+            {durationText}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   if (item.t === 'call_missed') {
     const extra = item.extra;

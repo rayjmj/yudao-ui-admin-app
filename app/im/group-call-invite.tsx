@@ -1,5 +1,5 @@
 /**
- * 群通话邀请页 — 选择群成员后发起群语音/视频通话
+ * 群通话邀请页 — 选择群成员后发起群语音通话（仅语音，无视频）
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -12,6 +12,7 @@ import {
   Platform,
   StyleSheet,
 } from 'react-native';
+import { StatusBar } from '@/src/platform/StatusBar';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useJoinCallCooldown } from '@/src/hooks/useJoinCallCooldown';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
@@ -26,6 +27,7 @@ import { confirmReplaceAndStartMeeting, willShowConflictModal, isInConflictModal
 import { useGroupCallInvite } from '@/src/hooks/im/useGroupCallInvite';
 import { GroupCallInviteMemberRow } from '@/src/components/im/GroupCallInviteMemberRow';
 import { groupCallInviteStyles } from '@/src/features/im/groupCallInviteStyles';
+import { Theme } from '@/constants/theme';
 
 export default function GroupCallInviteScreen() {
   const { t } = useTranslation();
@@ -40,7 +42,7 @@ export default function GroupCallInviteScreen() {
 
   const roomId = params.roomId ?? '';
   const roomName = params.roomName ?? t('im.groupCall');
-  const mode = (params.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+  const mode = 'audio' as const; // 群聊仅保留语音，不提供视频
 
   const {
     members,
@@ -74,6 +76,8 @@ export default function GroupCallInviteScreen() {
     }
     setStarting(true);
     try {
+      meetingCtx?.endMeeting();
+      await new Promise((r) => setTimeout(r, 120));
       const resp = await startGroupCall(roomId, mode);
       sendCustomMessage(roomId, 'group_call_started', '', {
         callId: resp.callId,
@@ -125,46 +129,59 @@ export default function GroupCallInviteScreen() {
   );
 
   return (
-    <View style={[groupCallInviteStyles.container, { paddingTop: insets.top }]}>
-      <View style={groupCallInviteStyles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={groupCallInviteStyles.headerCancel}>{t('common.cancel')}</Text>
-        </Pressable>
-        <Text style={groupCallInviteStyles.headerTitle}>{t('im.inviteToCall')}</Text>
-        <View style={{ width: 50 }} />
+    <View style={groupCallInviteStyles.container}>
+      <View style={{ backgroundColor: '#fff', paddingTop: insets.top }}>
+        <StatusBar style="dark" />
+        <View style={groupCallInviteStyles.header}>
+          <Pressable onPress={() => router.back()} hitSlop={12} style={groupCallInviteStyles.navBtn}>
+            <Text style={groupCallInviteStyles.backArrow}>{'‹'}</Text>
+          </Pressable>
+          <Text style={groupCallInviteStyles.headerTitle}>{t('im.inviteToCall')}</Text>
+          <View style={groupCallInviteStyles.headerPlaceholder} />
+        </View>
       </View>
 
       <View style={groupCallInviteStyles.searchWrap}>
         <View style={groupCallInviteStyles.searchBar}>
-          <IconIon name="search" size={16} color="#999" />
+          <IconIon name="search" size={18} color={Theme.textSecondary} />
           <SafeTextInput
             style={groupCallInviteStyles.searchInput}
             value={search}
             onChangeText={setSearch}
             placeholder={t('im.searchMember')}
-            placeholderTextColor="#999"
+            placeholderTextColor={Theme.textPlaceholder}
             returnKeyType="search"
           />
         </View>
       </View>
 
-      <View style={groupCallInviteStyles.sectionHeader}>
-        <Text style={groupCallInviteStyles.sectionTitle}>{t('im.groupMembers')}</Text>
-      </View>
-
-      {loading ? (
-        <View style={groupCallInviteStyles.center}>
-          <ActivityIndicator size="large" color="#999" />
+      <View
+        style={[
+          groupCallInviteStyles.cardWrap,
+          { paddingBottom: 68 + Math.max(insets.bottom, 16) },
+        ]}
+      >
+        <View style={[groupCallInviteStyles.card, { flex: 1 }]}>
+          <Text style={groupCallInviteStyles.sectionTitle}>
+            {t('im.groupMembers')}({members.length})
+          </Text>
+          {loading ? (
+            <View style={[groupCallInviteStyles.center, { minHeight: 120 }]}>
+              <ActivityIndicator size="large" color="#4096ff" />
+            </View>
+          ) : (
+            <View style={groupCallInviteStyles.listInner}>
+              <FlatList
+                data={members}
+                keyExtractor={(item) => item.rcId}
+                renderItem={renderMember}
+                contentContainerStyle={{ paddingBottom: 16 }}
+                showsVerticalScrollIndicator={true}
+              />
+            </View>
+          )}
         </View>
-      ) : (
-        <FlatList
-          data={members}
-          keyExtractor={(item) => item.rcId}
-          renderItem={renderMember}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 80 }}
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      </View>
 
       <View style={[groupCallInviteStyles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <Pressable
@@ -176,23 +193,22 @@ export default function GroupCallInviteScreen() {
           onPress={handleStart}
           disabled={selected.size === 0 || starting || callFrozen || startButtonDisabled}
         >
-          {starting ? (
-            <ActivityIndicator color="#fff" size="small" />
-          ) : callFrozen || startButtonDisabled ? (
+          {starting || callFrozen || startButtonDisabled ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text
-              style={groupCallInviteStyles.startBtnText}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {selected.size > 0
-                ? t('im.startCallWithSelected', { n: selected.size })
-                : mode === 'video'
-                  ? t('im.videoCall')
+            <>
+              <IconIon name="call" size={20} color="#fff" />
+              <Text
+                style={groupCallInviteStyles.startBtnText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {selected.size > 0
+                  ? t('im.startCallWithSelected', { n: selected.size })
                   : t('im.voiceCall')}
-            </Text>
+              </Text>
+            </>
           )}
         </Pressable>
       </View>

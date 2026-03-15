@@ -113,6 +113,7 @@ export function useMeetingRoom(params: {
     setIsReconnecting(false);
     setRoomReady(true);
     meetingCtx?.setRoomRef(roomRef.current);
+    meetingCtx?.setMeetingStartTimeMs?.(Date.now());
   }, [meetingCtx]);
 
   const onLkDisconnected = useCallback(() => {

@@ -73,6 +73,9 @@ export function useImCallScreen() {
   const roomReadyRef = useRef(false);
   const setRoomRefRef = useRef(meetingCtx?.setRoomRef);
   setRoomRefRef.current = meetingCtx?.setRoomRef;
+  /** 非主动挂断时延迟结束：若 N 秒内未重连成功则结束通话并关闭 overlay，避免卡在「重连中」、聊天里仍显示「点击加入」 */
+  const disconnectEndTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const DISCONNECT_END_DELAY_MS = 5000;
 
   useScreenAwake('lk-call');
 
@@ -203,7 +206,7 @@ export function useImCallScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Audio init runs once on mount; t in deps causes infinite loop
   }, []);
 
-  const handleEndCall = useCallback(async () => {
+  const handleEndCall = useCallback(async (userInitiated?: boolean) => {
     if (endingRef.current) return;
     endingRef.current = true;
     setCallState('ended');
@@ -248,31 +251,26 @@ export function useImCallScreen() {
       }
     }
 
-    try {
-      if (callId > 0) {
-        isGroup ? await leaveGroupCall(callId) : await endCall(callId);
+    // 小窗模式下由 overlay 的 handleEnd 统一负责；仅用户主动点击挂断时发送 call_ended，避免对方挂断/断线时误发新记录
+    if (!override) {
+      try {
+        if (callId > 0) {
+          isGroup ? await leaveGroupCall(callId) : await endCall(callId);
+        }
+      } catch {
+        /* */
       }
-    } catch {
-      /* */
-    }
-    if (conversationId) {
-      const msgType = isGroup
-        ? 'group_call_ended'
-        : duration > 0
-          ? 'call_ended'
-          : null;
-      if (msgType) {
+      if (userInitiated === true && conversationId) {
+        const msgType = isGroup ? 'group_call_ended' : 'call_ended';
         sendCustomMessage(conversationId, msgType, '', {
           callId,
           mode,
           duration,
         }).catch(() => {});
       }
-    }
-    if (override) {
-      override.onEnd();
-    } else {
       router.back();
+    } else {
+      override.onEnd(userInitiated);
     }
   }, [callId, isGroup, override, router, conversationId, mode, duration]);
 
@@ -284,6 +282,7 @@ export function useImCallScreen() {
     setRoomReady(true);
     setCallState('active');
     meetingCtx?.setRoomRef(roomRef.current);
+    meetingCtx?.setMeetingStartTimeMs?.(Date.now());
   }, [meetingCtx]);
 
   const onLkDisconnected = useCallback(() => {
@@ -314,10 +313,22 @@ export function useImCallScreen() {
       const isClientInitiated = reason === clientInitiated;
       const isLeaveRequest = reason === LK_DISCONNECT_LEAVE_REQUEST;
       if (isClientInitiated || isLeaveRequest) {
+        if (disconnectEndTimeoutRef.current) {
+          clearTimeout(disconnectEndTimeoutRef.current);
+          disconnectEndTimeoutRef.current = null;
+        }
         handleEndCall();
       } else {
         setIsReconnecting(true);
         setRoomReady(false);
+        if (disconnectEndTimeoutRef.current) {
+          clearTimeout(disconnectEndTimeoutRef.current);
+          disconnectEndTimeoutRef.current = null;
+        }
+        disconnectEndTimeoutRef.current = setTimeout(() => {
+          disconnectEndTimeoutRef.current = null;
+          handleEndCall();
+        }, DISCONNECT_END_DELAY_MS);
       }
     };
     const onReconnecting = () => {
@@ -325,6 +336,10 @@ export function useImCallScreen() {
       setErr(null);
     };
     const onReconnected = () => {
+      if (disconnectEndTimeoutRef.current) {
+        clearTimeout(disconnectEndTimeoutRef.current);
+        disconnectEndTimeoutRef.current = null;
+      }
       setIsReconnecting(false);
       setRoomReady(true);
       roomReadyRef.current = true;
@@ -334,6 +349,10 @@ export function useImCallScreen() {
     room.on(RoomEvent.Reconnecting, onReconnecting);
     room.on(RoomEvent.Reconnected, onReconnected);
     return () => {
+      if (disconnectEndTimeoutRef.current) {
+        clearTimeout(disconnectEndTimeoutRef.current);
+        disconnectEndTimeoutRef.current = null;
+      }
       room.off(RoomEvent.Disconnected, onDisconnected);
       room.off(RoomEvent.Reconnecting, onReconnecting);
       room.off(RoomEvent.Reconnected, onReconnected);

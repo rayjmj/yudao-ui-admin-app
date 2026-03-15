@@ -12,6 +12,7 @@ import {
   PanResponder,
   Animated,
   Platform,
+  DeviceEventEmitter,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +22,7 @@ import { useIncomingCallContext } from '@/src/contexts/IncomingCallContext';
 import { MeetingParamsOverrideProvider } from '@/src/contexts/MeetingParamsOverrideContext';
 import { endCall } from '@/src/services/im/imCall';
 import { leaveGroupCall } from '@/src/services/meeting/online';
-import { sendCustomMessage } from '@/src/services/im/rocketChat';
+import { sendCustomMessage, type RcMessage } from '@/src/services/im/rocketChat';
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 
@@ -114,7 +115,7 @@ export function MeetingFloatingOverlay() {
     return () => clearInterval(id);
   }, [minimized, meetingStartTimeMs]);
 
-  const handleEnd = useCallback(() => {
+  const handleEnd = useCallback(async (userInitiated?: boolean) => {
     const paramsForEnd = meeting?.state?.params;
     if (paramsForEnd?.type === 'call') {
       const callId = Number(paramsForEnd.callId ?? 0);
@@ -132,16 +133,35 @@ export function MeetingFloatingOverlay() {
         }
       }
 
-      if (conversationId) {
-        const msgType = isGroup ? 'group_call_ended' : durationSec > 0 ? 'call_ended' : null;
-        if (msgType) {
-          sendCustomMessage(conversationId, msgType, '', {
+      if (userInitiated === true && conversationId) {
+        const msgType = isGroup ? 'group_call_ended' : 'call_ended';
+        const optimisticId = `opt-call-ended-${callId}-${Date.now()}`;
+        const optimisticMsg: RcMessage = {
+          _id: optimisticId,
+          msg: msgType === 'group_call_ended' ? '[群通话结束]' : '[通话结束]',
+          ts: new Date().toISOString(),
+          t: msgType,
+          extra: { callId, mode, duration: durationSec },
+        };
+        try {
+          DeviceEventEmitter.emit('ImRoomOptimisticCallEnded', {
+            conversationId,
+            message: optimisticMsg,
+          });
+        } catch {
+          // ignore
+        }
+        try {
+          await sendCustomMessage(conversationId, msgType, '', {
             callId,
             mode,
             duration: durationSec,
-          }).catch(() => {});
+          });
+        } catch {
+          // 发送失败也继续结束，避免卡住
         }
       }
+      meeting?.addLocallyEndedCallId?.(callId);
     }
 
     meeting?.endMeeting();
@@ -271,7 +291,7 @@ export function MeetingFloatingOverlay() {
           { opacity: fullScreenOpacity, pointerEvents: minimized ? 'none' : 'auto' },
         ]}
       >
-        <MeetingParamsOverrideProvider value={overrideValue}>
+        <MeetingParamsOverrideProvider value={overrideValue} key={`overlay-${params.callId ?? params.meetingId ?? ''}-${params.conversationId ?? params.roomName ?? ''}`}>
           {MeetingScreen ? <MeetingScreen /> : <View style={styles.placeholder}><Text style={styles.placeholderText}>{t('im.connecting')}</Text></View>}
         </MeetingParamsOverrideProvider>
       </Animated.View>
@@ -312,7 +332,7 @@ export function MeetingFloatingOverlay() {
             </Pressable>
           </View>
           <View style={styles.floatingEndArea}>
-            <Pressable style={styles.floatingEndBtn} onPress={handleEnd}>
+            <Pressable style={styles.floatingEndBtn} onPress={() => handleEnd(true)}>
               <Text style={styles.floatingEndBtnText}>{t('im.endCall')}</Text>
             </Pressable>
           </View>

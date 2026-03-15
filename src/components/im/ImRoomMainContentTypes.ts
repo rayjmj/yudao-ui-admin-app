@@ -67,7 +67,6 @@ export interface ImRoomMainContentProps {
   setShowCallTypeSheet: (v: boolean) => void;
   handleOpenGroupCallInvite: (mode: 'audio' | 'video') => void;
   handleStartCall: (mode: 'audio' | 'video') => void;
-  canStartGroupCall: boolean;
   callStarting: boolean;
   onEmojiPress: (emoji: string) => void;
   longPressMsg: RcMessage | null;

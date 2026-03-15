@@ -69,6 +69,9 @@ type MeetingContextValue = {
   conflictModal: ShowConflictModalOptions | null;
   onConflictEndAndJoin: () => void;
   onConflictStay: () => void;
+  /** 本地刚挂断的 callId，聊天室在未收到「通话结束」消息前即视为已结束，避免再次点击加入导致卡死 */
+  locallyEndedCallIds: Set<number>;
+  addLocallyEndedCallId: (callId: number) => void;
 };
 
 const MeetingContext = createContext<MeetingContextValue | null>(null);
@@ -100,6 +103,12 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const [preferSystemPiP, setPreferSystemPiPState] = useState(false);
   const [conflictModal, setConflictModal] = useState<ShowConflictModalOptions | null>(null);
   const conflictResolveRef = useRef<((value: boolean) => void) | null>(null);
+  const [locallyEndedList, setLocallyEndedList] = useState<number[]>([]);
+  const addLocallyEndedCallId = useCallback((callId: number) => {
+    if (callId <= 0) return;
+    setLocallyEndedList((prev) => [...prev.filter((id) => id !== callId), callId].slice(-50));
+  }, []);
+  const locallyEndedCallIds = useMemo(() => new Set(locallyEndedList), [locallyEndedList]);
 
   const showConflictModal = useCallback((options: ShowConflictModalOptions) => {
     setTabJustSwitched();
@@ -153,6 +162,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startMeeting = useCallback((params: MeetingParams): void | Promise<void | { navigated: true }> => {
+    const nowMs = Date.now();
     if ((Platform.OS as string) === 'harmony') {
       // 鸿蒙改用 RN Overlay 小窗，与 Android 一致，拖拽/点击/结束均丝滑
       setState({
@@ -164,7 +174,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         harmonyActiveCall: params.type === 'call' && params.callId && params.conversationId
           ? { callId: Number(params.callId), conversationId: String(params.conversationId) }
           : null,
-        meetingStartTimeMs: 0,
+        meetingStartTimeMs: nowMs,
       });
       return;
     }
@@ -175,7 +185,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       roomRef: null,
       minimizeMode: 'overlay',
       harmonyActiveCall: null,
-      meetingStartTimeMs: 0,
+      meetingStartTimeMs: nowMs,
     });
     if (Platform.OS === 'android') {
       const meetingId = params.meetingId ? Number(params.meetingId) : params.callId ? Number(params.callId) : 0;
@@ -211,6 +221,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const endMeeting = useCallback(() => {
     const wasSystemPiP = state.minimizeMode === 'system-pip';
     const hadHarmonyCall = state.harmonyActiveCall != null;
+    const conversationId = state.params?.conversationId ?? state.params?.roomName ?? null;
+    const callId = state.params?.type === 'call' && state.params?.callId != null
+      ? Number(state.params.callId)
+      : null;
+    if (callId != null && callId > 0) {
+      addLocallyEndedCallId(callId);
+    }
     setState({
       active: false,
       minimized: false,
@@ -220,6 +237,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       harmonyActiveCall: null,
       meetingStartTimeMs: 0,
     });
+    if (typeof conversationId === 'string' && conversationId) {
+      const cid = conversationId;
+      const payload: { conversationId: string; callId?: number } = { conversationId: cid };
+      if (callId != null && callId > 0) payload.callId = callId;
+      setTimeout(() => {
+        try {
+          DeviceEventEmitter.emit('MeetingEnded', payload);
+        } catch {
+          // ignore
+        }
+      }, 400);
+    }
     if (Platform.OS === 'android') {
       MeetingNative.stopForegroundService().catch(() => {});
       if (wasSystemPiP) {
@@ -229,7 +258,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     if ((Platform.OS as string) === 'harmony' && hadHarmonyCall) {
       MeetingNative.closeMeeting().catch(() => {});
     }
-  }, [state.minimizeMode, state.harmonyActiveCall]);
+  }, [state.minimizeMode, state.harmonyActiveCall, state.params]);
 
   const setRoomRef = useCallback((ref: unknown | null) => {
     setState((prev) => {
@@ -299,11 +328,15 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       conflictModal,
       onConflictEndAndJoin: handleConflictEndAndJoin,
       onConflictStay: handleConflictStay,
+      locallyEndedCallIds,
+      addLocallyEndedCallId,
     }),
     [
       state,
       preferSystemPiP,
       conflictModal,
+      locallyEndedCallIds,
+      addLocallyEndedCallId,
       startMeeting,
       minimizeMeeting,
       expandMeeting,

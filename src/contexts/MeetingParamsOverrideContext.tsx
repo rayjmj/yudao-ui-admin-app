@@ -7,7 +7,8 @@ import type { MeetingParams } from './MeetingContext';
 
 export type MeetingParamsOverrideValue = {
   params: MeetingParams;
-  onEnd: () => void;
+  /** 结束通话/会议。仅当 userInitiated === true 时会发送 call_ended/group_call_ended 到会话，避免对方挂断/断线时误发一条新记录 */
+  onEnd: (userInitiated?: boolean) => void;
   onMinimize: () => void;
   isOverlay: true;
 } | null;

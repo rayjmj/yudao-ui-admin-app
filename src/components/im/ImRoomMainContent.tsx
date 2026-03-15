@@ -91,7 +91,6 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
     setShowCallTypeSheet,
     handleOpenGroupCallInvite,
     handleStartCall,
-    canStartGroupCall,
     callStarting,
     onEmojiPress,
     longPressMsg,
@@ -353,13 +352,8 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
             setShowEmojiPanel={setShowEmojiPanel}
             setShowCallTypeSheet={setShowCallTypeSheet}
             onEmojiPress={onEmojiPress}
-            onVideoCall={() =>
-              canStartGroupCall ? handleOpenGroupCallInvite('video') : handleStartCall('video')
-            }
-            onVoiceCall={() =>
-              canStartGroupCall ? handleOpenGroupCallInvite('audio') : handleStartCall('audio')
-            }
-            canStartGroupCall={canStartGroupCall}
+            onVideoCall={() => handleStartCall('video')}
+            onVoiceCall={() => handleStartCall('audio')}
             callStarting={callStarting}
             currentRcUserId={currentRcUserId}
             voiceTranscriptionMap={voiceTranscriptionMap}

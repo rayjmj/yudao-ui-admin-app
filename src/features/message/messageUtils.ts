@@ -13,6 +13,45 @@ export function isSubscriptionSame(a: RcSubscription, b: RcSubscription): boolea
   return (am?.ts ?? '') === (bm?.ts ?? '');
 }
 
+/**
+ * 从会话项取最后活动时间戳（仅用 item 自身字段，用于排序）
+ */
+function getItemLastActivityTs(item: RcSubscription): number {
+  const lm = item.lastMessage as { ts?: string } | undefined;
+  const ts = lm?.ts ?? item.ts;
+  if (ts == null) return 0;
+  if (typeof ts === 'number') return ts > 1e12 ? ts : ts * 1000;
+  return new Date(ts).getTime() || 0;
+}
+
+/**
+ * 按最后活动时间倒序排序会话列表，避免服务端顺序不稳定导致翻页/刷新后顺序乱串
+ */
+export function sortSubscriptionsByLastActivity(list: RcSubscription[]): RcSubscription[] {
+  return [...list].sort((a, b) => {
+    const ta = getItemLastActivityTs(a);
+    const tb = getItemLastActivityTs(b);
+    const diff = tb - ta;
+    if (diff !== 0) return diff;
+    return (a.rid || '').localeCompare(b.rid || '');
+  });
+}
+
+/**
+ * 以服务端顺序合并列表，未变更的项保留原引用以减小 FlatList 重绘、避免整表闪动
+ */
+export function mergeListWithServerData(
+  prev: RcSubscription[],
+  data: RcSubscription[]
+): RcSubscription[] {
+  const prevByRid = new Map(prev.map((s) => [s.rid, s]));
+  const merged = data.map((item) => {
+    const prevItem = prevByRid.get(item.rid);
+    return prevItem && isSubscriptionSame(prevItem, item) ? prevItem : item;
+  });
+  return sortSubscriptionsByLastActivity(merged);
+}
+
 export function mergeLastMsgMap(
   prev: Record<string, { msg: string; ts?: string }>,
   next: Record<string, { msg: string; ts?: string }>
@@ -25,6 +64,50 @@ export function mergeLastMsgMap(
     }
   }
   return out;
+}
+
+/** 比较两个 lastMessageMap 是否对展示等价（用于避免无意义的 setState 触发的整表重渲染） */
+export function isLastMessageMapEqual(
+  a: Record<string, { msg: string; ts?: string }>,
+  b: Record<string, { msg: string; ts?: string }>
+): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const rid of keysB) {
+    const va = a[rid];
+    const vb = b[rid];
+    if (va?.msg !== vb?.msg || va?.ts !== vb?.ts) return false;
+  }
+  return true;
+}
+
+/** 比较两个 roomSettingsMap 是否等价 */
+export function isRoomSettingsMapEqual(
+  a: Record<string, { mute?: boolean; pin?: boolean }>,
+  b: Record<string, { mute?: boolean; pin?: boolean }>
+): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    const va = a[k];
+    const vb = b[k];
+    if (!!va?.mute !== !!vb?.mute || !!va?.pin !== !!vb?.pin) return false;
+  }
+  return true;
+}
+
+/** 合并后列表是否与 prev 展示等价（同序、同项且未变更项保留原引用，用于避免整表重渲染） */
+export function isMergedListSame(
+  prev: RcSubscription[],
+  next: RcSubscription[]
+): boolean {
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    const p = prev[i];
+    const n = next[i];
+    if (p !== n && !isSubscriptionSame(p, n)) return false;
+  }
+  return true;
 }
 
 export function shouldCacheLastMsg(

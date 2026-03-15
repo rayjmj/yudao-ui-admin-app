@@ -15,6 +15,13 @@ export function formatDateTimeFull(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** 会议是否已过期（当前时间超过结束时间），用于客户端按结束时间视为已结束 */
+export function isMeetingExpired(meeting: MeetingResp | null): boolean {
+  if (!meeting?.endTime) return false;
+  const end = new Date(meeting.endTime);
+  return !isNaN(end.getTime()) && Date.now() > end.getTime();
+}
+
 export function getMeetingDuration(meeting: MeetingResp | null): string {
   if (!meeting?.startTime || !meeting?.endTime) return '';
   const start = new Date(meeting.startTime);

@@ -2,6 +2,7 @@
  * IM 聊天室历史消息加载 Hook
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 import { getRoomHistory } from '@/src/services/im/rocketChat';
 import type { RcMessage } from '@/src/services/im/rocketChat';
 import {
@@ -139,6 +140,14 @@ export function useImRoomHistory({
               if (newTs > existingTs) byId.set(m._id, m);
             }
           }
+          // 服务端已返回同一条 call_ended 时，丢弃本地乐观消息，避免重复
+          for (const m of prev) {
+            if (!m._id?.startsWith?.('opt-')) continue;
+            const sameInServer = mergedFromServer.some(
+              (s) => s.t === m.t && Number(s.extra?.callId) === Number(m.extra?.callId)
+            );
+            if (sameInServer) byId.delete(m._id);
+          }
           const mergedAll = Array.from(byId.values()).sort(
             (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
           );
@@ -203,6 +212,48 @@ export function useImRoomHistory({
   useEffect(() => {
     loadFailedRetryRef.current = false;
   }, [roomId, type]);
+
+  // 通话/会议 overlay 结束时刷新本会话消息，使「群通话已结束」等状态及时展示；延迟拉取确保服务端已落库
+  const MEETING_ENDED_REFRESH_DELAY_MS = 500;
+  useEffect(() => {
+    if (!effectiveRoomId || effectiveRoomId === 'new') return;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const sub = DeviceEventEmitter.addListener(
+      'MeetingEnded',
+      (e: { conversationId?: string | null }) => {
+        if (e?.conversationId === effectiveRoomId) {
+          refreshTimer = setTimeout(() => {
+            refreshTimer = null;
+            loadHistory();
+          }, MEETING_ENDED_REFRESH_DELAY_MS);
+        }
+      }
+    );
+    return () => {
+      if (refreshTimer != null) clearTimeout(refreshTimer);
+      sub.remove();
+    };
+  }, [effectiveRoomId, loadHistory]);
+
+  // 乐观更新：挂断后立即在本地插入「通话已结束」，与微信等主流 App 一致
+  useEffect(() => {
+    if (!effectiveRoomId || effectiveRoomId === 'new') return;
+    const sub = DeviceEventEmitter.addListener(
+      'ImRoomOptimisticCallEnded',
+      (e: { conversationId?: string; message?: RcMessage }) => {
+        if (e?.conversationId === effectiveRoomId && e?.message) {
+          setMessages((prev) => {
+            if (prev.some((m) => m._id === e.message!._id)) return prev;
+            const next = [e.message!, ...prev];
+            setRoomMessagesMemory(effectiveRoomId, type, next);
+            setCachedRoomMessages(effectiveRoomId, type, next);
+            return next;
+          });
+        }
+      }
+    );
+    return () => sub.remove();
+  }, [effectiveRoomId, type]);
 
   const loadMoreHistory = useCallback(async () => {
     if (!effectiveRoomId || effectiveRoomId === 'new' || loadingMore || !hasMoreHistory || messages.length === 0) return;

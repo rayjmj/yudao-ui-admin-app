@@ -42,7 +42,6 @@ interface ImRoomInputSectionProps {
   onEmojiPress: (emoji: string) => void;
   onVideoCall: () => void;
   onVoiceCall: () => void;
-  canStartGroupCall: boolean;
   callStarting: boolean;
   currentRcUserId: string;
   voiceTranscriptionMap: Record<string, string | 'loading'>;
@@ -95,7 +94,6 @@ export function ImRoomInputSection(props: ImRoomInputSectionProps) {
     onEmojiPress,
     onVideoCall,
     onVoiceCall,
-    canStartGroupCall,
     callStarting,
     currentRcUserId,
     voiceTranscriptionMap,
@@ -148,7 +146,6 @@ export function ImRoomInputSection(props: ImRoomInputSectionProps) {
         onClose={() => setShowCallTypeSheet(false)}
         onVideoCall={onVideoCall}
         onVoiceCall={onVoiceCall}
-        canStartGroupCall={canStartGroupCall}
         callStarting={callStarting}
         paddingBottom={Math.max(insets.bottom, 12)}
         t={t}

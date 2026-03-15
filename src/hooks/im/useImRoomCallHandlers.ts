@@ -67,6 +67,7 @@ export function useImRoomCallHandlers({
 
   const handleOpenGroupCallInvite = useCallback(
     (mode: 'audio' | 'video') => {
+      setShowPanel(false);
       setShowCallTypeSheet(false);
       if (!effectiveRoomId || effectiveRoomId === 'new') return;
       router.push({
@@ -78,7 +79,7 @@ export function useImRoomCallHandlers({
         },
       });
     },
-    [effectiveRoomId, headerName, router, setShowCallTypeSheet]
+    [effectiveRoomId, headerName, router, setShowPanel, setShowCallTypeSheet]
   );
 
   const handleStartMeeting = useCallback(() => {

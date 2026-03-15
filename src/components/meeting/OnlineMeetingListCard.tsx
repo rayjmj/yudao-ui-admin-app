@@ -14,10 +14,12 @@ import { OnlineMeetingListStyles as s } from './OnlineMeetingListStyles';
 type Props = {
   item: MeetingResp;
   getStatusLabel: (status: string) => string;
+  getEffectiveStatus: (m: MeetingResp) => string;
 };
 
-export function OnlineMeetingListCard({ item, getStatusLabel }: Props) {
+export function OnlineMeetingListCard({ item, getStatusLabel, getEffectiveStatus }: Props) {
   const router = useAppRouter();
+  const effectiveStatus = getEffectiveStatus(item);
 
   const timeDisplay =
     item.startTime && item.endTime
@@ -46,16 +48,16 @@ export function OnlineMeetingListCard({ item, getStatusLabel }: Props) {
             </Text>
           ) : null}
         </View>
-        {item.status === 'ONGOING' ? (
+        {effectiveStatus === 'ONGOING' ? (
           <View style={s.liveBadge}>
             <View style={s.liveDot} />
             <Text style={s.liveText}>{getStatusLabel('ONGOING')}</Text>
           </View>
         ) : (
-          <View style={[s.statusBadge, { backgroundColor: STATUS_BG[item.status] || '#f4f4f4' }]}>
-            <View style={[s.statusDot, { backgroundColor: STATUS_COLORS[item.status] || '#999' }]} />
-            <Text style={[s.statusText, { color: STATUS_COLORS[item.status] || '#999' }]}>
-              {getStatusLabel(item.status)}
+          <View style={[s.statusBadge, { backgroundColor: STATUS_BG[effectiveStatus] || '#f4f4f4' }]}>
+            <View style={[s.statusDot, { backgroundColor: STATUS_COLORS[effectiveStatus] || '#999' }]} />
+            <Text style={[s.statusText, { color: STATUS_COLORS[effectiveStatus] || '#999' }]}>
+              {getStatusLabel(effectiveStatus)}
             </Text>
           </View>
         )}

@@ -35,6 +35,7 @@ export default function OnlineMeetingDetailScreen() {
     duration,
     canJoin,
     canCancel,
+    effectiveStatus,
     getStatusLabel,
     formatDateTime,
     handleJoin,
@@ -72,7 +73,7 @@ export default function OnlineMeetingDetailScreen() {
             <Text style={s.backArrow}>{'‹'}</Text>
           </TouchableOpacity>
           <Text style={s.headerTitle}>{t('im.meetingDetail')}</Text>
-          {meeting.status !== 'ENDED' && meeting.status !== 'CANCELLED' ? (
+          {effectiveStatus !== 'ENDED' && effectiveStatus !== 'CANCELLED' ? (
             <TouchableOpacity
               onPress={handleCopyInvitation}
               activeOpacity={0.5}
@@ -89,6 +90,7 @@ export default function OnlineMeetingDetailScreen() {
 
       <OnlineMeetingDetailContent
         meeting={meeting}
+        effectiveStatus={effectiveStatus}
         inviterId={inviterId}
         inviterName={inviterName}
         enrichedNames={enrichedNames}

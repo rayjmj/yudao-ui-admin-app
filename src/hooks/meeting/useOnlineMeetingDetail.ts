@@ -12,7 +12,7 @@ import { getUser } from '@/src/services/systemUser';
 import { setStringAsync } from '@/src/platform/clipboard';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { confirmReplaceAndStartMeeting, willShowConflictModal, isSameMeetingOrCall, isInConflictModalCooldown, DISMISS_COOLDOWN_MS } from '@/src/utils/meetingConflict';
-import { isPlaceholderName, formatDateTimeFull, getMeetingDuration } from '@/src/features/meeting/onlineDetailUtils';
+import { isPlaceholderName, formatDateTimeFull, getMeetingDuration, isMeetingExpired } from '@/src/features/meeting/onlineDetailUtils';
 import { useJoinCallCooldown } from '@/src/hooks/useJoinCallCooldown';
 
 export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
@@ -205,8 +205,13 @@ export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
   }, [meeting, meetingId, meetingLink, t]);
 
   const duration = meeting ? getMeetingDuration(meeting) : '';
-  const canJoin = meeting?.status === 'SCHEDULED' || meeting?.status === 'ONGOING';
-  const canCancel = meeting?.status === 'SCHEDULED';
+  const expired = meeting ? isMeetingExpired(meeting) : false;
+  const effectiveStatus =
+    expired && (meeting?.status === 'SCHEDULED' || meeting?.status === 'ONGOING')
+      ? 'ENDED'
+      : meeting?.status ?? '';
+  const canJoin = !expired && (meeting?.status === 'SCHEDULED' || meeting?.status === 'ONGOING');
+  const canCancel = !expired && meeting?.status === 'SCHEDULED';
 
   return {
     meeting,
@@ -222,6 +227,7 @@ export function useOnlineMeetingDetail(meetingId: number, inviterId: number) {
     duration,
     canJoin,
     canCancel,
+    effectiveStatus,
     getStatusLabel,
     formatDateTime: formatDateTimeFull,
     handleJoin,

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { getMyMeetings, getMeetingsByConversationRid, type MeetingResp } from '@/src/services/meeting/online';
+import { isMeetingExpired } from '@/src/features/meeting/onlineDetailUtils';
 import { useMeetingDatePicker } from './useMeetingDatePicker';
 
 export function useOnlineMeetingList(conversationRid: string) {
@@ -32,12 +33,16 @@ export function useOnlineMeetingList(conversationRid: string) {
         data = await getMyMeetings({ status, from, to });
       }
       let list = data ?? [];
+      const getEffectiveStatus = (m: MeetingResp) =>
+        isMeetingExpired(m) && (m.status === 'SCHEDULED' || m.status === 'ONGOING')
+          ? 'ENDED'
+          : m.status;
       if (conversationRid && (filter !== 'ALL' || selectedDate)) {
         const dayStart = `${selectedDate}T00:00:00`;
         const dayEnd = `${selectedDate}T23:59:59.999`;
         list = list.filter((m) => {
           const st = m.startTime || '';
-          if (filter !== 'ALL' && m.status !== filter) return false;
+          if (filter !== 'ALL' && getEffectiveStatus(m) !== filter) return false;
           if (selectedDate && (st < dayStart || st > dayEnd)) return false;
           return true;
         });
@@ -106,6 +111,11 @@ export function useOnlineMeetingList(conversationRid: string) {
     [t, getStatusLabel]
   );
 
+  const getEffectiveStatus = useCallback((m: MeetingResp) => {
+    if (isMeetingExpired(m) && (m.status === 'SCHEDULED' || m.status === 'ONGOING')) return 'ENDED';
+    return m.status;
+  }, []);
+
   return {
     ...datePicker,
     meetings: filteredMeetings,
@@ -123,5 +133,6 @@ export function useOnlineMeetingList(conversationRid: string) {
     fetchMeetings,
     getStatusLabel,
     getFilterLabel,
+    getEffectiveStatus,
   };
 }

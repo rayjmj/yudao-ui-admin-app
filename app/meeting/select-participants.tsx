@@ -2,7 +2,7 @@
  * 选择会议参与人 — 与选择审批人同款：全屏 + 顶部搜索 + 部门列表 + 底部确定按钮
  */
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Theme } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -127,9 +127,9 @@ export default function SelectMeetingParticipantsScreen() {
 
 const headerStyles = {
   header: {
-    backgroundColor: '#f8fafc',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    backgroundColor: '#fff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,

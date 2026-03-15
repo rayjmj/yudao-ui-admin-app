@@ -1,8 +1,8 @@
 /**
  * IM 聊天室主内容 Props Hook — 聚合所有子 hooks，返回 ImRoomMainContent 所需 props
  */
-import React, { useCallback, useEffect, useRef } from 'react';
-import { FlatList, type TextInput } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DeviceEventEmitter, FlatList, type TextInput } from 'react-native';
 import { getRoomMessagesMemory, setRoomMessagesMemory } from '@/src/services/im/imCache';
 import { useImRoomHistory } from './useImRoomHistory';
 import { useImRoomRealtime } from './useImRoomRealtime';
@@ -114,7 +114,27 @@ export function useImRoomContentProps({
     lastLoadHistoryAtRef,
   } = useImRoomHistory({ roomId, type, effectiveRoomId, memMessages, isNewChat });
 
-  const endedCallIds = useImRoomEndedCallIds(messages);
+  const [extraEndedCallIds, setExtraEndedCallIds] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    if (!effectiveRoomId || effectiveRoomId === 'new') return;
+    const sub = DeviceEventEmitter.addListener(
+      'MeetingEnded',
+      (e: { conversationId?: string; callId?: number }) => {
+        if (e?.conversationId === effectiveRoomId && e?.callId != null && e.callId > 0) {
+          setExtraEndedCallIds((prev) => new Set(prev).add(Number(e.callId)));
+        }
+      }
+    );
+    return () => sub.remove();
+  }, [effectiveRoomId]);
+
+  const mergedEndedCallIds = useMemo(() => {
+    const s = new Set(extraEndedCallIds);
+    meetingCtx?.locallyEndedCallIds?.forEach((id) => s.add(id));
+    return s;
+  }, [extraEndedCallIds, meetingCtx?.locallyEndedCallIds]);
+
+  const endedCallIds = useImRoomEndedCallIds(messages, mergedEndedCallIds);
 
   const { typingUsername, incomingGroupCallData, setIncomingGroupCallData } = useImRoomRealtime({
     effectiveRoomId,
@@ -346,7 +366,7 @@ export function useImRoomContentProps({
     isRecording, recordDurationSec, previewUrl, setPreviewUrl, typingUsername, uploadProgress, currentRcUserId, isOnline,
     avatarMapRef, quotedMsg, setQuotedMsg, input, setInput, voiceMode, handleVoiceToggle, handleVoicePressIn, handleVoicePressOut,
     handleEmojiToggle, handleSend, handlePlusPress, inputRef, actionItems, showCallTypeSheet, setShowCallTypeSheet,
-    handleOpenGroupCallInvite, handleStartCall, canStartGroupCall, callStarting, onEmojiPress, longPressMsg, menuPosition,
+    handleOpenGroupCallInvite, handleStartCall, callStarting, onEmojiPress, longPressMsg, menuPosition,
     menuRenderedHeight, setMenuRenderedHeight, voiceTranscriptionMap, handleCopy, handleForward, handleDelete, handleQuote,
     handleMultiSelect, handleRecall, handleVoiceToText, handleCancelVoiceToText, closeMenu, editMsg, editText, setEditMsg, setEditText,
     handleEditConfirm, sending, endedCallIds, getRcFileUrl, getRcImageSource, handleReEdit, handleJoinGroupCall, handleMsgLongPress,

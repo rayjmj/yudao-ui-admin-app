@@ -39,10 +39,15 @@ import {
 } from '@/src/features/message/messageConstants';
 import {
   isSubscriptionSame,
+  isLastMessageMapEqual,
+  isRoomSettingsMapEqual,
+  isMergedListSame,
+  mergeListWithServerData,
   mergeLastMsgMap,
   shouldCacheLastMsg,
   buildLastMessageMapFromSubs,
   normalizeRoomSettings,
+  sortSubscriptionsByLastActivity,
 } from '@/src/features/message/messageUtils';
 import { loadNotifyData } from './messageListLoadHelpers';
 import { useHiddenRids } from './useHiddenRids';
@@ -177,7 +182,7 @@ export function useMessageList(t: (key: string) => string) {
         if (init?.token && init?.subscriptions) {
           updateTokenFromInit(init);
           const data = init.subscriptions.filter((s) => s.rid && s.name);
-          setList(data);
+          setList((prev) => mergeListWithServerData(prev, data));
           unhideRoomsWithContent(data);
           const normalized = normalizeRoomSettings(
             init.roomSettings as Record<string, unknown> | undefined,
@@ -205,7 +210,7 @@ export function useMessageList(t: (key: string) => string) {
             return;
           }
           const data = await getSubscriptions();
-          setList(data);
+          setList((prev) => mergeListWithServerData(prev, data));
           unhideRoomsWithContent(data);
           const roomIds = data.map((s) => s.rid);
           const [batch, overrides] = await Promise.all([
@@ -234,9 +239,9 @@ export function useMessageList(t: (key: string) => string) {
         }
 
         const notify = await loadNotifyData(t);
-        setNotifyUnreadCount(notify.count);
-        setHasUnreadNotify(notify.hasUnread);
-        setNotifyLatestTime(notify.latestTime);
+        setNotifyUnreadCount((prev) => (prev === notify.count ? prev : notify.count));
+        setHasUnreadNotify((prev) => (prev === notify.hasUnread ? prev : notify.hasUnread));
+        setNotifyLatestTime((prev) => (prev === notify.latestTime ? prev : notify.latestTime));
       } catch {
         if (!hasCache) setList([]);
       } finally {
@@ -289,9 +294,13 @@ export function useMessageList(t: (key: string) => string) {
             }
           }
           for (const s of newMap.values()) result.push(s);
-          return result;
+          const next = sortSubscriptionsByLastActivity(result);
+          return isMergedListSame(prev, next) ? prev : next;
         });
-        setLastMessageMap((prev) => mergeLastMsgMap(prev, merged));
+        setLastMessageMap((prev) => {
+          const next = mergeLastMsgMap(prev, merged);
+          return isLastMessageMapEqual(prev, next) ? prev : next;
+        });
         setCachedList(data);
         if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
         clearRecentSentForRids(data.map((s) => s.rid));
@@ -302,6 +311,108 @@ export function useMessageList(t: (key: string) => string) {
       }
     }, 300);
   }, [mergeRecalledIntoLastMsg, t, unhideRoomsWithContent]);
+
+  /** 静默刷新：有列表时切回 tab 只做增量合并，不触 loading、不整表闪动 */
+  const silentRefresh = useCallback(async () => {
+    if (!isFocusedRef.current) return;
+    try {
+      const token = await getRcToken();
+      if (!token) return;
+      const init = await getImInit();
+      if (init?.token && init?.subscriptions) {
+        updateTokenFromInit(init);
+        const data = init.subscriptions.filter((s) => s.rid && s.name);
+        setList((prev) => {
+          const next = mergeListWithServerData(prev, data);
+          return isMergedListSame(prev, next) ? prev : next;
+        });
+        unhideRoomsWithContent(data);
+        const normalized = normalizeRoomSettings(
+          init.roomSettings as Record<string, unknown> | undefined,
+          undefined,
+          await getRoomSettingsOverrides().catch(() => undefined)
+        );
+        setRoomSettingsMap((prev) =>
+          isRoomSettingsMapEqual(prev, normalized) ? prev : normalized
+        );
+        setCachedRoomSettings(normalized);
+        const nextGroupNames = init.groupDisplayNames ?? {};
+        setGroupDisplayNames((prev) => {
+          if (
+            Object.keys(prev).length === Object.keys(nextGroupNames).length &&
+            Object.keys(nextGroupNames).every((k) => prev[k] === nextGroupNames[k])
+          )
+            return prev;
+          return nextGroupNames;
+        });
+        setCachedGroupDisplayNames(nextGroupNames);
+        const lastMsgMap = buildLastMessageMapFromSubs(data, t);
+        const merged = mergeRecalledIntoLastMsg(lastMsgMap);
+        setLastMessageMap((prev) => {
+          const next = mergeLastMsgMap(prev, merged);
+          return isLastMessageMapEqual(prev, next) ? prev : next;
+        });
+        setCachedList(data);
+        if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
+        clearRecentSentForRids(data.map((s) => s.rid));
+        prefetchRoomHistories(data);
+      } else {
+        const data = await getSubscriptions(true);
+        if (!Array.isArray(data) || data.length === 0) return;
+        setList((prev) => {
+          const next = mergeListWithServerData(prev, data);
+          return isMergedListSame(prev, next) ? prev : next;
+        });
+        unhideRoomsWithContent(data);
+        const roomIds = data.map((s) => s.rid);
+        const [batch, overrides] = await Promise.all([
+          getBatchUserSettings(roomIds),
+          getRoomSettingsOverrides(),
+        ]).catch(() => [undefined, undefined]);
+        const normalized = normalizeRoomSettings(
+          undefined,
+          batch as Record<string, unknown> | undefined,
+          overrides as Record<string, unknown> | undefined
+        );
+        setRoomSettingsMap((prev) =>
+          isRoomSettingsMapEqual(prev, normalized) ? prev : normalized
+        );
+        setCachedRoomSettings(normalized);
+        const groupRids = data.filter((s) => s.t === 'p' || s.t === 'c').map((s) => s.rid);
+        const groupDisplayNamesMap =
+          groupRids.length > 0 ? await getGroupDisplayNames(groupRids) : {};
+        setGroupDisplayNames((prev) => {
+          if (
+            Object.keys(prev).length !== Object.keys(groupDisplayNamesMap).length ||
+            Object.keys(groupDisplayNamesMap).some((k) => prev[k] !== groupDisplayNamesMap[k])
+          )
+            return groupDisplayNamesMap;
+          return prev;
+        });
+        setCachedGroupDisplayNames(groupDisplayNamesMap);
+        const lastMsgMap = buildLastMessageMapFromSubs(data, t);
+        const merged = mergeRecalledIntoLastMsg(lastMsgMap);
+        setLastMessageMap((prev) => {
+          const next = mergeLastMsgMap(prev, merged);
+          return isLastMessageMapEqual(prev, next) ? prev : next;
+        });
+        setCachedList(data);
+        if (shouldCacheLastMsg(merged, data.length)) setCachedLastMsg(merged);
+        clearRecentSentForRids(data.map((s) => s.rid));
+        prefetchRoomHistories(data);
+      }
+      const notify = await loadNotifyData(t);
+      setNotifyUnreadCount((prev) => (prev === notify.count ? prev : notify.count));
+      setHasUnreadNotify((prev) => (prev === notify.hasUnread ? prev : notify.hasUnread));
+      setNotifyLatestTime((prev) => (prev === notify.latestTime ? prev : notify.latestTime));
+    } catch {
+      // ignore
+    }
+  }, [
+    t,
+    mergeRecalledIntoLastMsg,
+    unhideRoomsWithContent,
+  ]);
 
   const lazy = useMessageListLazy({
     t,
@@ -316,32 +427,57 @@ export function useMessageList(t: (key: string) => string) {
 
   const loadRef = useRef(load);
   loadRef.current = load;
+  const hasListRef = useRef(false);
+  if (list.length > 0) hasListRef.current = true;
+  else hasListRef.current = false;
+
+  const isDraftMapEqual = useCallback((a: DraftMap, b: DraftMap) => {
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    return ka.every((k) => a[k] === b[k]);
+  }, []);
+  const isRecentSentMapEqual = useCallback(
+    (
+      a: Record<string, { msg: string; ts: string }>,
+      b: Record<string, { msg: string; ts: string }>
+    ) => {
+      const ka = Object.keys(a);
+      const kb = Object.keys(b);
+      if (ka.length !== kb.length) return false;
+      return ka.every((k) => a[k]?.msg === b[k]?.msg && a[k]?.ts === b[k]?.ts);
+    },
+    []
+  );
+
   useAppFocusEffect(
     useCallback(() => {
       isFocusedRef.current = true;
       const now = Date.now();
-      if (now - lastFocusLoadTsRef.current >= FOCUS_LOAD_DEBOUNCE_MS) {
+      const doFocusWork = async () => {
+        if (now - lastFocusLoadTsRef.current < FOCUS_LOAD_DEBOUNCE_MS) return;
         lastFocusLoadTsRef.current = now;
-        loadRef.current(true).finally(() => {
-          applyRecalledRids(consumePendingRecalledRids());
-        });
-      }
-      const loadDrafts = () => getDraftMap().then(setDraftMap);
-      loadDrafts();
-      getRecentSentMap().then(setRecentSentMap);
-      const timeout = setTimeout(() => {
-        loadDrafts();
-        getRecentSentMap().then(setRecentSentMap);
-      }, 250);
+        if (hasListRef.current) {
+          await silentRefresh();
+        } else {
+          await loadRef.current(true);
+        }
+        applyRecalledRids(consumePendingRecalledRids());
+      };
+      doFocusWork();
+      Promise.all([getDraftMap(), getRecentSentMap()]).then(([draft, recent]) => {
+        if (!isFocusedRef.current) return;
+        setDraftMap((prev) => (isDraftMapEqual(prev, draft) ? prev : draft));
+        setRecentSentMap((prev) => (isRecentSentMapEqual(prev, recent) ? prev : recent));
+      });
       return () => {
         isFocusedRef.current = false;
-        clearTimeout(timeout);
         if (loadRetryTimeoutRef.current) {
           clearTimeout(loadRetryTimeoutRef.current);
           loadRetryTimeoutRef.current = null;
         }
       };
-    }, [applyRecalledRids])
+    }, [applyRecalledRids, silentRefresh, isDraftMapEqual, isRecentSentMapEqual])
   );
 
   useEffect(() => {

@@ -58,6 +58,7 @@ export function OnlineMeetingContent() {
     handleRefresh,
     getStatusLabel,
     getFilterLabel,
+    getEffectiveStatus,
   } = useOnlineMeetingList(conversationRid);
 
   return (
@@ -98,7 +99,11 @@ export function OnlineMeetingContent() {
             data={meetings}
             keyExtractor={(item) => String(item.id)}
             renderItem={({ item }) => (
-              <OnlineMeetingListCard item={item} getStatusLabel={getStatusLabel} />
+              <OnlineMeetingListCard
+                item={item}
+                getStatusLabel={getStatusLabel}
+                getEffectiveStatus={getEffectiveStatus}
+              />
             )}
             contentContainerStyle={s.listContent}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
