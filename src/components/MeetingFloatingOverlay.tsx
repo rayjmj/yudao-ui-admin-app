@@ -284,10 +284,12 @@ export function MeetingFloatingOverlay() {
       ]}
       pointerEvents={hasIncomingCall ? 'none' : 'box-none'}
     >
-      {/* 全屏内容：最小化时淡出，保持挂载以维持 Room 连接 */}
+      {/* 全屏内容：最小化时淡出并收缩为 0 尺寸，避免阻挡底层列表滚动（鸿蒙等平台 pointerEvents 穿透不可靠）；保持挂载以维持 Room 连接 */}
       <Animated.View
         style={[
-          StyleSheet.absoluteFill,
+          minimized
+            ? { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'hidden' as const }
+            : StyleSheet.absoluteFill,
           { opacity: fullScreenOpacity, pointerEvents: minimized ? 'none' : 'auto' },
         ]}
       >
