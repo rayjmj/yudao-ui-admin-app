@@ -689,6 +689,7 @@
     "workNotify": "工作通知",
     "workNotifySub": "工作待办与提醒",
     "noConversation": "暂无会话",
+    "syncing": "同步中...",
     "imNotReady": "IM 未配置或未就绪",
     "imNotReadyHint": "请在后台开启 Rocket.Chat 并配置地址与管理员账号",
     "draftTag": "[草稿] ",
@@ -1235,5 +1236,21 @@
       "sign": "加签",
       "return": "退回"
     }
+  },
+  "api": {
+    "unauthorized": "账号未登录",
+    "invalidRefreshToken": "无效的刷新令牌",
+    "refreshTokenExpired": "刷新令牌已过期",
+    "emptyResponse": "响应为空 (HTTP {{status}})",
+    "invalidJson": "响应不是合法 JSON (HTTP {{status}})，请检查后端是否开启 API 加密（App 暂不支持解密）",
+    "requestFailed": "请求失败({{code}})",
+    "encryptedResponse": "响应为加密或非 JSON 文本，请关闭后端 API 加密（yudao.api-encrypt.enable=false）后重试"
+  },
+  "notify": {
+    "categoryApproval": "审批",
+    "categoryAttendance": "打卡",
+    "categoryReport": "汇报",
+    "categoryMeeting": "会议",
+    "categoryOther": "其他"
   }
 }

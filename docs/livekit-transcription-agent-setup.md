@@ -174,9 +174,9 @@ if __name__ == "__main__":
 
 ```env
 LIVEKIT_URL=ws://localhost:7880
-LIVEKIT_API_KEY=devkey
-LIVEKIT_API_SECRET=4a1a0c9f7d2e4f88b1c3e2d5f7a9c4e0
-OPENAI_API_KEY=sk-xxx
+LIVEKIT_API_KEY=your_dev_key
+LIVEKIT_API_SECRET=your_dev_secret   # 请从环境变量或安全配置中注入真实值
+OPENAI_API_KEY=sk-your_openai_key
 YUDAO_API_BASE=http://localhost:48080
 YUDAO_TOKEN=
 ```

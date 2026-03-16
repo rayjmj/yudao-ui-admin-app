@@ -2,6 +2,7 @@
  * 写汇报 Tab — 模板选择网格（与申请页一致的彩色圆角图标）
  */
 import React, { useEffect, useState } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import {
   View,
   Text,
@@ -42,8 +43,8 @@ export default function WriteReportTab() {
     try {
       const list = await getTemplateSimpleList(lang ? { lang } : undefined);
       setTemplates(list || []);
-    } catch (e: any) {
-      Alert.alert(t('report.loadFailed'), e?.message || t('report.getTemplateListFailed'));
+    } catch (e: unknown) {
+      Alert.alert(t('report.loadFailed'), getErrorMessage(e) || t('report.getTemplateListFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);

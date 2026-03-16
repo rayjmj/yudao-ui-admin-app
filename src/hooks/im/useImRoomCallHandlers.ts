@@ -4,6 +4,7 @@
  */
 import { useCallback } from 'react';
 import { Alert, DeviceEventEmitter } from 'react-native';
+import i18n from 'i18next';
 import { startCall } from '@/src/services/im/imCall';
 import { sendCustomMessage } from '@/src/services/im/rocketChat';
 import type { RcMessage } from '@/src/services/im/rocketChat';
@@ -107,7 +108,7 @@ export function useImRoomCallHandlers({
         // 乐观更新：先插入「语音通话 / xxx 发起」到会话，再发服务端，与 call_ended 一致
         const optimisticMsg: RcMessage = {
           _id: `opt-call-started-${resp.callId}-${Date.now()}`,
-          msg: resp.mode === 'video' ? '[视频通话]' : '[语音通话]',
+          msg: resp.mode === 'video' ? i18n.t('im.videoCallMsg') : i18n.t('im.voiceCallMsg'),
           ts: new Date().toISOString(),
           t: 'call_started',
           extra: {
@@ -136,8 +137,9 @@ export function useImRoomCallHandlers({
         // 更新消息列表预览：通话进行中时不要显示「暂无消息」
         saveRecentSent(
           effectiveRoomId,
-          optimisticMsg.msg || (resp.mode === 'video' ? '[视频通话]' : '[语音通话]'),
-          optimisticMsg.ts
+          optimisticMsg.msg || (resp.mode === 'video' ? i18n.t('im.videoCallMsg') : i18n.t('im.voiceCallMsg')),
+          optimisticMsg.ts,
+          'call'
         ).catch(() => {});
 
         sendCustomMessage(effectiveRoomId, 'call_started', '', {

@@ -2,6 +2,7 @@
  * Meeting room content — rendered inside LiveKitRoom once connected
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import { View, Text, Pressable, StyleSheet, FlatList, Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Platform } from 'react-native';
@@ -68,7 +69,7 @@ export function MeetingRoomContent({
 
   const handleRaiseHandError = useCallback(
     (e: Error) => {
-      const msg = e?.message ?? t('common.failed');
+      const msg = getErrorMessage(e) ?? t('common.failed');
       const hint = /permission|metadata|unauthorized/i.test(String(msg)) ? '\n' + t('im.raiseHandHint') : '';
       Alert.alert('', t('im.raiseHand') + ': ' + msg + hint);
     },
@@ -97,16 +98,16 @@ export function MeetingRoomContent({
   const handlePickImage = useCallback(async () => {
     try {
       await chat.handlePickImage(t);
-    } catch (e: any) {
-      Alert.alert(t('common.tip'), e?.message ?? t('common.failed'));
+    } catch (e: unknown) {
+      Alert.alert(t('common.tip'), getErrorMessage(e) ?? t('common.failed'));
     }
   }, [chat, t]);
 
   const handlePickFile = useCallback(async () => {
     try {
       await chat.handlePickFile(t);
-    } catch (e: any) {
-      Alert.alert(t('common.tip'), e?.message ?? t('common.failed'));
+    } catch (e: unknown) {
+      Alert.alert(t('common.tip'), getErrorMessage(e) ?? t('common.failed'));
     }
   }, [chat, t]);
 
@@ -131,15 +132,15 @@ export function MeetingRoomContent({
   const handleRecording = useCallback(async () => {
     try {
       await toggleRecording();
-    } catch (e: any) {
-      Alert.alert(t('common.tip'), e?.message ?? t('common.failed'));
+    } catch (e: unknown) {
+      Alert.alert(t('common.tip'), getErrorMessage(e) ?? t('common.failed'));
     }
   }, [toggleRecording, t]);
 
   const handleToggleScreenShare = useCallback(async () => {
     try {
       await media.toggleScreenShare();
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (Platform.OS === 'ios') {
         Alert.alert(t('im.screenShare'), 'iOS screen sharing requires Broadcast Extension configuration.');
       }

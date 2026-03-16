@@ -51,30 +51,33 @@ export type ShowConflictModalOptions = {
   onStay: () => void;
 };
 
-type MeetingContextValue = {
-  state: MeetingState;
-  /** 鸿蒙 RN Overlay 返回 void；若曾返回 Promise 则兼容旧逻辑 */
+type MeetingDispatchValue = {
   startMeeting: (params: MeetingParams) => void | Promise<void | { navigated: true }>;
   minimizeMeeting: () => void;
   expandMeeting: () => void;
   endMeeting: () => void;
   setRoomRef: (ref: unknown | null) => void;
   setMinimizeMode: (mode: MinimizeMode) => void;
-  /** H5 接通后上报开始时间，供小窗计时 */
   setMeetingStartTimeMs: (ms: number) => void;
-  preferSystemPiP: boolean;
   setPreferSystemPiP: (v: boolean) => void;
-  /** 冲突弹窗：由 MeetingFloatingOverlay 内嵌渲染，避免 Modal/Alert 导致 WebView 失焦 */
   showConflictModal: (options: ShowConflictModalOptions) => Promise<boolean>;
-  conflictModal: ShowConflictModalOptions | null;
   onConflictEndAndJoin: () => void;
   onConflictStay: () => void;
-  /** 本地刚挂断的 callId，聊天室在未收到「通话结束」消息前即视为已结束，避免再次点击加入导致卡死 */
-  locallyEndedCallIds: Set<number>;
   addLocallyEndedCallId: (callId: number) => void;
 };
 
+type MeetingStateValue = {
+  state: MeetingState;
+  preferSystemPiP: boolean;
+  conflictModal: ShowConflictModalOptions | null;
+  locallyEndedCallIds: Set<number>;
+};
+
+type MeetingContextValue = MeetingStateValue & MeetingDispatchValue;
+
 const MeetingContext = createContext<MeetingContextValue | null>(null);
+const MeetingStateContext = createContext<MeetingStateValue | null>(null);
+const MeetingDispatchContext = createContext<MeetingDispatchValue | null>(null);
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 
@@ -88,6 +91,16 @@ export function useMeetingContext() {
 
 export function useMeetingContextOptional() {
   return useContext(MeetingContext);
+}
+
+/** Read-only state — components that only read state won't re-render on dispatch changes */
+export function useMeetingState() {
+  return useContext(MeetingStateContext);
+}
+
+/** Actions only — components that only dispatch won't re-render on state changes */
+export function useMeetingDispatch() {
+  return useContext(MeetingDispatchContext);
 }
 
 export function MeetingProvider({ children }: { children: React.ReactNode }) {
@@ -312,9 +325,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, []);
 
-  const value = useMemo<MeetingContextValue>(
+  const stateValue = useMemo<MeetingStateValue>(
+    () => ({ state, preferSystemPiP, conflictModal, locallyEndedCallIds }),
+    [state, preferSystemPiP, conflictModal, locallyEndedCallIds]
+  );
+
+  const dispatchValue = useMemo<MeetingDispatchValue>(
     () => ({
-      state,
       startMeeting,
       minimizeMeeting,
       expandMeeting,
@@ -322,21 +339,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       setRoomRef,
       setMinimizeMode,
       setMeetingStartTimeMs,
-      preferSystemPiP,
       setPreferSystemPiP,
       showConflictModal,
-      conflictModal,
       onConflictEndAndJoin: handleConflictEndAndJoin,
       onConflictStay: handleConflictStay,
-      locallyEndedCallIds,
       addLocallyEndedCallId,
     }),
     [
-      state,
-      preferSystemPiP,
-      conflictModal,
-      locallyEndedCallIds,
-      addLocallyEndedCallId,
       startMeeting,
       minimizeMeeting,
       expandMeeting,
@@ -348,8 +357,22 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       showConflictModal,
       handleConflictEndAndJoin,
       handleConflictStay,
+      addLocallyEndedCallId,
     ]
   );
 
-  return <MeetingContext.Provider value={value}>{children}</MeetingContext.Provider>;
+  const value = useMemo<MeetingContextValue>(
+    () => ({ ...stateValue, ...dispatchValue }),
+    [stateValue, dispatchValue]
+  );
+
+  return (
+    <MeetingContext.Provider value={value}>
+      <MeetingStateContext.Provider value={stateValue}>
+        <MeetingDispatchContext.Provider value={dispatchValue}>
+          {children}
+        </MeetingDispatchContext.Provider>
+      </MeetingStateContext.Provider>
+    </MeetingContext.Provider>
+  );
 }

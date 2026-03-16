@@ -80,6 +80,8 @@ export async function sendMessage(roomId: string, text: string): Promise<RcMessa
   return msg;
 }
 
+import i18n from 'i18next';
+
 const previewMap: Record<string, string> = {
   group_call_started: '[群通话]',
   group_call_ended: '[群通话结束]',
@@ -89,14 +91,27 @@ const previewMap: Record<string, string> = {
   meeting_invite: '[会议邀请]',
 };
 
+function getLocalizedPreview(type: string): string {
+  const keyMap: Record<string, string> = {
+    group_call_started: 'im.groupCallInProgress',
+    group_call_ended: 'im.groupCallEnded',
+    call_started: 'im.voiceCallMsg',
+    call_ended: 'im.callEnded',
+    call_missed: 'im.callMissed',
+    meeting_invite: 'im.meetingInviteTitle',
+  };
+  const key = keyMap[type];
+  return key ? i18n.t(key) : previewMap[type] || '';
+}
+
 export async function sendCustomMessage(
   roomId: string,
   type: string,
   text: string,
   extra?: Record<string, unknown>,
 ): Promise<RcMessage | null> {
-  const map: Record<string, string> = { ...previewMap, call_started: extra?.mode === 'video' ? '[视频通话]' : '[语音通话]' };
-  const preview = text || map[type] || `[${type}]`;
+  const videoCallLabel = i18n.t('im.videoCallMsg', { defaultValue: '[视频通话]' });
+  const preview = text || getLocalizedPreview(type) || (extra?.mode === 'video' ? videoCallLabel : getLocalizedPreview(type)) || `[${type}]`;
   const res = await rcProxy<SendMessageRes>('/chat.sendMessage', {
     method: 'POST',
     body: { message: { rid: roomId, msg: preview, t: type, extra } },

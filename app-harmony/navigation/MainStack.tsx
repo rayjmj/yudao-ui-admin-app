@@ -115,11 +115,12 @@ const hStyles = StyleSheet.create({
   },
 });
 
-export function MainStack() {
+export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
   return (
     <ApprovalSelectProvider>
     <ApprovalApplicantFilterProvider>
     <Stack.Navigator
+      initialRouteName={initialRouteName ?? '(tabs)'}
       screenOptions={{
         headerShown: false,
         // 防止 push 新页面时 detach 底层屏，避免通话小窗被意外关闭

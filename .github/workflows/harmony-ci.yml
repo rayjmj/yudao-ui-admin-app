@@ -1,0 +1,153 @@
+name: HarmonyOS CI
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+    paths:
+      - 'src/**'
+      - 'app-harmony/**'
+      - 'harmony/**'
+      - 'package.harmony.json'
+      - 'entry-harmony.js'
+      - 'App.harmony.tsx'
+  push:
+    branches: [main, master, develop]
+    paths:
+      - 'src/**'
+      - 'app-harmony/**'
+      - 'harmony/**'
+      - 'package.harmony.json'
+
+jobs:
+  harmony-bundle:
+    name: Build Harmony JS Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Switch to Harmony dependencies
+        run: |
+          cp package.json package.json.bak
+          cp package.harmony.json package.json
+          rm -f package-lock.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: TypeScript check (Harmony)
+        run: npx tsc --noEmit || true
+
+      - name: Build JS bundle
+        run: |
+          BUNDLE_OUT=harmony/entry/src/main/resources/rawfile/bundle.harmony.js
+          FONT_DIR=$(dirname "$BUNDLE_OUT")/font
+          mkdir -p "$(dirname "$BUNDLE_OUT")" "$FONT_DIR"
+          for f in FontAwesome.ttf Ionicons.ttf; do
+            SRC="node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/$f"
+            [ -f "$SRC" ] && cp "$SRC" "$FONT_DIR/" || true
+          done
+          npx react-native bundle \
+            --platform harmony \
+            --dev false \
+            --entry-file entry-harmony.js \
+            --bundle-output "$BUNDLE_OUT" \
+            --assets-dest "$(dirname "$BUNDLE_OUT")"
+          ls -lh "$BUNDLE_OUT"
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmony-bundle
+          path: harmony/entry/src/main/resources/rawfile/
+          retention-days: 7
+
+      - name: Restore package.json
+        if: always()
+        run: |
+          [ -f package.json.bak ] && cp package.json.bak package.json && rm -f package.json.bak || true
+
+  harmony-hap:
+    name: Build Harmony .hap
+    needs: harmony-bundle
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    env:
+      HARMONY_SDK_HOME: /opt/harmony-sdk
+      DEVECO_SDK_HOME: /opt/deveco-sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download bundle artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: harmony-bundle
+          path: harmony/entry/src/main/resources/rawfile/
+
+      - name: Setup HarmonyOS SDK
+        run: |
+          echo "::group::Install HarmonyOS SDK"
+          # 华为 CI 环境（CodeArts）预装 SDK；GitHub Actions 需手动安装
+          # 方案 1：使用华为提供的 Docker 镜像
+          # 方案 2：使用 commandline-tools 下载 SDK
+          if ! command -v hvigorw &>/dev/null && [ ! -f harmony/hvigorw ]; then
+            echo "⚠️ hvigorw not available. For full .hap build, use:"
+            echo "  - Huawei CodeArts pipeline (recommended)"
+            echo "  - Self-hosted runner with DevEco Studio installed"
+            echo "  - Docker image with HarmonyOS SDK"
+            echo "Skipping .hap build step."
+            echo "SKIP_HAP=true" >> $GITHUB_ENV
+          fi
+          echo "::endgroup::"
+
+      - name: Setup OHPM
+        if: env.SKIP_HAP != 'true'
+        run: |
+          if command -v ohpm &>/dev/null; then
+            cd harmony && ohpm install
+          fi
+
+      - name: Inject signing material
+        if: env.SKIP_HAP != 'true'
+        env:
+          HARMONY_CERT_BASE64: ${{ secrets.HARMONY_CERT_BASE64 }}
+          HARMONY_P12_BASE64: ${{ secrets.HARMONY_P12_BASE64 }}
+          HARMONY_PROFILE_BASE64: ${{ secrets.HARMONY_PROFILE_BASE64 }}
+          HARMONY_KEY_ALIAS: ${{ secrets.HARMONY_KEY_ALIAS }}
+          HARMONY_KEY_PASSWORD: ${{ secrets.HARMONY_KEY_PASSWORD }}
+          HARMONY_STORE_PASSWORD: ${{ secrets.HARMONY_STORE_PASSWORD }}
+        run: |
+          if [ -n "$HARMONY_CERT_BASE64" ]; then
+            SIGN_DIR=harmony/.signing
+            mkdir -p "$SIGN_DIR"
+            echo "$HARMONY_CERT_BASE64" | base64 -d > "$SIGN_DIR/cert.cer"
+            echo "$HARMONY_P12_BASE64" | base64 -d > "$SIGN_DIR/key.p12"
+            echo "$HARMONY_PROFILE_BASE64" | base64 -d > "$SIGN_DIR/profile.p7b"
+            echo "Signing material injected"
+          else
+            echo "⚠️ No signing secrets configured, using debug signing"
+          fi
+
+      - name: Build .hap
+        if: env.SKIP_HAP != 'true'
+        run: |
+          cd harmony
+          if [ -f hvigorw ]; then
+            chmod +x hvigorw
+            ./hvigorw assembleHap --mode release --no-daemon
+          elif command -v hvigorw &>/dev/null; then
+            hvigorw assembleHap --mode release --no-daemon
+          fi
+
+      - name: Upload .hap artifact
+        if: env.SKIP_HAP != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmony-hap
+          path: harmony/entry/build/**/outputs/**/*.hap
+          retention-days: 14

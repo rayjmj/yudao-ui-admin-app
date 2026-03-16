@@ -26,9 +26,7 @@ function getApiBaseUrl(): string {
 }
 
 /** 腾讯地图 JavaScript API Key，用于打卡页地图展示（需在 https://lbs.qq.com 申请） */
-const TENCENT_MAP_KEY =
-  process.env.EXPO_PUBLIC_TENCENT_MAP_KEY ||
-  "OB4BZ-D4W3U-B7VVO-4PJWW-6TKDJ-WPB77";
+const TENCENT_MAP_KEY = process.env.EXPO_PUBLIC_TENCENT_MAP_KEY || "";
 
 /** 阿里云移动推送（Android 审批/站内信推送，需在 https://emas.console.aliyun.com 获取） */
 const ALIYUN_PUSH_APP_KEY = process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_KEY || "";

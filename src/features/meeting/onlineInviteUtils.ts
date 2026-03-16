@@ -30,7 +30,9 @@ export function preloadInviteData(): void {
     ([list, postMap, deptList]) => {
       inviteCache = { users: list, depts: deptList, postMap, ts: Date.now() };
     }
-  ).catch(() => {});
+  ).catch((e: unknown) => {
+    if (__DEV__) console.warn('[onlineInviteUtils] preloadInviteData failed', e);
+  });
 }
 
 /** 从缓存或接口加载邀请数据 */

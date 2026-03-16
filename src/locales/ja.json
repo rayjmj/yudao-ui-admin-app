@@ -689,6 +689,7 @@
     "workNotify": "仕事通知",
     "workNotifySub": "タスクとリマインダー",
     "noConversation": "会話がありません",
+    "syncing": "同期中...",
     "imNotReady": "IMが未設定または未準備です",
     "imNotReadyHint": "バックエンドでRocket.Chatを有効にし、アドレスと管理者を設定してください",
     "draftTag": "[下書き] ",
@@ -1235,5 +1236,21 @@
       "sign": "加簽",
       "return": "戻す"
     }
+  },
+  "api": {
+    "unauthorized": "ログインしていません",
+    "invalidRefreshToken": "無効なリフレッシュトークン",
+    "refreshTokenExpired": "リフレッシュトークンの有効期限切れ",
+    "emptyResponse": "空のレスポンス (HTTP {{status}})",
+    "invalidJson": "レスポンスが有効なJSONではありません (HTTP {{status}})",
+    "requestFailed": "リクエスト失敗 ({{code}})",
+    "encryptedResponse": "レスポンスが暗号化されています。API暗号化を無効にしてください"
+  },
+  "notify": {
+    "categoryApproval": "承認",
+    "categoryAttendance": "出勤",
+    "categoryReport": "報告",
+    "categoryMeeting": "会議",
+    "categoryOther": "その他"
   }
 }

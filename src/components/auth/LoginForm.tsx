@@ -60,7 +60,7 @@ export function LoginForm(props: Props) {
           keyboardShouldPersistTaps="handled"
         >
           <View style={loginStyles.formNavBar}>
-            <Pressable style={loginStyles.formNavBack} onPress={onBack} hitSlop={12}>
+            <Pressable style={loginStyles.formNavBack} onPress={onBack} hitSlop={12} accessibilityLabel={t('common.back')} accessibilityRole="button">
               <Text style={loginStyles.formNavBackIcon}>{'‹'}</Text>
             </Pressable>
             <View style={loginStyles.formNavTitlePlaceholder} />
@@ -76,6 +76,7 @@ export function LoginForm(props: Props) {
               autoCapitalize="none"
               keyboardType="email-address"
               editable={!loading}
+              accessibilityLabel={t('login.placeholderEmail')}
             />
             <SafeTextInput
               style={[loginStyles.input, loginStyles.inputLast]}
@@ -85,11 +86,14 @@ export function LoginForm(props: Props) {
               onChangeText={props.setPassword}
               secureTextEntry
               editable={!loading}
+              accessibilityLabel={t('login.placeholderPassword')}
             />
             <Pressable
               style={[loginStyles.btnPrimary, loginStyles.btnBlue]}
               onPress={props.onSubmit}
               disabled={loading}
+              accessibilityLabel={t('login.submit')}
+              accessibilityRole="button"
             >
               {loading ? (
                 <ActivityIndicator color="#fff" size="small" />
@@ -114,7 +118,7 @@ export function LoginForm(props: Props) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={loginStyles.formNavBar}>
-          <Pressable style={loginStyles.formNavBack} onPress={onBack} hitSlop={12}>
+          <Pressable style={loginStyles.formNavBack} onPress={onBack} hitSlop={12} accessibilityLabel={t('common.back')} accessibilityRole="button">
             <Text style={loginStyles.formNavBackIcon}>{'‹'}</Text>
           </Pressable>
           <View style={loginStyles.formNavTitlePlaceholder} />
@@ -123,7 +127,7 @@ export function LoginForm(props: Props) {
           <Text style={loginStyles.formTitleLeft}>{t('login.phoneLogin')}</Text>
           <View style={loginStyles.phoneRowWrap}>
             <View style={[loginStyles.codeRow, loginStyles.codeRowInWrap]}>
-              <Pressable style={loginStyles.phoneCodeSelector} onPress={props.onPhoneCodePress}>
+              <Pressable style={loginStyles.phoneCodeSelector} onPress={props.onPhoneCodePress} accessibilityLabel={t('login.selectCountryCode')} accessibilityRole="button">
                 <Text style={loginStyles.phoneCodeText}>+{props.phoneCountry.code}</Text>
                 <Text style={loginStyles.phoneCodeArrow}>∨</Text>
               </Pressable>
@@ -135,6 +139,7 @@ export function LoginForm(props: Props) {
                 onChangeText={props.setMobile}
                 keyboardType="phone-pad"
                 editable={!loading}
+                accessibilityLabel={t('login.placeholderPhone')}
               />
             </View>
           </View>
@@ -147,11 +152,14 @@ export function LoginForm(props: Props) {
               onChangeText={props.setCode}
               keyboardType="number-pad"
               editable={!loading}
+              accessibilityLabel={t('login.placeholderCode')}
             />
             <Pressable
               style={[loginStyles.codeBtnInline, props.codeTimer > 0 && loginStyles.codeBtnDisabled]}
               onPress={props.onGetCode}
               disabled={props.codeTimer > 0}
+              accessibilityLabel={t('login.getCode')}
+              accessibilityRole="button"
             >
               <Text style={loginStyles.codeBtnText}>
                 {props.codeTimer > 0

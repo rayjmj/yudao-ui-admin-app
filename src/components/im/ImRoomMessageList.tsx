@@ -93,6 +93,9 @@ export function ImRoomMessageList<T extends RcMessage>({
         keyExtractor={(m) => m._id}
         contentContainerStyle={s.listContent}
         renderItem={renderMessage}
+        windowSize={7}
+        maxToRenderPerBatch={10}
+        removeClippedSubviews
         onMomentumScrollBegin={() => {
           onEndReachedCalledRef.current = false;
         }}

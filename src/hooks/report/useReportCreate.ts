@@ -2,6 +2,7 @@
  * 写汇报页主逻辑
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
@@ -53,8 +54,8 @@ export function useReportCreate() {
         initedReceiversForTemplate.current = templateId;
         setReceiverList([]);
       }
-    } catch (e: any) {
-      Alert.alert(t('report.loadFailed'), e?.message || t('report.getTemplateFailed'));
+    } catch (e: unknown) {
+      Alert.alert(t('report.loadFailed'), getErrorMessage(e) || t('report.getTemplateFailed'));
     } finally {
       setLoading(false);
     }
@@ -93,8 +94,8 @@ export function useReportCreate() {
         const newUris = result.assets.map((a) => a.uri);
         const combined = [...current, ...newUris].slice(0, maxCount);
         updateField(fieldKey, combined);
-      } catch (e: any) {
-        Alert.alert(t('settings.tip'), e?.message || t('report.selectImageFailed'));
+      } catch (e: unknown) {
+        Alert.alert(t('settings.tip'), getErrorMessage(e) || t('report.selectImageFailed'));
       }
     },
     [formValues, updateField, t]
@@ -152,8 +153,8 @@ export function useReportCreate() {
         Alert.alert(t('settings.tip'), isDraft ? t('report.draftSaved') : t('report.submitSuccess'), [
           { text: t('settings.confirm'), onPress: () => router.back() },
         ]);
-      } catch (e: any) {
-        Alert.alert(t('report.submitFailed'), e?.message || t('report.retryLater'));
+      } catch (e: unknown) {
+        Alert.alert(t('report.submitFailed'), getErrorMessage(e) || t('report.retryLater'));
       } finally {
         setSubmitting(false);
       }

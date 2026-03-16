@@ -2,6 +2,7 @@
  * 站内信（与 Web 端同一套接口）
  */
 import { get, put } from './api';
+import i18n from 'i18next';
 
 export interface NotifyMessageVO {
   id: number;
@@ -50,7 +51,13 @@ export function getNotifyCategory(msg: NotifyMessageVO): NotifyCategory {
   return 'other';
 }
 
-/** 各分类的展示名称 */
+/** 各分类的展示名称（i18n） */
+export function getNotifyCategoryLabel(category: NotifyCategory): string {
+  const key = `notify.category${category.charAt(0).toUpperCase() + category.slice(1)}`;
+  return i18n.t(key);
+}
+
+/** @deprecated Use getNotifyCategoryLabel() instead */
 export const NOTIFY_CATEGORY_LABELS: Record<NotifyCategory, string> = {
   approval: '审批',
   attendance: '打卡',

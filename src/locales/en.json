@@ -689,6 +689,7 @@
     "workNotify": "Work notifications",
     "workNotifySub": "Tasks and reminders",
     "noConversation": "No conversations",
+    "syncing": "Syncing...",
     "imNotReady": "IM not configured or not ready",
     "imNotReadyHint": "Please enable Rocket.Chat and configure address and admin in the backend",
     "draftTag": "[Draft] ",
@@ -1235,5 +1236,21 @@
       "sign": "Add sign",
       "return": "Return"
     }
+  },
+  "api": {
+    "unauthorized": "Not logged in",
+    "invalidRefreshToken": "Invalid refresh token",
+    "refreshTokenExpired": "Refresh token expired",
+    "emptyResponse": "Empty response (HTTP {{status}})",
+    "invalidJson": "Response is not valid JSON (HTTP {{status}}). Check if API encryption is enabled (not supported by App)",
+    "requestFailed": "Request failed ({{code}})",
+    "encryptedResponse": "Response is encrypted or non-JSON. Disable API encryption (yudao.api-encrypt.enable=false) and retry"
+  },
+  "notify": {
+    "categoryApproval": "Approval",
+    "categoryAttendance": "Attendance",
+    "categoryReport": "Report",
+    "categoryMeeting": "Meeting",
+    "categoryOther": "Other"
   }
 }

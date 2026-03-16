@@ -2,6 +2,7 @@
  * BI Tab 主逻辑
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import { Animated, Platform } from 'react-native';
 import { DevSettings, Linking } from 'react-native';
 import {
@@ -73,8 +74,8 @@ export function useBiTab(t: (key: string) => string) {
     try {
       const list = await getDataEaseEntryList();
       setEntryList(list);
-    } catch (e: any) {
-      setEntryListError(e?.message || t('bi.entryListLoadFailed'));
+    } catch (e: unknown) {
+      setEntryListError(getErrorMessage(e) || t('bi.entryListLoadFailed'));
       setEntryList([]);
     } finally {
       setEntryListLoading(false);
@@ -128,8 +129,8 @@ export function useBiTab(t: (key: string) => string) {
           if (fallbackReadyTimerRef.current) clearTimeout(fallbackReadyTimerRef.current);
           fallbackReadyTimerRef.current = setTimeout(setReady, IOS_FALLBACK_READY_MS);
         }
-      } catch (e: any) {
-        setWebViewError(e?.message || t('bi.loadFailed'));
+      } catch (e: unknown) {
+        setWebViewError(getErrorMessage(e) || t('bi.loadFailed'));
         setSelected(null);
         setWebViewSource(null);
       } finally {

@@ -123,7 +123,7 @@ export function useMeetingParticipants(
         } else if (typeof room.localParticipant.setMetadata === 'function') {
           await room.localParticipant.setMetadata(JSON.stringify({ raisedHand: next }));
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         setRaisedHand(next ? false : true);
         setRaisedHandParticipants((prev) => {
           const identity = room.localParticipant?.identity;

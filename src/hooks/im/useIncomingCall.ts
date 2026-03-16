@@ -67,26 +67,26 @@ export function useIncomingCall(routerBack: () => void) {
           { text: t('im.rejectNewCall'), style: 'cancel', onPress: () => handleReject() },
           {
             text: t('im.endCurrentAndAccept'),
-            onPress: async () => {
+              onPress: async () => {
               meetingCtx?.endMeeting();
-              setAccepting(true);
-              try {
-                const resp = await acceptCall(callId);
-                stopVibration();
-                meetingCtx?.startMeeting({
-                  type: 'call' as const,
-                  callId: String(resp.callId),
-                  roomName: resp.roomName,
-                  token: resp.token,
-                  serverUrl: resp.serverUrl,
-                  mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
-                  otherName: callerName,
-                  conversationId,
-                });
-                dismissCurrent();
-              } catch {
-                setAccepting(false);
-              }
+                setAccepting(true);
+                try {
+                  const resp = await acceptCall(callId);
+                  stopVibration();
+                  meetingCtx?.startMeeting({
+                    type: 'call' as const,
+                    callId: String(resp.callId),
+                    roomName: resp.roomName,
+                    token: resp.token,
+                    serverUrl: resp.serverUrl,
+                    mode: (resp.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+                    otherName: callerName,
+                    conversationId,
+                  });
+                  dismissCurrent();
+                } catch {
+                  setAccepting(false);
+                }
             },
           },
         ]

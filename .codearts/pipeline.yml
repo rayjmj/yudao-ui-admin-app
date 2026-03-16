@@ -1,0 +1,213 @@
+version: 2.0
+# 华为云 CodeArts 流水线 — 鸿蒙 CI/CD
+# 前置条件：
+#   1. CodeArts 项目已关联代码仓库
+#   2. 构建环境选择「HarmonyOS」构建机（预装 DevEco SDK + hvigorw + ohpm）
+#   3. 在 CodeArts 「参数设置」中配置签名密钥（HARMONY_KEY_ALIAS / HARMONY_KEY_PASSWORD / HARMONY_STORE_PASSWORD）
+#   4. 上传签名材料到 CodeArts 「文件管理」（cert.cer / key.p12 / profile.p7b）
+
+params:
+  - name: BUILD_MODE
+    type: enum
+    default: release
+    enum: [debug, release]
+    description: 构建模式
+  - name: UPLOAD_TO_AGC
+    type: boolean
+    default: false
+    description: 构建完成后是否上传到 AppGallery Connect
+
+stages:
+  # ==================== 阶段 1：JS Bundle 构建 ====================
+  - name: build-js-bundle
+    displayName: 构建 JS Bundle
+    worker:
+      type: system
+      identifier: nodejs_18
+    steps:
+      - name: checkout
+        type: checkout
+
+      - name: switch-deps
+        displayName: 切换鸿蒙依赖
+        type: shell
+        content: |
+          cp package.json package.json.bak
+          cp package.harmony.json package.json
+          rm -rf node_modules package-lock.json
+          npm install --prefer-offline
+          echo "✅ 鸿蒙依赖安装完成"
+
+      - name: typecheck
+        displayName: TypeScript 检查
+        type: shell
+        content: npx tsc --noEmit || true
+
+      - name: bundle
+        displayName: 打 Metro Bundle
+        type: shell
+        content: |
+          BUNDLE_OUT=harmony/entry/src/main/resources/rawfile/bundle.harmony.js
+          FONT_DIR=$(dirname "$BUNDLE_OUT")/font
+          mkdir -p "$(dirname "$BUNDLE_OUT")" "$FONT_DIR"
+          for f in FontAwesome.ttf Ionicons.ttf; do
+            SRC="node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/$f"
+            [ -f "$SRC" ] && cp "$SRC" "$FONT_DIR/" || true
+          done
+          npx react-native bundle \
+            --platform harmony \
+            --dev false \
+            --entry-file entry-harmony.js \
+            --bundle-output "$BUNDLE_OUT" \
+            --assets-dest "$(dirname "$BUNDLE_OUT")"
+          ls -lh "$BUNDLE_OUT"
+          echo "✅ JS Bundle 构建完成"
+
+      - name: restore-pkg
+        displayName: 恢复 package.json
+        type: shell
+        content: |
+          [ -f package.json.bak ] && cp package.json.bak package.json && rm -f package.json.bak || true
+
+      - name: upload-bundle
+        displayName: 归档 Bundle 产物
+        type: upload_artifact
+        params:
+          name: harmony-bundle
+          path: harmony/entry/src/main/resources/rawfile/
+
+  # ==================== 阶段 2：.hap 构建 ====================
+  - name: build-hap
+    displayName: 构建 .hap 安装包
+    dependsOn: build-js-bundle
+    worker:
+      type: system
+      # CodeArts HarmonyOS 构建机，预装 DevEco CLI / hvigorw / ohpm / HarmonyOS SDK
+      identifier: harmonyos
+    steps:
+      - name: checkout
+        type: checkout
+
+      - name: download-bundle
+        displayName: 下载 Bundle 产物
+        type: download_artifact
+        params:
+          name: harmony-bundle
+          path: harmony/entry/src/main/resources/rawfile/
+
+      - name: inject-signing
+        displayName: 注入签名材料
+        type: shell
+        content: |
+          SIGN_DIR=harmony/.signing
+          mkdir -p "$SIGN_DIR"
+          # 从 CodeArts 文件管理下载签名材料
+          if [ -n "$HARMONY_CERT_PATH" ]; then
+            cp "$HARMONY_CERT_PATH" "$SIGN_DIR/cert.cer"
+            cp "$HARMONY_P12_PATH" "$SIGN_DIR/key.p12"
+            cp "$HARMONY_PROFILE_PATH" "$SIGN_DIR/profile.p7b"
+          fi
+          # 更新 build-profile.json5 签名配置
+          node -e "
+            const fs = require('fs');
+            const p = 'harmony/build-profile.json5';
+            let c = fs.readFileSync(p, 'utf8');
+            const clean = c.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+            const obj = JSON.parse(clean);
+            const signDir = '$SIGN_DIR';
+            obj.app.signingConfigs = [{
+              name: 'default',
+              material: {
+                certpath: signDir + '/cert.cer',
+                keyAlias: process.env.HARMONY_KEY_ALIAS || 'debugKey',
+                keyPassword: process.env.HARMONY_KEY_PASSWORD || '',
+                profile: signDir + '/profile.p7b',
+                signAlg: 'SHA256withECDSA',
+                storeFile: signDir + '/key.p12',
+                storePassword: process.env.HARMONY_STORE_PASSWORD || ''
+              }
+            }];
+            fs.writeFileSync(p, JSON.stringify(obj, null, 2));
+          "
+          echo "✅ 签名配置已注入"
+
+      - name: ohpm-install
+        displayName: 安装 OHPM 依赖
+        type: shell
+        content: |
+          cd harmony
+          ohpm install
+          echo "✅ OHPM 依赖安装完成"
+
+      - name: hvigor-build
+        displayName: Hvigor 构建 .hap
+        type: shell
+        content: |
+          cd harmony
+          hvigorw assembleHap --mode ${BUILD_MODE} --no-daemon
+          echo "✅ .hap 构建完成"
+          find . -name "*.hap" -type f | head -5
+
+      - name: upload-hap
+        displayName: 归档 .hap 产物
+        type: upload_artifact
+        params:
+          name: harmony-hap-${BUILD_MODE}
+          path: harmony/entry/build/**/outputs/**/*.hap
+
+  # ==================== 阶段 3：上传 AGC（可选） ====================
+  - name: upload-agc
+    displayName: 上传到 AppGallery Connect
+    dependsOn: build-hap
+    condition: ${{ params.UPLOAD_TO_AGC == true }}
+    worker:
+      type: system
+      identifier: harmonyos
+    steps:
+      - name: download-hap
+        displayName: 下载 .hap 产物
+        type: download_artifact
+        params:
+          name: harmony-hap-${BUILD_MODE}
+          path: ./hap-output/
+
+      - name: agc-upload
+        displayName: 上传到 AGC
+        type: shell
+        content: |
+          HAP_FILE=$(find ./hap-output -name "*.hap" -type f | head -1)
+          if [ -z "$HAP_FILE" ]; then
+            echo "❌ 未找到 .hap 文件"
+            exit 1
+          fi
+          echo "上传: $HAP_FILE"
+          # 使用 AGC CLI 上传（需在 CodeArts 环境变量中配置 AGC_CLIENT_ID / AGC_CLIENT_SECRET）
+          if command -v agconnect-cli &>/dev/null; then
+            agconnect-cli upload \
+              --client-id "$AGC_CLIENT_ID" \
+              --client-secret "$AGC_CLIENT_SECRET" \
+              --app-id "$AGC_APP_ID" \
+              --file "$HAP_FILE" \
+              --release-type 1
+            echo "✅ 已上传到 AppGallery Connect"
+          else
+            echo "⚠️ agconnect-cli 未安装，请手动上传: $HAP_FILE"
+          fi
+
+triggers:
+  push:
+    branches:
+      include: [main, master, develop]
+    paths:
+      include:
+        - src/**
+        - app-harmony/**
+        - harmony/**
+        - package.harmony.json
+        - entry-harmony.js
+        - App.harmony.tsx
+  pullRequest:
+    branches:
+      include: [main, master, develop]
+    # PR 仅触发 JS Bundle 构建 + TypeScript 检查，不构建 .hap
+    stages: [build-js-bundle]

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
@@ -38,7 +39,8 @@ export default function BiCallbackScreen() {
       const expectedNonce = consumeLatestDataEaseAuthorizeNonce();
       const nonceFromQuery = typeof params.nonce === 'string' ? params.nonce : '';
       const nonce = expectedNonce || nonceFromQuery;
-      if (expectedState && expectedState !== state) {
+      // Enforce state validation: reject if no expected state (prevents bypass when null)
+      if (!expectedState || expectedState !== state) {
         throw new Error(t('biCallback.stateInvalid'));
       }
       if (!nonce) {
@@ -68,7 +70,7 @@ export default function BiCallbackScreen() {
     };
     doLogin()
       .catch((e: any) => {
-        setError(e?.message || t('biCallback.callbackFailed'));
+        setError(getErrorMessage(e) || t('biCallback.callbackFailed'));
         setLatestDataEaseAuthorizeState(null);
         setLatestDataEaseAuthorizeNonce(null);
       })

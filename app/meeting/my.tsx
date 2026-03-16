@@ -2,6 +2,7 @@
  * 我的预约 — 分页列表，支持取消、签到，过期自动标记为已结束
  */
 import React, { useCallback, useEffect, useState } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import {
   View,
   Text,
@@ -103,8 +104,8 @@ export default function MyBookingsScreen() {
           setList((prev) => [...prev, ...items]);
         }
         setTotal(tot);
-      } catch (e: any) {
-        Alert.alert(t('meeting.loadFailed'), e?.message || t('meeting.retryLater'));
+      } catch (e: unknown) {
+        Alert.alert(t('meeting.loadFailed'), getErrorMessage(e) || t('meeting.retryLater'));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -138,8 +139,8 @@ export default function MyBookingsScreen() {
           try {
             await cancelBooking(item.id);
             setList((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 0 } : x)));
-          } catch (e: any) {
-            Alert.alert(t('meeting.cancelFailed'), e?.message || t('meeting.retryLater'));
+          } catch (e: unknown) {
+            Alert.alert(t('meeting.cancelFailed'), getErrorMessage(e) || t('meeting.retryLater'));
           }
         },
       },
@@ -151,8 +152,8 @@ export default function MyBookingsScreen() {
     try {
       await signInBooking(item.id);
       setList((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: 2 } : x)));
-    } catch (e: any) {
-      Alert.alert(t('meeting.signInFailed'), e?.message || t('meeting.retryLater'));
+    } catch (e: unknown) {
+      Alert.alert(t('meeting.signInFailed'), getErrorMessage(e) || t('meeting.retryLater'));
     }
   };
 

@@ -18,7 +18,7 @@ import { SelectReceiversFooter } from '@/src/components/report/SelectReceiversFo
 import { selectReceiversStyles } from '@/src/features/report/selectReceiversStyles';
 
 export default function SelectReceiversScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useAppRouter();

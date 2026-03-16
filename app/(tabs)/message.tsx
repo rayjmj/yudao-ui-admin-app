@@ -21,6 +21,7 @@ import { rpx } from '@/constants/theme';
 import { markRoomRead } from '@/src/services/im/rocketChat';
 import { prefetchRoomHistoryLazy } from '@/src/services/im/prefetchRoomHistories';
 import { getDropdownWidth, formatTimeWeChat } from '@/src/features/message/messageUtils';
+import { getRoomMessagesMemory } from '@/src/services/im/imCache';
 import { TRIGGER_TEXT_COLOR, SELECTED_COLOR } from '@/src/features/message/messageConstants';
 import {
   useMessageList,
@@ -35,14 +36,17 @@ import { NotifyRow } from '@/src/components/message/NotifyRow';
 import { messageStyles } from '@/src/components/message/MessageStyles';
 
 export default function MessageScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const router = useAppRouter();
   const { width: screenWidth } = useWindowDimensions();
 
   useEffect(() => {
-    navigation.setOptions({ title: t('tabs.message'), tabBarLabel: t('tabs.message') });
-  }, [navigation, t, i18n.language]);
+    navigation.setOptions({
+      title: syncing ? t('message.syncing') : t('tabs.message'),
+      tabBarLabel: t('tabs.message'),
+    });
+  }, [navigation, t, i18n.language, syncing]);
 
   const dropdownWidth = useMemo(() => getDropdownWidth(screenWidth), [screenWidth]);
   const filterBarPaddingH = useMemo(
@@ -56,6 +60,7 @@ export default function MessageScreen() {
     setList,
     loading,
     refreshing,
+    syncing,
     setRefreshing,
     load,
     rcUnavailable,
@@ -192,9 +197,15 @@ export default function MessageScreen() {
   const renderItem = useCallback(
     ({ item }: { item: (typeof displayList)[0] }) => {
       const preview = getItemPreview(item);
+      const roomType = item.t || 'd';
+      const cached = getRoomMessagesMemory(item.rid, roomType);
+      const cachedTs = cached && cached.length > 0
+        ? (cached[0] as unknown as Record<string, unknown>).ts as string | undefined
+        : undefined;
       const timeStr = formatTimeWeChat(
         recentSentMap[item.rid]?.ts ??
           lastMessageMap[item.rid]?.ts ??
+          cachedTs ??
           (item.lastMessage as { ts?: string })?.ts ??
           item.ts,
         t

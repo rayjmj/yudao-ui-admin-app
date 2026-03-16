@@ -19,7 +19,7 @@ import { Theme, ReportTheme, rpx } from '@/constants/theme';
 import { getMyReportPage, ReportVO } from '@/src/services/report/report';
 
 export default function MyReportsScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const router = useAppRouter();
   useEffect(() => {

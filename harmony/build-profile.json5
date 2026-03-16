@@ -4,13 +4,14 @@
       {
         "name": "default",
         "material": {
-          "certpath": "/Users/ray/.ohos/config/openharmony/default_harmony_kIn9K8VvwCr9_Ux2wBQO7t17lr2FuZqmmorTBSCEqfY=.cer",
+          // 使用本机 DevEco 默认调试证书路径；请在本地环境配置真实路径和密码，不要将生产证书提交到仓库。
+          "certpath": "/Users/ray/.ohos/config/openharmony/default_harmony_xxx.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "000000197C254CF335F79078B82C5EB0475BA4393349627489807751AFA76CD3523F05AC20E43D83C2",
-          "profile": "/Users/ray/.ohos/config/openharmony/default_harmony_kIn9K8VvwCr9_Ux2wBQO7t17lr2FuZqmmorTBSCEqfY=.p7b",
+          "keyPassword": "",
+          "profile": "/Users/ray/.ohos/config/openharmony/default_harmony_xxx.p7b",
           "signAlg": "SHA256withECDSA",
-          "storeFile": "/Users/ray/.ohos/config/openharmony/default_harmony_kIn9K8VvwCr9_Ux2wBQO7t17lr2FuZqmmorTBSCEqfY=.p12",
-          "storePassword": "000000193C6A65A6E3FF4404724D7423FB16774868EA9B2C2526CDB44ACBCC49209BF2408FA7668BA3"
+          "storeFile": "/Users/ray/.ohos/config/openharmony/default_harmony_xxx.p12",
+          "storePassword": ""
         }
       }
     ],

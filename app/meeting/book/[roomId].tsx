@@ -3,6 +3,7 @@
  * 日期/时间选择器：iOS/Android 用 react-native-paper-dates，鸿蒙用纯 JS 组件
  */
 import React, { useState, useCallback, useEffect } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import {
   View,
   Text,
@@ -119,8 +120,8 @@ export default function BookRoomScreen() {
       Alert.alert(t('meeting.bookSuccess'), '', [
         { text: t('common.confirm'), onPress: () => router.replace('/meeting') },
       ]);
-    } catch (e: any) {
-      Alert.alert(t('meeting.bookFailed'), e?.message || t('meeting.retryLater'));
+    } catch (e: unknown) {
+      Alert.alert(t('meeting.bookFailed'), getErrorMessage(e) || t('meeting.retryLater'));
     } finally {
       setSubmitting(false);
     }

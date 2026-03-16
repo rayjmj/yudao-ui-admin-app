@@ -13,13 +13,14 @@ import {
   setCachedLastMsg,
   getCachedGroupAvatars,
   setCachedGroupAvatars,
+  getRoomMessagesMemory,
 } from '@/src/services/im/imCache';
 import { prefetchRoomHistoryLazy } from '@/src/services/im/prefetchRoomHistories';
 import { customMsgPreview, extractLastMessagePreview } from '@/src/features/message/messageUtils';
+import type { RecentSentMap } from '@/src/utils/imRecentSent';
 
 type LastMsgMap = Record<string, { msg: string; ts?: string }>;
 type DraftMap = Record<string, string>;
-type RecentSentMap = Record<string, { msg: string; ts: string }>;
 type AvatarList = Array<{ uri?: string; letter: string }>;
 
 export function useMessageListLazy(opts: {
@@ -55,11 +56,44 @@ export function useMessageListLazy(opts: {
       if (lastMessageMap[rid]?.msg) return;
       if (extractLastMessagePreview(sub.lastMessage as Record<string, unknown> | undefined, t))
         return;
-      loadingLastMsgRidsRef.current.add(rid);
       const roomType = sub.t || 'd';
+      const cached = getRoomMessagesMemory(rid, roomType);
+      if (cached && cached.length > 0) {
+        const cachePreview = extractLastMessagePreview(
+          cached[0] as unknown as Record<string, unknown>, t
+        );
+        if (cachePreview) return;
+      }
+      loadingLastMsgRidsRef.current.add(rid);
       getRoomLastMessage(rid, roomType)
         .then((msg) => {
-          if (!msg) return;
+          if (!msg) {
+            // API returned nothing — check if prefetch populated memory cache in the meantime
+            const fallback = getRoomMessagesMemory(rid, roomType);
+            if (fallback && fallback.length > 0) {
+              const fm = fallback[0] as unknown as Record<string, unknown>;
+              let text = customMsgPreview(fm.t as string | undefined, t);
+              if (!text) text = ((fm.msg ?? fm.message ?? fm.text ?? '') as string).trim();
+              if (!text) {
+                const atts = fm.attachments as Array<Record<string, unknown>> | undefined;
+                if (Array.isArray(atts) && atts.length > 0) {
+                  const a = atts[0];
+                  if (a?.image_url || a?.image_type) text = t('im.imageLabel');
+                  else if (a?.audio_url || a?.audio_type) text = t('im.voiceLabel');
+                  else if (a?.title_link || a?.title || fm.file) text = t('im.fileLabel');
+                  else text = t('im.attachmentLabel');
+                }
+              }
+              if (text) {
+                setLastMessageMap((prev) => {
+                  const next = { ...prev, [rid]: { msg: text, ts: fm.ts as string | undefined } };
+                  setCachedLastMsg(next);
+                  return next;
+                });
+              }
+            }
+            return;
+          }
           let text = customMsgPreview(msg.t, t);
           if (!text) text = (msg.msg ?? '').trim();
           if (!text && msg.attachments?.length) {

@@ -342,8 +342,15 @@ export function executeHarmonyReplace(
   }
   if (path === '/(tabs)/message' || path === '/(tabs)') {
     try {
-      if (typeof navigation.replace === 'function') navigation.replace('message');
-      else navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: '(tabs)' }] }));
+      // 对应 MainStack 中的 '(tabs)' Screen，内部的 TabNavigator 初始路由已设置为 'message'
+      const parent = navigation.getParent?.();
+      const targetNav = parent ?? navigation;
+      targetNav.dispatch(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: '(tabs)' }],
+        }),
+      );
     } catch { /* auth state change will handle navigation */ }
     return;
   }

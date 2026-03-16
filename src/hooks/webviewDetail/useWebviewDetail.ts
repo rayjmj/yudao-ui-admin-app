@@ -49,12 +49,6 @@ export function useWebviewDetail<T extends { id: number; title?: string; content
     };
   }, [id, fetchDetail]);
 
-  useEffect(() => {
-    if (contentLen === 0) return;
-    const tId = setTimeout(() => setContentRendered(true), 2500);
-    return () => clearTimeout(tId);
-  }, [contentLen]);
-
   const contentStr = detail && typeof detail.content === 'string' ? detail.content : '';
   const html = detail
     ? buildFullPageHtml(

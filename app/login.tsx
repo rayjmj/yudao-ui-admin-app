@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLoginForm, useLoginSubmit } from '@/src/hooks/auth';
 import { LoginHeader, LoginOAuthButtons, LoginForm } from '@/src/components/auth';
 import { loginStyles } from '@/src/features/auth/loginStyles';
+import { getAgreementByType } from '@/src/services/system/agreement';
+import { setAgreementCache } from '@/src/utils/agreementCache';
+import { WebView } from 'react-native-webview';
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
+  const [webviewReady, setWebviewReady] = useState(false);
 
   const form = useLoginForm();
   const submit = useLoginSubmit(form, loading, setLoading);
@@ -35,6 +39,31 @@ export default function LoginScreen() {
     t,
     router,
   } = form;
+
+  // 预拉取常用协议内容（软件协议 + 隐私政策），进入协议页时可秒开
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [software, privacy] = await Promise.allSettled([
+          getAgreementByType('software_agreement'),
+          getAgreementByType('privacy_policy'),
+        ]);
+        if (cancelled) return;
+        if (software.status === 'fulfilled') {
+          setAgreementCache('software_agreement', software.value);
+        }
+        if (privacy.status === 'fulfilled') {
+          setAgreementCache('privacy_policy', privacy.value);
+        }
+      } catch {
+        // 忽略预拉取失败
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (screen === 'email') {
     return (
@@ -135,6 +164,16 @@ export default function LoginScreen() {
           <View style={loginStyles.footerSpacer} />
         </View>
       </View>
+      {/* Harmony / Android 提前预热 WebView，引擎和进程先拉起来，进入协议页更流畅 */}
+      {(Platform.OS === 'android' || (Platform.OS as string) === 'harmony') && !webviewReady && (
+        <View style={{ width: 0, height: 0, opacity: 0 }}>
+          <WebView
+            // 使用 about:blank 预热，避免 ArkWeb 对 data: URL 打 warning
+            source={{ uri: 'about:blank' }}
+            onLoadEnd={() => setWebviewReady(true)}
+          />
+        </View>
+      )}
     </View>
   );
 }

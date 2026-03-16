@@ -29,14 +29,18 @@ export async function getSavedLocale(): Promise<LocaleCode> {
       if (saved === 'zh-CN') return 'zh';
       if (['zh', 'en', 'ja'].includes(saved)) return saved as LocaleCode;
     }
-  } catch {}
+  } catch (e: unknown) {
+    if (__DEV__) console.warn('[i18n] getSavedLocale failed', e);
+  }
   return 'zh';
 }
 
 export async function saveLocale(locale: LocaleCode): Promise<void> {
   try {
     await AsyncStorage.setItem(LOCALE_KEY, locale);
-  } catch {}
+  } catch (e: unknown) {
+    if (__DEV__) console.warn('[i18n] saveLocale failed', e);
+  }
 }
 
 export function initI18n(): void {

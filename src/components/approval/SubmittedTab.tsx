@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { View, FlatList, Pressable, Text } from 'react-native';
+import { View, FlatList, Pressable, Text, ActivityIndicator } from 'react-native';
 import { Theme } from '@/constants/theme';
 import { IconFA } from '@/src/platform/IconFA';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -86,6 +86,9 @@ export function SubmittedTab() {
           )}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          windowSize={5}
+          maxToRenderPerBatch={10}
+          removeClippedSubviews
           refreshControl={
             <RefreshControl
               refreshing={submitted.refreshing}

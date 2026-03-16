@@ -20,7 +20,7 @@ import { reportDetailStyles } from '@/src/features/report/detailStyles';
 import { useEffect } from 'react';
 
 export default function ReportDetailScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { id } = useAppLocalSearchParams<{ id: string }>();

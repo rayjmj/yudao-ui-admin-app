@@ -24,7 +24,7 @@ import {
 import { reportCreateStyles } from '@/src/features/report/createStyles';
 
 export default function ReportCreateScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const router = useAppRouter();
   const {

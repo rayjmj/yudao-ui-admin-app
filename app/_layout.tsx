@@ -1,6 +1,18 @@
 import '@/src/suppressKeepAwakeError';
 
 import { LogBox, Platform, View } from 'react-native';
+import * as Sentry from '@sentry/react-native';
+
+// Initialize Sentry for crash reporting (no-op if DSN not configured)
+const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN || '';
+if (SENTRY_DSN) {
+  Sentry.init({
+    dsn: SENTRY_DSN,
+    enableAutoSessionTracking: true,
+    tracesSampleRate: 0.2,
+    enabled: !__DEV__,
+  });
+}
 
 // Hermes 缺少 Web API，须在 LiveKit 加载前补齐，否则内部引用 WebSocket.CLOSING 等会崩溃
 if (typeof globalThis.Event === 'undefined') {
@@ -30,6 +42,8 @@ import { initI18n, getSavedLocale } from '@/src/i18n';
 import i18n from 'i18next';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { PaperProvider } from 'react-native-paper';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@/src/services/queryClient';
 
 initI18n();
 import { useFonts } from 'expo-font';
@@ -42,7 +56,7 @@ import 'react-native-reanimated';
 import { useColorScheme } from '@/components/useColorScheme';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
 import { clearImCache } from '@/src/services/im/imCache';
-import { initAuthFromStorage, isLoggedIn, subscribeAuth } from '@/src/store/auth';
+import { initAuthFromStorage, isLoggedIn, subscribeAuth, earlyAuthPromise } from '@/src/store/auth';
 import { clearUserProfile, initUserProfileFromStorage } from '@/src/store/userProfile';
 import {
   addAliyunNotificationOpenListener,
@@ -56,6 +70,9 @@ import { MeetingFloatingOverlay } from '@/src/components/MeetingFloatingOverlay'
 import { MeetingConflictOverlay } from '@/src/components/MeetingConflictOverlay';
 import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
 import { HarmonyWebViewPreloader } from '@/src/components/HarmonyWebViewPreloader';
+import { ErrorBoundary as AppErrorBoundary } from '@/src/components/ErrorBoundary';
+import { OfflineBanner } from '@/src/components/OfflineBanner';
+import { logger } from '@/src/utils/logger';
 
 initI18n();
 
@@ -78,24 +95,41 @@ export const unstable_settings = {
 
 SplashScreen.preventAutoHideAsync();
 
+// Global unhandled promise rejection handler
+if (typeof globalThis !== 'undefined') {
+  const handler = (event: PromiseRejectionEvent | { reason: unknown }) => {
+    const reason = 'reason' in event ? event.reason : event;
+    logger.warn('[UnhandledRejection]', reason);
+  };
+  if (typeof globalThis.addEventListener === 'function') {
+    globalThis.addEventListener('unhandledrejection', handler as EventListener);
+  }
+}
+
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
     // 鸿蒙入口不用此 _layout，不加载 FontAwesome 字体以兼容鸿蒙构建
     ...(Platform.OS !== 'harmony' ? require('@expo/vector-icons/FontAwesome').font : {}),
   });
+  const [authFlagReady, setAuthFlagReady] = useState(false);
 
   useEffect(() => {
     if (error) throw error;
   }, [error]);
 
+  // 等待快速标记位读取完成（AsyncStorage，通常 < 5ms），确保 isLoggedIn() 返回正确值
   useEffect(() => {
-    if (loaded) {
+    earlyAuthPromise.then(() => setAuthFlagReady(true));
+  }, []);
+
+  useEffect(() => {
+    if (loaded && authFlagReady) {
       SplashScreen.hideAsync();
     }
-  }, [loaded]);
+  }, [loaded, authFlagReady]);
 
-  if (!loaded) {
+  if (!loaded || !authFlagReady) {
     return null;
   }
 
@@ -104,9 +138,8 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
-  const [authReady, setAuthReady] = useState(false);
 
-  // 尽早触发网络请求，以唤起 iOS「是否允许使用无线局域网与蜂窝数据」弹窗（恢复「两个弹窗」：网络+通知）
+  // 尽早触发网络请求，以唤起 iOS「是否允许使用无线局域网与蜂窝数据」弹窗
   useEffect(() => {
     triggerNetworkPermissionPrompt();
   }, []);
@@ -119,8 +152,7 @@ function RootLayoutNav() {
 
   useEffect(() => {
     initAuthFromStorage()
-      .then(() => initUserProfileFromStorage())
-      .then(() => setAuthReady(true));
+      .then(() => initUserProfileFromStorage());
   }, []);
 
   // 监听登录态变化：登出时清除 RC Token 与用户资料缓存
@@ -155,19 +187,20 @@ function RootLayoutNav() {
     };
   }, []);
 
-  // App 初始化：依次弹出三项授权（推送、位置、使用无线数据）
+  // App 初始化：登录态确认后依次弹出三项授权（推送、位置、使用无线数据）
   useEffect(() => {
-    if (!authReady) return;
-    requestInitPermissions();
-  }, [authReady]);
-
-  if (!authReady) {
-    return null;
-  }
+    if (!isLoggedIn()) return;
+    const timer = setTimeout(() => {
+      requestInitPermissions();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, []);
 
   const stackContent = (
+    <AppErrorBoundary>
     <MeetingProvider>
     <View style={{ flex: 1, position: 'relative' }}>
+    <OfflineBanner />
     <HarmonyCallRejectListener />
     <IncomingCallProvider>
     <CloudUploadProvider>
@@ -202,11 +235,14 @@ function RootLayoutNav() {
     </IncomingCallProvider>
     </View>
     </MeetingProvider>
+    </AppErrorBoundary>
   );
 
   return (
+    <QueryClientProvider client={queryClient}>
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       {(Platform.OS as string) === 'harmony' ? stackContent : <PaperProvider>{stackContent}</PaperProvider>}
     </ThemeProvider>
+    </QueryClientProvider>
   );
 }

@@ -52,15 +52,35 @@ export function mergeListWithServerData(
   return sortSubscriptionsByLastActivity(merged);
 }
 
+/**
+ * 合并 lastMessageMap：保留更新的消息，不用空消息覆盖已有内容。
+ * 优先使用 next 中有内容的条目；若 next 为空但 prev 有内容，保留 prev（避免通话后丢失最近消息）。
+ * 若 next 有更新的时间戳且有内容，使用 next。
+ */
 export function mergeLastMsgMap(
   prev: Record<string, { msg: string; ts?: string }>,
   next: Record<string, { msg: string; ts?: string }>
 ): Record<string, { msg: string; ts?: string }> {
-  const out = { ...next };
-  for (const [rid, v] of Object.entries(prev)) {
-    const newVal = next[rid];
-    if (!newVal?.msg?.trim() && v?.msg?.trim()) {
-      out[rid] = v;
+  const out = { ...prev };
+  for (const [rid, nextVal] of Object.entries(next)) {
+    const prevVal = prev[rid];
+    // next 有内容 → 使用 next
+    if (nextVal?.msg?.trim()) {
+      out[rid] = nextVal;
+      continue;
+    }
+    // next 无内容但有更新的时间戳 → 使用 next（会话确实没有消息）
+    if (!prevVal?.msg?.trim()) {
+      out[rid] = nextVal;
+      continue;
+    }
+    // next 无内容但 prev 有内容 → 保留 prev（避免丢失最近消息）
+    // 不覆盖
+  }
+  // 添加 next 中有但 prev 中没有的新会话
+  for (const [rid, nextVal] of Object.entries(next)) {
+    if (!(rid in out)) {
+      out[rid] = nextVal;
     }
   }
   return out;
@@ -197,7 +217,10 @@ export function buildLastMessageMapFromSubs(
     const msg = extractLastMessagePreview(lm, t);
     const ts =
       (lm && typeof lm === 'object' ? (lm.ts as string) : undefined) ?? s.ts;
-    map[s.rid] = { msg, ts };
+    // 只写入有内容的条目，避免空 msg 覆盖已有的最近消息
+    if (msg || !map[s.rid]) {
+      map[s.rid] = { msg, ts };
+    }
   });
   return map;
 }

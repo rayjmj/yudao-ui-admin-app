@@ -65,9 +65,12 @@ async function runWithConcurrencyLimit<T>(
   await Promise.all(workers);
 }
 
+let prefetchTimerOuter: ReturnType<typeof setTimeout> | null = null;
+let prefetchTimerInner: ReturnType<typeof setTimeout> | null = null;
+
 /**
  * 进入消息 tab 时调用：全量预取，顶部优先
- * 顶部 12 个用 6 并发抢先完成，其余后台慢跑，减少反复 loading
+ * 顶部 8 个用 2 并发抢先完成，其余后台慢跑，减少反复 loading
  */
 export function prefetchRoomHistories(rooms: RcSubscription[]): void {
   const all = rooms
@@ -76,14 +79,20 @@ export function prefetchRoomHistories(rooms: RcSubscription[]): void {
 
   if (all.length === 0) return;
 
-  setTimeout(() => {
+  // Clear previous timers to prevent leaks on rapid re-calls
+  if (prefetchTimerOuter) clearTimeout(prefetchTimerOuter);
+  if (prefetchTimerInner) clearTimeout(prefetchTimerInner);
+
+  prefetchTimerOuter = setTimeout(() => {
+    prefetchTimerOuter = null;
     const top = all.slice(0, TOP_PRIORITY_COUNT);
     const rest = all.slice(TOP_PRIORITY_COUNT);
     runWithConcurrencyLimit(top, TOP_CONCURRENT, prefetchOne).catch(() => {});
     if (rest.length > 0) {
-      setTimeout(() => {
+      prefetchTimerInner = setTimeout(() => {
+        prefetchTimerInner = null;
         runWithConcurrencyLimit(rest, REST_CONCURRENT, prefetchOne).catch(() => {});
-      }, 1500); // 顶部跑完再启动其余，避免打爆 RC
+      }, 1500);
     }
   }, PREFETCH_DELAY_MS);
 }

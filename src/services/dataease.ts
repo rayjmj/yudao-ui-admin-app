@@ -66,14 +66,24 @@ export interface DataEaseCallbackLoginResp {
 
 let latestAuthorizeState: string | null = null;
 let latestAuthorizeNonce: string | null = null;
+let latestAuthorizeTimestamp: number | null = null;
+
+/** Maximum age for authorize state/nonce (5 minutes) */
+const AUTHORIZE_MAX_AGE_MS = 5 * 60 * 1000;
 
 export function setLatestDataEaseAuthorizeState(state?: string | null): void {
   latestAuthorizeState = state ?? null;
+  latestAuthorizeTimestamp = state ? Date.now() : null;
 }
 
 export function consumeLatestDataEaseAuthorizeState(): string | null {
   const value = latestAuthorizeState;
+  const ts = latestAuthorizeTimestamp;
   latestAuthorizeState = null;
+  latestAuthorizeTimestamp = null;
+  if (!value || !ts) return null;
+  // Reject expired state (older than 5 minutes)
+  if (Date.now() - ts > AUTHORIZE_MAX_AGE_MS) return null;
   return value;
 }
 

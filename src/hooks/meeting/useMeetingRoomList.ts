@@ -2,6 +2,7 @@
  * 会议室列表数据与刷新
  */
 import { useState, useCallback, useEffect } from 'react';
+import { getErrorMessage } from '@/src/utils/logger';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { getMeetingRoomPage, type MeetingRoomVO } from '@/src/services/meeting/room';
@@ -42,8 +43,8 @@ export function useMeetingRoomList(selectedDate: string) {
         })
       );
       setBookingsByRoom(map);
-    } catch (e: any) {
-      Alert.alert(t('meeting.loadFailed'), e?.message || t('meeting.roomListFailed'));
+    } catch (e: unknown) {
+      Alert.alert(t('meeting.loadFailed'), getErrorMessage(e) || t('meeting.roomListFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);

@@ -21,6 +21,7 @@ import { WebView } from 'react-native-webview';
 import { Theme } from '@/constants/theme';
 import { config } from '@/src/config';
 import { getAgreementByType, type AgreementVO } from '@/src/services/system/agreement';
+import { getAgreementCache, setAgreementCache } from '@/src/utils/agreementCache';
 
 const AGREEMENT_TYPE_KEYS: Record<string, string> = {
   privacy_policy: 'agreement.privacy_policy',
@@ -78,8 +79,10 @@ export default function AgreementScreen() {
   const { type } = useAppLocalSearchParams<{ type?: string }>();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const [detail, setDetail] = useState<AgreementVO | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<AgreementVO | null>(() =>
+    getAgreementCache(typeof type === 'string' ? type.trim() : undefined),
+  );
+  const [loading, setLoading] = useState(!detail);
   const [webViewError, setWebViewError] = useState(false);
 
   const agreementType = type && type.trim() ? type.trim() : 'software_agreement';
@@ -90,8 +93,16 @@ export default function AgreementScreen() {
     setWebViewError(false);
     (async () => {
       try {
+        // 若已有缓存则直接使用；无缓存时再请求接口
+        const cached = getAgreementCache(agreementType);
+        if (cached) {
+          setDetail(cached);
+          setLoading(false);
+          return;
+        }
         const data = await getAgreementByType(agreementType);
         setDetail(data);
+        setAgreementCache(agreementType, data);
       } catch {
         setDetail(null);
       } finally {

@@ -135,6 +135,9 @@ export function MyApprovalTab({ onPendingCountChange }: MyApprovalTabProps) {
             )}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            windowSize={5}
+            maxToRenderPerBatch={10}
+            removeClippedSubviews
             refreshControl={
               <RefreshControl
                 refreshing={myApproval.refreshing}

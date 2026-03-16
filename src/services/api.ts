@@ -8,6 +8,10 @@ const UNAUTHORIZED_MSG = '账号未登录';
 // 需要忽略的提示（与 Web 端一致）
 const IGNORE_MSGS = ['无效的刷新令牌', '刷新令牌已过期'];
 
+// ---------- GET request deduplication ----------
+// In-flight GET requests are deduped: same URL returns the same promise
+const inflightGets = new Map<string, Promise<unknown>>();
+
 // ---------- Token 无感刷新机制（参考 Web 端实现） ----------
 // 是否正在刷新中
 let isRefreshing = false;
@@ -47,7 +51,8 @@ async function doRefreshToken(): Promise<boolean> {
     // 更新内存和持久化存储
     await updateTokens(newAccessToken, newRefreshToken);
     return true;
-  } catch {
+  } catch (e: unknown) {
+    if (__DEV__) console.warn('[api] doRefreshToken failed', e);
     return false;
   }
 }
@@ -80,7 +85,8 @@ async function handleUnauthorized(): Promise<boolean> {
       await clearAuth();
       return false;
     }
-  } catch {
+  } catch (e: unknown) {
+    if (__DEV__) console.warn('[api] handleUnauthorized failed', e);
     waitQueue.forEach((item) => item.reject(new Error(UNAUTHORIZED_MSG)));
     await clearAuth();
     return false;
@@ -190,48 +196,60 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 }
 
 /**
- * 核心请求方法：支持 Token 无感刷新
- * - HTTP 401 或业务 code=401 时，自动尝试刷新 Token 并重试一次
- * - 刷新失败则清除登录态，抛出「账号未登录」
+ * Core request method with auto token refresh and exponential backoff retry
+ * - HTTP 401 or business code=401: auto refresh token and retry once
+ * - Network errors: retry 3 times with exponential backoff (1s → 2s → 4s)
+ * - 4xx errors (except 401): no retry
  */
 async function fetchWithAutoRefresh<T>(
   url: string,
   fetchOptions: RequestInit,
-  parseResponse: (res: Response) => Promise<T>
+  parseResponse: (res: Response) => Promise<T>,
+  retryCount = 0
 ): Promise<T> {
-  // 第一次请求
-  let res = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
+  const MAX_RETRIES = 3;
+  const RETRY_DELAYS = [1000, 2000, 4000];
 
-  // HTTP 401 → 尝试刷新
-  if (res.status === 401) {
-    const refreshed = await handleUnauthorized();
-    if (refreshed) {
-      // 刷新成功，用新 token 重试
-      res = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
-    } else {
-      throw new Error(UNAUTHORIZED_MSG);
+  try {
+    let res = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
+
+    if (res.status === 401) {
+      const refreshed = await handleUnauthorized();
+      if (refreshed) {
+        res = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
+      } else {
+        throw new Error(UNAUTHORIZED_MSG);
+      }
     }
-  }
 
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
 
-  const body = await parseResponse(res);
+    const body = await parseResponse(res);
 
-  // 业务 code 401 → 尝试刷新
-  if (isYudao401(body)) {
-    const refreshed = await handleUnauthorized();
-    if (refreshed) {
-      // 刷新成功，用新 token 重试
-      const retryRes = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
-      if (!retryRes.ok) throw new Error(`HTTP ${retryRes.status}: ${retryRes.statusText}`);
-      const retryBody = await parseResponse(retryRes);
-      return await handleYudaoResponse(retryBody);
-    } else {
-      throw new Error(UNAUTHORIZED_MSG);
+    if (isYudao401(body)) {
+      const refreshed = await handleUnauthorized();
+      if (refreshed) {
+        const retryRes = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
+        if (!retryRes.ok) throw new Error(`HTTP ${retryRes.status}: ${retryRes.statusText}`);
+        const retryBody = await parseResponse(retryRes);
+        return await handleYudaoResponse(retryBody);
+      } else {
+        throw new Error(UNAUTHORIZED_MSG);
+      }
     }
-  }
 
-  return await handleYudaoResponse(body);
+    return await handleYudaoResponse(body);
+  } catch (error) {
+    const isNetworkError = error instanceof TypeError || (error as Error).message.includes('Network');
+    const is4xxError = (error as Error).message.match(/HTTP 4\d\d/);
+
+    if (isNetworkError && !is4xxError && retryCount < MAX_RETRIES) {
+      const delay = RETRY_DELAYS[retryCount] || RETRY_DELAYS[RETRY_DELAYS.length - 1];
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return fetchWithAutoRefresh(url, fetchOptions, parseResponse, retryCount + 1);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -239,7 +257,7 @@ async function fetchWithAutoRefresh<T>(
  */
 export async function request<T = unknown>(path: string, options?: RequestInit): Promise<T> {
   const url = path.startsWith('http') ? path : `${baseURL}${path}`;
-  return fetchWithAutoRefresh<T>(url, options ?? {}, (res) => parseJsonOrThrow<T>(res));
+  return fetchWithAutoRefresh<T>(url, options ?? {}, (res) => parseJsonOrThrow<T>(res), 0);
 }
 
 export async function get<T = unknown>(
@@ -247,7 +265,13 @@ export async function get<T = unknown>(
   params?: Record<string, string | number | boolean | undefined>
 ): Promise<T> {
   const url = buildUrl(path, params);
-  return fetchWithAutoRefresh<T>(url, { method: 'GET' }, (res) => parseJsonOrThrow<T>(res));
+  // Deduplicate concurrent GET requests to the same URL
+  const existing = inflightGets.get(url);
+  if (existing) return existing as Promise<T>;
+  const promise = fetchWithAutoRefresh<T>(url, { method: 'GET' }, (res) => parseJsonOrThrow<T>(res), 0)
+    .finally(() => inflightGets.delete(url));
+  inflightGets.set(url, promise);
+  return promise;
 }
 
 export async function post<T = unknown>(path: string, data?: unknown): Promise<T> {
@@ -266,7 +290,8 @@ export async function post<T = unknown>(path: string, data?: unknown): Promise<T
         );
       }
       return body;
-    }
+    },
+    0
   );
 }
 
@@ -278,7 +303,8 @@ export async function put<T = unknown>(path: string, data?: unknown): Promise<T>
       method: 'PUT',
       body: data != null ? JSON.stringify(data) : undefined,
     },
-    (res) => parseJsonOrThrow<T>(res)
+    (res) => parseJsonOrThrow<T>(res),
+    0
   );
 }
 
@@ -295,10 +321,9 @@ export async function del<T = unknown>(
     } catch {
       return undefined as T;
     }
-  });
+  }, 0);
 }
 
-/** DELETE 请求带 body（与 Web 端部分接口一致） */
 export async function delWithBody<T = unknown>(path: string, data?: unknown): Promise<T> {
   const url = path.startsWith('http') ? path : `${baseURL}${path}`;
   return fetchWithAutoRefresh<T>(
@@ -315,6 +340,7 @@ export async function delWithBody<T = unknown>(path: string, data?: unknown): Pr
       } catch {
         return undefined as T;
       }
-    }
+    },
+    0
   );
 }

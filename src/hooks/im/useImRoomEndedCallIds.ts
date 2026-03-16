@@ -5,11 +5,15 @@
  */
 import { useMemo } from 'react';
 import type { RcMessage } from '@/src/services/im/rocketChat';
+import { getUserId } from '@/src/store/auth';
 
 export function useImRoomEndedCallIds(
   messages: RcMessage[],
   extraEndedCallIds?: Set<number> | null
 ): Set<number> {
+  const myUserId = getUserId();
+  const myUsername = myUserId != null ? `yu_${myUserId}` : undefined;
+
   return useMemo(() => {
     const ids = new Set<number>();
     const endedCallIdsByExtra = new Set<number>();
@@ -48,6 +52,7 @@ export function useImRoomEndedCallIds(
     const latestEndTs = endTimestamps.length > 0 ? Math.max(...endTimestamps) : 0;
     const now = Date.now();
     const MAX_ACTIVE_AGE = 2 * 60 * 60 * 1000;
+    const SELF_CALL_MAX_ACTIVE_AGE = 60 * 1000; // 自己发起的单聊通话，1 分钟内若仍未结束，则视为已结束（防止异常中断后长时间显示“通话中”）
 
     for (const m of messages) {
       if (m.t !== 'group_call_started' && m.t !== 'call_started') continue;
@@ -62,11 +67,29 @@ export function useImRoomEndedCallIds(
         ids.add(cId);
         continue;
       }
-      if (startTs > 0 && now - startTs > MAX_ACTIVE_AGE) ids.add(cId);
+      // 全局兜底：极长时间未结束的通话视为已结束，避免一直显示「通话中」
+      if (startTs > 0 && now - startTs > MAX_ACTIVE_AGE) {
+        ids.add(cId);
+        continue;
+      }
+      // 额外兜底：自己发起的单聊通话，若超过短时间仍未有结束事件，视为已结束。
+      if (m.t === 'call_started' && startTs > 0 && now - startTs > SELF_CALL_MAX_ACTIVE_AGE) {
+        const sender = m.u;
+        const senderIdRaw = sender?._id;
+        const senderId =
+          typeof senderIdRaw === 'string'
+            ? Number(senderIdRaw)
+            : (senderIdRaw as number | undefined);
+        const senderUsername = sender?.username;
+        const isMe =
+          (myUserId != null && senderId === myUserId) ||
+          (!!myUsername && senderUsername === myUsername);
+        if (isMe) ids.add(cId);
+      }
     }
     if (extraEndedCallIds?.size) {
       extraEndedCallIds.forEach((id) => ids.add(id));
     }
     return ids;
-  }, [messages, extraEndedCallIds]);
+  }, [messages, extraEndedCallIds, myUserId, myUsername]);
 }

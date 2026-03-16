@@ -23,6 +23,7 @@ import { MeetingParamsOverrideProvider } from '@/src/contexts/MeetingParamsOverr
 import { endCall } from '@/src/services/im/imCall';
 import { leaveGroupCall } from '@/src/services/meeting/online';
 import { sendCustomMessage, type RcMessage } from '@/src/services/im/rocketChat';
+import { saveRecentSent } from '@/src/utils/imRecentSent';
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 
@@ -138,7 +139,7 @@ export function MeetingFloatingOverlay() {
         const optimisticId = `opt-call-ended-${callId}-${Date.now()}`;
         const optimisticMsg: RcMessage = {
           _id: optimisticId,
-          msg: msgType === 'group_call_ended' ? '[群通话结束]' : '[通话结束]',
+          msg: msgType === 'group_call_ended' ? t('im.groupCallEnded') : t('im.callEnded'),
           ts: new Date().toISOString(),
           t: msgType,
           extra: { callId, mode, duration: durationSec },
@@ -160,6 +161,15 @@ export function MeetingFloatingOverlay() {
         } catch {
           // 发送失败也继续结束，避免卡住
         }
+        // 乐观更新消息列表预览：立即显示"通話終了"，并标记 type='call' 以抑制自己发起的通话未读
+        saveRecentSent(
+          conversationId,
+          optimisticMsg.msg,
+          optimisticMsg.ts,
+          'call'
+        ).then(() => {
+          DeviceEventEmitter.emit('ImRecentSentChanged');
+        }).catch(() => {});
       }
       meeting?.addLocallyEndedCallId?.(callId);
     }

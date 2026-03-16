@@ -145,18 +145,22 @@ export function useImRoomInit(params: UseImRoomInitParams) {
 
   useEffect(() => {
     if (type !== 'p' || !roomId) return;
-    Promise.all([getGroupMembers(roomId), getSimpleUserList()]).then(([res, users]) => {
-      const list = (res?.members as Array<{ username?: string; name?: string }>) ?? [];
-      const nm: Record<string, string> = {};
-      users.forEach((u) => {
-        nm['yu_' + u.id] = u.nickname || u.username || String(u.id);
+    Promise.all([getGroupMembers(roomId), getSimpleUserList()])
+      .then(([res, users]) => {
+        const list = (res?.members as Array<{ username?: string; name?: string }>) ?? [];
+        const nm: Record<string, string> = {};
+        users.forEach((u) => {
+          nm['yu_' + u.id] = u.nickname || u.username || String(u.id);
+        });
+        const displayNames = list.map((m) => {
+          const u = m.username || m.name || '';
+          return nm[u] || m.name || m.username || u || '未知';
+        });
+        setGroupMemberNames(displayNames);
+      })
+      .catch(() => {
+        if (__DEV__) console.warn('[useImRoomInit] Failed to load group members');
       });
-      const displayNames = list.map((m) => {
-        const u = m.username || m.name || '';
-        return nm[u] || m.name || m.username || u || '未知';
-      });
-      setGroupMemberNames(displayNames);
-    });
   }, [type, roomId, setGroupMemberNames]);
 
   useEffect(() => {

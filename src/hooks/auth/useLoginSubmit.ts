@@ -26,7 +26,7 @@ async function postLoginSuccess(replace: (path: string) => void) {
     const profile = await getUserProfile();
     await setCachedUserProfile(profile);
   } catch {
-    // 忽略
+    // 忽略用户信息拉取失败，不阻塞登录流程
   }
   try {
     const init = await Promise.race([
@@ -35,7 +35,7 @@ async function postLoginSuccess(replace: (path: string) => void) {
     ]);
     if (init?.token) updateTokenFromInit(init);
   } catch {
-    // 忽略
+    // 忽略 IM 初始化失败，进入消息页后可重试
   }
   getPushPreferences().catch(() => {});
   registerForPushNotificationsAsync();

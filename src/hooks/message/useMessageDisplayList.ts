@@ -6,6 +6,8 @@ import type { RcSubscription } from '@/src/services/im/rocketChat';
 import type { SystemUserVO } from '@/src/services/systemUser';
 import { extractLastMessagePreview } from '@/src/features/message/messageUtils';
 import { getUserId } from '@/src/store/auth';
+import type { RecentSentMap } from '@/src/utils/imRecentSent';
+import { getRoomMessagesMemory } from '@/src/services/im/imCache';
 
 export function useMessageDisplayList(
   list: RcSubscription[],
@@ -14,7 +16,7 @@ export function useMessageDisplayList(
   roomSettingsMap: Record<string, { mute?: boolean; pin?: boolean }>,
   draftMap: Record<string, string>,
   lastMessageMap: Record<string, { msg: string; ts?: string }>,
-  recentSentMap: Record<string, { msg: string; ts: string }>,
+  recentSentMap: RecentSentMap,
   groupDisplayNames: Record<string, string>,
   hasUnreadNotify: boolean,
   userMapRef: React.MutableRefObject<Map<number, SystemUserVO>>,
@@ -37,32 +39,44 @@ export function useMessageDisplayList(
       if (!lastMsg || typeof lastMsg !== 'object') return base;
 
       const msgType = lastMsg.t as string | undefined;
-      if (msgType !== 'call_started' && msgType !== 'call_ended') return base;
+      if (msgType === 'call_started' || msgType === 'call_ended') {
+        // 仅当「最后一条是通话系统消息」且未读数为 1 时，根据发送者进一步判断
+        if (base !== 1) return base;
+        const sender = lastMsg.u;
+        const senderIdRaw = sender?._id;
+        const senderId =
+          typeof senderIdRaw === 'string'
+            ? Number(senderIdRaw)
+            : (senderIdRaw as number | undefined);
+        const senderUsername = sender?.username;
 
-      // 仅当「最后一条消息是自己发起/结束的单聊通话」且未读数为 1 时，将其视为已读；
-      // 避免误把真正未读文本消息吃掉。
-      if (base !== 1) return base;
+        const isMe =
+          (myUserId != null && senderId === myUserId) ||
+          (!!myUsername && senderUsername === myUsername);
 
-      const sender = lastMsg.u;
-      const senderIdRaw = sender?._id;
-      const senderId =
-        typeof senderIdRaw === 'string' ? Number(senderIdRaw) : (senderIdRaw as number | undefined);
-      const senderUsername = sender?.username;
+        if (isMe) return 0;
+      }
 
-      const isMe =
-        (myUserId != null && senderId === myUserId) ||
-        (!!myUsername && senderUsername === myUsername);
+      // 兜底：若最近一次发送缓存是「通话类型」，也认为这 1 条是自己发起的通话，不展示未读
+      const recent = recentSentMap[sub.rid];
+      if (base === 1 && recent?.type === 'call') return 0;
 
-      return isMe ? 0 : base;
+      return base;
     },
-    [myUserId, myUsername]
+    [myUserId, myUsername, recentSentMap]
   );
 
   const getLastActivityTs = useCallback(
     (item: RcSubscription): number => {
+      const roomType = item.t || 'd';
+      const cached = getRoomMessagesMemory(item.rid, roomType);
+      const cachedTs = cached && cached.length > 0
+        ? (cached[0] as unknown as Record<string, unknown>).ts as string | undefined
+        : undefined;
       const ts =
         recentSentMap[item.rid]?.ts ??
         lastMessageMap[item.rid]?.ts ??
+        cachedTs ??
         (item.lastMessage &&
         typeof item.lastMessage === 'object' &&
         'ts' in item.lastMessage
@@ -160,11 +174,19 @@ export function useMessageDisplayList(
       if (recent != null && String(recent).trim() !== '') return String(recent).trim();
       const fromMap = lastMessageMap[sub.rid]?.msg;
       if (fromMap != null && String(fromMap).trim() !== '') return String(fromMap).trim();
+      const roomType = sub.t || 'd';
+      const cached = getRoomMessagesMemory(sub.rid, roomType);
+      if (cached && cached.length > 0) {
+        const cachePreview = extractLastMessagePreview(
+          cached[0] as unknown as Record<string, unknown>, t
+        );
+        if (cachePreview) return cachePreview;
+      }
       const preview = extractLastMessagePreview(
         sub.lastMessage as Record<string, unknown> | undefined,
         t
       );
-      return preview || t('message.noMessage');
+      return preview || '';
     },
     [lastMessageMap, recentSentMap, t]
   );

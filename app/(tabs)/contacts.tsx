@@ -20,7 +20,7 @@ import {
 import { contactsStyles } from '@/src/features/contacts';
 
 export default function ContactsScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const router = useAppRouter();
   const sectionListRef = useRef<SectionList>(null);

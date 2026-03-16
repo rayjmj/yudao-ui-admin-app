@@ -139,7 +139,7 @@ function GridSection({
 }
 
 export default function WorkbenchScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const router = useAppRouter();
   useEffect(() => {

@@ -28,6 +28,17 @@ module.exports = (config) => {
   plugins.push('./plugins/withPodfileSources.js');
   plugins.push('./plugins/withAndroidMavenRepositories.js');
 
+  // Sentry source maps and crash reporting
+  if (process.env.SENTRY_AUTH_TOKEN) {
+    plugins.push([
+      '@sentry/react-native/expo',
+      {
+        organization: process.env.SENTRY_ORG || 'yudao',
+        project: process.env.SENTRY_PROJECT || 'yudao-app',
+      },
+    ]);
+  }
+
   // 仅使用 platform-specific scheme 避免 Linking 多 scheme 警告
   // collectManifestSchemes 合并 root + ios/android，设 root 为 undefined 避免重复
   const scheme = 'yudaouiadminapp';

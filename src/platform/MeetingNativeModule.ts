@@ -64,7 +64,7 @@ export const MeetingNative = {
     try {
       await AndroidModule.startForegroundService(title, meetingId);
     } catch (e) {
-      console.warn('[MeetingNative] startForegroundService failed:', e);
+      if (__DEV__) console.warn('[MeetingNative] startForegroundService failed:', e);
     }
   },
 
@@ -74,7 +74,7 @@ export const MeetingNative = {
     try {
       await AndroidModule.stopForegroundService();
     } catch (e) {
-      console.warn('[MeetingNative] stopForegroundService failed:', e);
+      if (__DEV__) console.warn('[MeetingNative] stopForegroundService failed:', e);
     }
   },
 
@@ -84,7 +84,7 @@ export const MeetingNative = {
     try {
       return await AndroidModule.enterPiPMode();
     } catch (e) {
-      console.warn('[MeetingNative] enterPiPMode failed:', e);
+      if (__DEV__) console.warn('[MeetingNative] enterPiPMode failed:', e);
       return false;
     }
   },
@@ -95,7 +95,7 @@ export const MeetingNative = {
     try {
       return await AndroidModule.moveTaskToFront();
     } catch (e) {
-      console.warn('[MeetingNative] moveTaskToFront failed:', e);
+      if (__DEV__) console.warn('[MeetingNative] moveTaskToFront failed:', e);
       return false;
     }
   },
@@ -143,11 +143,11 @@ export const MeetingNative = {
     return new Promise((resolve) => {
       try {
         (HarmonyModule as { closeMeeting: (cb: (err: string | null) => void) => void }).closeMeeting((err) => {
-          if (err) console.warn('[MeetingNative] closeMeeting failed:', err);
+          if (err && __DEV__) console.warn('[MeetingNative] closeMeeting failed:', err);
           resolve();
         });
       } catch (e) {
-        console.warn('[MeetingNative] closeMeeting failed:', e);
+        if (__DEV__) console.warn('[MeetingNative] closeMeeting failed:', e);
         resolve();
       }
     });
@@ -159,7 +159,7 @@ export const MeetingNative = {
     try {
       await HarmonyModule.showSubWindow(params);
     } catch (e) {
-      console.warn('[MeetingNative] showSubWindow failed:', e);
+      if (__DEV__) console.warn('[MeetingNative] showSubWindow failed:', e);
     }
   },
 
@@ -169,7 +169,7 @@ export const MeetingNative = {
     try {
       await HarmonyModule.hideSubWindow();
     } catch (e) {
-      console.warn('[MeetingNative] hideSubWindow failed:', e);
+      if (__DEV__) console.warn('[MeetingNative] hideSubWindow failed:', e);
     }
   },
 
@@ -179,7 +179,7 @@ export const MeetingNative = {
     try {
       return await HarmonyModule.enterPiPMode();
     } catch (e) {
-      console.warn('[MeetingNative] enterHarmonyPiP failed:', e);
+      if (__DEV__) console.warn('[MeetingNative] enterHarmonyPiP failed:', e);
       return false;
     }
   },

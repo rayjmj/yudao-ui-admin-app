@@ -235,9 +235,6 @@ export function ImCallRoomContent({
             </View>
           </View>
           <Text style={imCallStyles.calleeName}>{otherName}</Text>
-          {callState === 'active' && (
-            <Text style={imCallStyles.duration}>{fmtDur(duration)}</Text>
-          )}
           {callState === 'connecting' && (
             <Text style={imCallStyles.subStatus}>{t('im.connecting')}</Text>
           )}

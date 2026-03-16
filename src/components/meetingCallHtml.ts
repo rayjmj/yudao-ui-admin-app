@@ -58,8 +58,11 @@ function esc(s: string): string {
   return String(s)
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
+    .replace(/"/g, '\\"')
     .replace(/</g, '\\x3c')
     .replace(/>/g, '\\x3e')
+    .replace(/&/g, '\\x26')
+    .replace(/\//g, '\\x2f')
     .replace(/\r/g, '\\r')
     .replace(/\n/g, '\\n');
 }
@@ -143,6 +146,7 @@ export function getMeetingCallHtml(
 <html><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline'; connect-src *; media-src *;">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 *:focus,*:active,button:focus,button:active,button:focus-visible{outline:none;border:none;-webkit-tap-highlight-color:transparent}
@@ -194,7 +198,7 @@ html,body{width:100%;height:100%;background:#111;color:#fff;font-family:system-u
 <div id="root">
   <div class="top-bar" id="top-bar">
     <div class="top-bar-row">
-      <button id="minimize-btn" class="minimize-btn" title="${minT}">${svgIcon('chevron-down', 22)}</button>
+      <button id="minimize-btn" class="minimize-btn" title="${minT}" aria-label="${minT}" role="button">${svgIcon('chevron-down', 22)}</button>
       <span class="quality-dot" id="quality-dot"></span>
       <span class="top-bar-time" id="top-time">${conn}</span>
       <span class="top-bar-duration" id="top-duration" style="display:none"></span>
@@ -210,14 +214,14 @@ html,body{width:100%;height:100%;background:#111;color:#fff;font-family:system-u
     </div>
     <div id="videos" style="display:${md === 'video' ? 'grid' : 'none'};flex:1;min-height:0;width:100%"></div>
   </div>
-  <div class="control-bar">
+  <div class="control-bar" role="toolbar" aria-label="Call controls">
     <div class="control-row">
-      <button class="ctrl-btn" id="mic" title="${micT}"><div class="ctrl-circle" id="mic-circle"><span class="icon-wrap">${svgIcon('mic')}</span></div><span class="ctrl-label" id="mic-label">${muteL}</span></button>
-      <button class="ctrl-btn" id="speaker" title="${spkT}"><div class="ctrl-circle" id="speaker-circle"><span class="icon-wrap">${svgIcon('volume-high')}</span></div><span class="ctrl-label" id="speaker-label">${spkOnL}</span></button>
-      <button class="ctrl-btn" id="cam" title="${camT}" style="display:${md === 'video' ? 'flex' : 'none'}"><div class="ctrl-circle" id="cam-circle"><span class="icon-wrap">${svgIcon('videocam')}</span></div><span class="ctrl-label" id="cam-label">${camOffL}</span></button>
-      <button class="ctrl-btn" id="flip" title="${flipL}" style="display:${md === 'video' ? 'flex' : 'none'}"><div class="ctrl-circle"><span class="icon-wrap">${svgIcon('camera-reverse')}</span></div><span class="ctrl-label">${flipL}</span></button>
+      <button class="ctrl-btn" id="mic" title="${micT}" aria-label="${muteL}" role="button"><div class="ctrl-circle" id="mic-circle"><span class="icon-wrap">${svgIcon('mic')}</span></div><span class="ctrl-label" id="mic-label">${muteL}</span></button>
+      <button class="ctrl-btn" id="speaker" title="${spkT}" aria-label="${spkOnL}" role="button"><div class="ctrl-circle" id="speaker-circle"><span class="icon-wrap">${svgIcon('volume-high')}</span></div><span class="ctrl-label" id="speaker-label">${spkOnL}</span></button>
+      <button class="ctrl-btn" id="cam" title="${camT}" aria-label="${camOffL}" role="button" style="display:${md === 'video' ? 'flex' : 'none'}"><div class="ctrl-circle" id="cam-circle"><span class="icon-wrap">${svgIcon('videocam')}</span></div><span class="ctrl-label" id="cam-label">${camOffL}</span></button>
+      <button class="ctrl-btn" id="flip" title="${flipL}" aria-label="${flipL}" role="button" style="display:${md === 'video' ? 'flex' : 'none'}"><div class="ctrl-circle"><span class="icon-wrap">${svgIcon('camera-reverse')}</span></div><span class="ctrl-label">${flipL}</span></button>
     </div>
-    <div class="hangup-row"><button class="hangup-btn" id="hangup" title="${hangT}"><span class="icon-wrap">${svgIcon('call', 30)}</span></button><span class="hangup-label">${endL}</span></div>
+    <div class="hangup-row"><button class="hangup-btn" id="hangup" title="${hangT}" aria-label="${endL}" role="button"><span class="icon-wrap">${svgIcon('call', 30)}</span></button><span class="hangup-label">${endL}</span></div>
   </div>
 </div>
 <script src="https://unpkg.com/livekit-client@2.17.2/dist/livekit-client.umd.js"></script>

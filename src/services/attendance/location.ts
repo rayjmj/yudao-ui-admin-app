@@ -125,7 +125,7 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
         latitude = location.coords.latitude;
         longitude = location.coords.longitude;
         accuracy = location.coords.accuracy ?? undefined;
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (__DEV__) {
           const fb = await tryDevIPFallback();
           latitude = fb.latitude; longitude = fb.longitude; accuracy = fb.accuracy;
@@ -135,7 +135,7 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
         }
       }
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (__DEV__) {
       const fb = await tryDevIPFallback();
       latitude = fb.latitude; longitude = fb.longitude; accuracy = fb.accuracy;

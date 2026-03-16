@@ -22,16 +22,18 @@ export function LoginOAuthButtons({
       <Pressable
         style={[loginStyles.btnWechat, !agreed && loginStyles.btnWechatDisabled]}
         onPress={onWechatLogin}
+        accessibilityLabel={t('login.wechatLogin')}
+        accessibilityRole="button"
       >
         <Text style={loginStyles.btnWechatText}>{t('login.wechatLogin')}</Text>
       </Pressable>
 
       <View style={loginStyles.otherRow}>
-        <Pressable onPress={onEmailLogin} style={loginStyles.otherLink}>
+        <Pressable onPress={onEmailLogin} style={loginStyles.otherLink} accessibilityLabel={t('login.emailLogin')} accessibilityRole="button">
           <Text style={loginStyles.otherLinkText}>{t('login.emailLogin')}</Text>
         </Pressable>
         <View style={loginStyles.otherDivider} />
-        <Pressable onPress={onPhoneLogin} style={loginStyles.otherLink}>
+        <Pressable onPress={onPhoneLogin} style={loginStyles.otherLink} accessibilityLabel={t('login.phoneLogin')} accessibilityRole="button">
           <Text style={loginStyles.otherLinkText}>{t('login.phoneLogin')}</Text>
         </Pressable>
       </View>

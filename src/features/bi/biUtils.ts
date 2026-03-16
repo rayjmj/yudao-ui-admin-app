@@ -50,6 +50,11 @@ export function escJsSingle(s: string): string {
   return String(s)
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
+    .replace(/"/g, '\\"')
+    .replace(/</g, '\\x3c')
+    .replace(/>/g, '\\x3e')
+    .replace(/&/g, '\\x26')
+    .replace(/\//g, '\\x2f')
     .replace(/\r/g, '\\r')
     .replace(/\n/g, '\\n');
 }
@@ -64,6 +69,10 @@ export type BiEmbedErrors = {
 
 /** DIV 模式 HTML 包装页（与 Web 端 div 嵌入一致，避免 iframe 域名匹配错误） */
 export function buildDivModeHtml(paramsB64: string, errors: BiEmbedErrors): string {
+  // Validate base64 input to prevent injection
+  if (!/^[A-Za-z0-9+/=]+$/.test(paramsB64)) {
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div style="color:#fff;padding:20px;">${escJsSingle(errors.paramFailed)}</div></body></html>`;
+  }
   const safeB64 = paramsB64.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   const p = escJsSingle(errors.paramFailed);
   const i = escJsSingle(errors.initFailed);
@@ -73,6 +82,7 @@ export function buildDivModeHtml(paramsB64: string, errors: BiEmbedErrors): stri
   return `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; connect-src *; img-src * data: blob:; font-src * data:;">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;min-height:500px;background:#0d1b2a;overflow:hidden}

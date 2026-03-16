@@ -29,7 +29,9 @@ services:
     restart: unless-stopped
     command: ["--config", "/config/livekit.yaml"]
     environment:
-      LIVEKIT_KEYS: "devkey: 4a1a0c9f7d2e4f88b1c3e2d5f7a9c4e0"
+      # LIVEKIT_KEYS 使用环境变量注入，避免在版本库中硬编码密钥。
+      # 示例（本地开发）：LIVEKIT_KEYS=devkey:your_dev_secret
+      LIVEKIT_KEYS: ${LIVEKIT_KEYS:-"devkey:dev_secret_placeholder"}
       LIVEKIT_PORT: 7880
       LIVEKIT_LOG_LEVEL: info
       LIVEKIT_RTC_UDP_PORT_RANGE: 50000-50050

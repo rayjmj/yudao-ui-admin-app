@@ -7,7 +7,7 @@ import { BiTriggerBar, BiContentArea, BiReportSheet } from '@/src/components/bi'
 import { biStyles } from '@/src/features/bi/biStyles';
 
 export default function BiTabScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
   const { t, i18n } = useTranslation();
   const { height: winHeight } = useWindowDimensions();
   const sheetHeight = Math.round(winHeight * 0.65);
