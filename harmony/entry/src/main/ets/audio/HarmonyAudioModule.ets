@@ -8,6 +8,10 @@ import media from '@ohos.multimedia.media';
 
 const TAG = '[HarmonyAudioModule]';
 
+interface MessageLike {
+  message?: string;
+}
+
 export class HarmonyAudioModule extends AnyThreadTurboModule {
   static readonly NAME = 'HarmonyAudioModule';
 
@@ -15,6 +19,14 @@ export class HarmonyAudioModule extends AnyThreadTurboModule {
   private isPlaying: boolean = false;
   private currentUrl: string = '';
   private currentState: string = 'idle'; // 添加状态跟踪
+
+  private errToString(e: string | Error | MessageLike | null | undefined): string {
+    if (!e) return 'Unknown error';
+    if (typeof e === 'string') return e;
+    if (e instanceof Error) return e.message;
+    if (typeof e.message === 'string') return e.message;
+    return 'Unknown error';
+  }
 
   constructor(ctx: AnyThreadTurboModuleContext) {
     super(ctx);
@@ -35,7 +47,7 @@ export class HarmonyAudioModule extends AnyThreadTurboModule {
         }
 
         // 释放旧播放器
-        await this.releasePlayer();
+        await this.releasePlayerInternal();
 
         // 创建新播放器
         this.player = await media.createAVPlayer();
@@ -99,6 +111,65 @@ export class HarmonyAudioModule extends AnyThreadTurboModule {
     playAsync();
   }
 
+  // ============================================================================
+  // JS 侧兼容接口（与 src/platform/audioPlayer.ts / shims/expo-audio.js 对齐）
+  // 说明：历史上 JS 侧使用 callback 风格：startPlayer(url, cb)/stopPlayer(cb)/releasePlayer(cb) 等
+  // 这里提供同名方法，内部转调 Promise 风格的 play/pause/stop/release
+  // ============================================================================
+
+  public startPlayer(url: string, cb: (err: string | null) => void): void {
+    this.play(url)
+      .then(() => cb(null))
+      .catch((e: Error) => cb(this.errToString(e)));
+  }
+
+  public stopPlayer(cb: (err: string | null) => void): void {
+    this.stop()
+      .then(() => cb(null))
+      .catch((e: Error) => cb(this.errToString(e)));
+  }
+
+  public releasePlayer(cb: (err: string | null) => void): void {
+    this.release()
+      .then(() => cb(null))
+      .catch((e: Error) => cb(this.errToString(e)));
+  }
+
+  public pausePlayer(cb: (err: string | null) => void): void {
+    this.pause()
+      .then(() => cb(null))
+      .catch((e: Error) => cb(this.errToString(e)));
+  }
+
+  public resumePlayer(cb: (err: string | null) => void): void {
+    this.resume()
+      .then(() => cb(null))
+      .catch((e: Error) => cb(this.errToString(e)));
+  }
+
+  public getPlayerStatus(
+    cb: (
+      err: string | null,
+      playing: boolean,
+      currentTimeMs: number,
+      durationMs: number,
+      finished: boolean
+    ) => void
+  ): void {
+    try {
+      if (!this.player) {
+        cb(null, false, 0, 0, false);
+        return;
+      }
+      const currentTimeMs: number = Math.max(0, Math.floor(this.player.currentTime));
+      const durationMs: number = Math.max(0, Math.floor(this.player.duration));
+      const finished = this.currentState === 'completed';
+      cb(null, this.isPlaying === true, currentTimeMs, durationMs, finished);
+    } catch (e) {
+      cb(this.errToString(e as Error), false, 0, 0, false);
+    }
+  }
+
   /**
    * 暂停播放
    */
@@ -139,7 +210,7 @@ export class HarmonyAudioModule extends AnyThreadTurboModule {
   public async release(): Promise<void> {
     try {
       console.log(TAG, 'release() called');
-      await this.releasePlayer();
+      await this.releasePlayerInternal();
     } catch (error) {
       console.error(TAG, 'release() error:', error);
       return Promise.reject(new Error('Release failed'));
@@ -154,9 +225,26 @@ export class HarmonyAudioModule extends AnyThreadTurboModule {
   }
 
   /**
+   * 恢复播放（内部使用；JS 侧通过 resumePlayer 调用）
+   */
+  public async resume(): Promise<void> {
+    try {
+      if (this.player) {
+        await this.player.play();
+        this.isPlaying = true;
+      } else if (this.currentUrl) {
+        await this.play(this.currentUrl);
+      }
+    } catch (error) {
+      console.error(TAG, 'resume() error:', error);
+      return Promise.reject(new Error('Resume failed'));
+    }
+  }
+
+  /**
    * 内部方法：释放播放器
    */
-  private async releasePlayer(): Promise<void> {
+  private async releasePlayerInternal(): Promise<void> {
     if (this.player) {
       try {
         await this.player.release();

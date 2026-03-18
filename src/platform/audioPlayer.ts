@@ -19,14 +19,22 @@ const FileSystem: any = (Platform.OS === 'ios' || Platform.OS === 'android') ? r
 // HarmonyOS 原生模块类型（与 harmony/entry/src/main/ets/audio/AudioTurboModule.ts 对齐）
 // ============================================================================
 type HarmonyNativeAudio = {
-  startPlayer: (url: string, cb: (err: string | null) => void) => void;
-  stopPlayer: (cb: (err: string | null) => void) => void;
-  releasePlayer: (cb: (err: string | null) => void) => void;
+  // callback 风格（历史接口 / shims/expo-audio.js 使用）
+  startPlayer?: (url: string, cb: (err: string | null) => void) => void;
+  stopPlayer?: (cb: (err: string | null) => void) => void;
+  releasePlayer?: (cb: (err: string | null) => void) => void;
   pausePlayer?: (cb: (err: string | null) => void) => void;
   resumePlayer?: (cb: (err: string | null) => void) => void;
-  getPlayerStatus: (
+  getPlayerStatus?: (
     cb: (err: string | null, playing: boolean, currentTimeMs: number, durationMs: number, finished: boolean) => void
   ) => void;
+
+  // Promise 风格（当前 ETS 模块也提供）
+  play?: (url: string) => Promise<void>;
+  pause?: () => Promise<void>;
+  stop?: () => Promise<void>;
+  release?: () => Promise<void>;
+  getState?: () => string;
 };
 
 // ============================================================================
@@ -347,9 +355,15 @@ function createHarmonyPlayer(): AudioPlayer {
           });
           setState('playing');
         } else {
-          await new Promise<void>((resolve, reject) => {
-            native.startPlayer(finalUrl, (err: string | null) => (err ? reject(new Error(err)) : resolve()));
-          });
+          if (typeof native.startPlayer === 'function') {
+            await new Promise<void>((resolve, reject) => {
+              native.startPlayer?.(finalUrl, (err: string | null) => (err ? reject(new Error(err)) : resolve()));
+            });
+          } else if (typeof native.play === 'function') {
+            await native.play(finalUrl);
+          } else {
+            throw new Error('Harmony native audio does not implement startPlayer/play');
+          }
           setState('playing');
           currentUrl = finalUrl;
         }
@@ -358,14 +372,23 @@ function createHarmonyPlayer(): AudioPlayer {
         cleanup();
         checkInterval = setInterval(() => {
           try {
-            // 兼容现有 TurboModule：getPlayerStatus(err, playing, currentTimeMs, durationMs, finished)
-            native.getPlayerStatus((_: string | null, playing: boolean, _ct: number, _dur: number, finished: boolean) => {
-              if (!playing && finished) {
+            if (typeof native.getPlayerStatus === 'function') {
+              // 兼容 callback 风格：getPlayerStatus(err, playing, currentTimeMs, durationMs, finished)
+              native.getPlayerStatus((_: string | null, playing: boolean, _ct: number, _dur: number, finished: boolean) => {
+                if (!playing && finished) {
+                  cleanup();
+                  setState('stopped');
+                  completeCallback?.();
+                }
+              });
+            } else if (typeof native.getState === 'function') {
+              const s = native.getState();
+              if (s === 'completed') {
                 cleanup();
                 setState('stopped');
                 completeCallback?.();
               }
-            });
+            }
           } catch (e) {
             console.error('[HarmonyPlayer] Error checking state:', e);
           }
@@ -385,8 +408,14 @@ function createHarmonyPlayer(): AudioPlayer {
             await new Promise<void>((resolve, reject) => {
               native.pausePlayer?.((err: string | null) => (err ? reject(new Error(err)) : resolve()));
             });
+          } else if (typeof native.pause === 'function') {
+            await native.pause();
           } else {
             await new Promise<void>((resolve, reject) => {
+              if (typeof native.stopPlayer !== 'function') {
+                reject(new Error('Harmony native audio does not implement pause/stopPlayer'));
+                return;
+              }
               native.stopPlayer((err: string | null) => (err ? reject(new Error(err)) : resolve()));
             });
           }
@@ -400,12 +429,21 @@ function createHarmonyPlayer(): AudioPlayer {
     async stop() {
       try {
         cleanup();
-        await new Promise<void>((resolve, reject) => {
-          native.stopPlayer((err: string | null) => (err ? reject(new Error(err)) : resolve()));
-        });
-        await new Promise<void>((resolve, reject) => {
-          native.releasePlayer((err: string | null) => (err ? reject(new Error(err)) : resolve()));
-        });
+        if (typeof native.stopPlayer === 'function') {
+          await new Promise<void>((resolve, reject) => {
+            native.stopPlayer?.((err: string | null) => (err ? reject(new Error(err)) : resolve()));
+          });
+        } else if (typeof native.stop === 'function') {
+          await native.stop();
+        }
+
+        if (typeof native.releasePlayer === 'function') {
+          await new Promise<void>((resolve, reject) => {
+            native.releasePlayer?.((err: string | null) => (err ? reject(new Error(err)) : resolve()));
+          });
+        } else if (typeof native.release === 'function') {
+          await native.release();
+        }
         setState('stopped');
         currentUrl = null;
       } catch (error) {

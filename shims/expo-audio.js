@@ -167,28 +167,51 @@ function createAudioPlayer(url) {
 
   function pollStatus() {
     if (_destroyed || !NativeAudio) return;
-    NativeAudio.getPlayerStatus(function (_err, playing, currentTimeMs, durationMs, finished) {
-      if (_destroyed) return;
-      _playing = playing;
-      _currentTime = (currentTimeMs || 0) / 1000;
-      _duration = (durationMs || 0) / 1000;
+    if (typeof NativeAudio.getPlayerStatus === 'function') {
+      NativeAudio.getPlayerStatus(function (_err, playing, currentTimeMs, durationMs, finished) {
+        if (_destroyed) return;
+        _playing = playing;
+        _currentTime = (currentTimeMs || 0) / 1000;
+        _duration = (durationMs || 0) / 1000;
 
-      if (finished) {
-        var cbs = _listeners['playbackStatusUpdate'];
-        if (cbs) {
-          cbs.forEach(function (cb) {
-            try {
-              cb({ didJustFinish: true, playing: false, currentTime: _currentTime });
-            } catch (_) {}
-          });
+        if (finished) {
+          var cbs = _listeners['playbackStatusUpdate'];
+          if (cbs) {
+            cbs.forEach(function (cb) {
+              try {
+                cb({ didJustFinish: true, playing: false, currentTime: _currentTime });
+              } catch (_) {}
+            });
+          }
         }
-      }
-    });
+      });
+    } else if (typeof NativeAudio.getState === 'function') {
+      try {
+        var s = NativeAudio.getState();
+        _playing = s === 'playing';
+        if (s === 'completed') {
+          var cbs2 = _listeners['playbackStatusUpdate'];
+          if (cbs2) {
+            cbs2.forEach(function (cb2) {
+              try {
+                cb2({ didJustFinish: true, playing: false, currentTime: _currentTime });
+              } catch (_) {}
+            });
+          }
+        }
+      } catch (_) {}
+    }
     _pollTimer = setTimeout(pollStatus, 120);
   }
 
   if (NativeAudio) {
-    NativeAudio.startPlayer(url, function () {});
+    if (typeof NativeAudio.startPlayer === 'function') {
+      NativeAudio.startPlayer(url, function () {});
+    } else if (typeof NativeAudio.play === 'function') {
+      try {
+        NativeAudio.play(url);
+      } catch (_) {}
+    }
   }
   pollStatus();
 
@@ -199,7 +222,13 @@ function createAudioPlayer(url) {
 
     stop: function () {
       _playing = false;
-      if (NativeAudio) NativeAudio.stopPlayer(function () {});
+      if (!NativeAudio) return;
+      if (typeof NativeAudio.stopPlayer === 'function') NativeAudio.stopPlayer(function () {});
+      else if (typeof NativeAudio.stop === 'function') {
+        try {
+          NativeAudio.stop();
+        } catch (_) {}
+      }
     },
 
     remove: function () {
@@ -209,7 +238,13 @@ function createAudioPlayer(url) {
         clearTimeout(_pollTimer);
         _pollTimer = null;
       }
-      if (NativeAudio) NativeAudio.releasePlayer(function () {});
+      if (!NativeAudio) return;
+      if (typeof NativeAudio.releasePlayer === 'function') NativeAudio.releasePlayer(function () {});
+      else if (typeof NativeAudio.release === 'function') {
+        try {
+          NativeAudio.release();
+        } catch (_) {}
+      }
     },
 
     get playing() {
