@@ -119,6 +119,7 @@ export const biStyles = StyleSheet.create({
   },
   searchInput: {
     marginTop: 12,
+    height: 44,
     paddingHorizontal: 12,
     paddingVertical: 10,
     backgroundColor: Theme.bgPage,

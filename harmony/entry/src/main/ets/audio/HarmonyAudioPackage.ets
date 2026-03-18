@@ -1,24 +1,24 @@
 /**
- * HarmonyAudioModule 的 RNPackage 注册。
+ * HarmonyAudioPackage - 注册音频模块
  */
 import { RNPackage, AnyThreadTurboModuleFactory } from '@rnoh/react-native-openharmony/ts';
 import type { AnyThreadTurboModule, AnyThreadTurboModuleContext } from '@rnoh/react-native-openharmony/ts';
-import { AudioTurboModule } from './AudioTurboModule';
+import { HarmonyAudioModule } from './HarmonyAudioModule';
 
 class AudioTurboModuleFactory extends AnyThreadTurboModuleFactory {
   createTurboModule(name: string): AnyThreadTurboModule | null {
-    if (name === AudioTurboModule.NAME) {
-      return new AudioTurboModule(this.ctx);
+    if (name === HarmonyAudioModule.NAME) {
+      return new HarmonyAudioModule(this.ctx);
     }
     return null;
   }
 
   hasTurboModule(name: string): boolean {
-    return name === AudioTurboModule.NAME;
+    return name === HarmonyAudioModule.NAME;
   }
 }
 
-export class AudioPackage extends RNPackage {
+export class HarmonyAudioPackage extends RNPackage {
   createAnyThreadTurboModuleFactory(ctx: AnyThreadTurboModuleContext): AnyThreadTurboModuleFactory {
     return new AudioTurboModuleFactory(ctx);
   }

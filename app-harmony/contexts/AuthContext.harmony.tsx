@@ -168,6 +168,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       userId: payload.userId,
     });
     setIsLoggedIn(true);
+    // 登录成功后清除旧的 IM 缓存，确保消息列表重新加载（与 iOS/Android 一致）
+    import('@/src/services/im/imCache')
+      .then((m) => m.clearImCache())
+      .catch(() => {});
+    import('@/src/services/im/rocketChat')
+      .then((m) => m.clearRcTokenCache())
+      .catch(() => {});
     // 登录成功后拉取后端推送偏好，覆盖本地，保证多端一致
     import('@/src/utils/pushPreferences')
       .then((m) => m.getPushPreferences())
@@ -176,9 +183,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     import('@/src/utils/notificationSetup.harmony')
       .then((m) => m.registerForPushNotificationsAsync())
       .catch(() => {});
+    // 启动会话监控（单设备登录）
+    import('@/src/utils/sessionMonitor')
+      .then((m) => m.startSessionMonitor())
+      .catch(() => {});
   }, []);
 
   const logout = useCallback(async () => {
+    // 停止会话监控
+    import('@/src/utils/sessionMonitor')
+      .then((m) => m.stopSessionMonitor())
+      .catch(() => {});
     await clearAuth();
     await clearUserProfile();
     setIsLoggedIn(false);

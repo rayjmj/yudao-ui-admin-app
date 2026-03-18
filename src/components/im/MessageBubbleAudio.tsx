@@ -18,6 +18,7 @@ export type MessageBubbleAudioProps = {
   voicePlayFrame: number;
   getRcFileUrl: (path?: string) => string;
   playAudio: (url: string, msgId?: string) => void;
+  stopAudio: () => void;
   multiSelectMode: boolean;
   toggleSelect: () => void;
   onLongPress: (e?: { nativeEvent?: { pageX?: number; pageY?: number; locationX?: number; locationY?: number } }) => void;
@@ -37,6 +38,7 @@ export function MessageBubbleAudio({
   voicePlayFrame,
   getRcFileUrl,
   playAudio,
+  stopAudio,
   multiSelectMode,
   toggleSelect,
   onLongPress,
@@ -72,7 +74,17 @@ export function MessageBubbleAudio({
                 { backgroundColor: self ? VOICE_BUBBLE_SELF_COLOR : VOICE_BUBBLE_OTHER_COLOR },
                 { width: bubbleWidth, maxWidth: BUBBLE_MAX_W_STYLE },
               ]}
-              onPress={multiSelectMode ? toggleSelect : () => !playing && playAudio(att.audio_url!, item._id)}
+              onPress={
+                multiSelectMode
+                  ? toggleSelect
+                  : () => {
+                      if (playing) {
+                        stopAudio();
+                      } else {
+                        playAudio(att.audio_url!, item._id);
+                      }
+                    }
+              }
               onLongPress={onLongPress}
               delayLongPress={400}
             >

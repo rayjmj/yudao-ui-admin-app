@@ -1,26 +1,25 @@
 /**
  * 会议室日期选择器：日期列表、选中、滚动
  */
-import { useState, useMemo, useEffect, useRef } from 'react';
-import { Dimensions } from 'react-native';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { rpx } from '@/constants/theme';
 import { getTodayStr, getDateStr } from '@/src/features/meeting/roomListUtils';
 import type { FlatList } from 'react-native';
 
-const screenWidth = Dimensions.get('window').width;
 const monthPanelWidth = rpx(120);
 const horizontalPadding = rpx(24) * 2;
-const availableWidth = screenWidth - monthPanelWidth - horizontalPadding;
-export const DATE_COLUMN_WIDTH = availableWidth / 7;
 
 export function useMeetingDatePicker() {
   const { t } = useTranslation();
+  const { width: screenWidth } = useWindowDimensions();
+  const dateColumnWidth = (screenWidth - monthPanelWidth - horizontalPadding) / 7;
   const todayStr = getTodayStr();
-  const [selectedDate, setSelectedDate] = useState(() => getTodayStr());
-  const [visibleDate, setVisibleDate] = useState(() => getTodayStr());
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [visibleDate, setVisibleDate] = useState(todayStr);
   const flatListRef = useRef<FlatList<any>>(null);
-  const isInitialMount = useRef(true);
 
   const weekdays = useMemo(
     () => [
@@ -66,23 +65,31 @@ export function useMeetingDatePicker() {
     [allDates, selectedDate]
   );
 
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      setVisibleDate(selectedDate);
-      return;
-    }
-    if (selectedIndex >= 0 && flatListRef.current) {
-      setVisibleDate(selectedDate);
-      setTimeout(() => {
-        flatListRef.current?.scrollToIndex({
-          index: selectedIndex,
-          animated: true,
-          viewPosition: 0.5,
-        });
-      }, 100);
-    }
-  }, [selectedIndex, selectedDate]);
+  // 页面获得焦点时，确保滚动到选中日期（处理从详情页返回的情况）
+  const isFirstFocus = useRef(true);
+  const selectedIndexRef = useRef(selectedIndex);
+  const dateColumnWidthRef = useRef(dateColumnWidth);
+
+  selectedIndexRef.current = selectedIndex;
+  dateColumnWidthRef.current = dateColumnWidth;
+
+  useAppFocusEffect(
+    useCallback(() => {
+      if (isFirstFocus.current) {
+        isFirstFocus.current = false;
+        return;
+      }
+      if (selectedIndexRef.current >= 0 && dateColumnWidthRef.current > 0) {
+        setTimeout(() => {
+          flatListRef.current?.scrollToIndex({
+            index: selectedIndexRef.current,
+            animated: false,
+            viewPosition: 0,
+          });
+        }, 100);
+      }
+    }, [])
+  );
 
   const monthYear = useMemo(() => {
     const d = new Date(visibleDate);
@@ -110,7 +117,7 @@ export function useMeetingDatePicker() {
     allDates,
     weekdays,
     monthYear,
-    dateColumnWidth: DATE_COLUMN_WIDTH,
+    dateColumnWidth,
     flatListRef,
     selectedIndex,
     onViewableItemsChanged,

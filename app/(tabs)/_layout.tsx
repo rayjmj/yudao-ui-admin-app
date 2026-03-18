@@ -30,7 +30,6 @@ export default function TabLayout() {
   const { t, i18n } = useTranslation();
   const colorScheme = useColorScheme();
   const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
-  const canAccessDataEase = hasDataEaseAccess();
   /** 显式订阅语言切换，鸿蒙端有时 useTranslation 不触发 Tab 重渲染，用此 state 强制 Tabs remount */
   const [localeKey, setLocaleKey] = useState(() => i18n.language);
   useEffect(() => {
@@ -65,13 +64,13 @@ export default function TabLayout() {
               ...headerStyle,
               tabBarActiveTintColor: Colors[(colorScheme ?? 'light') as keyof typeof Colors].tint,
             }}
-            initialRouteName={canAccessDataEase ? 'bi' : 'message'}
+            // 默认先进入 index，由 index 基于后端 DataEase 报表入口异步重定向到 BI 或消息
+            initialRouteName="index"
           >
           <Tabs.Screen name="index" options={{ href: null }} />
           <Tabs.Screen
             name="bi"
             options={{
-              href: canAccessDataEase ? undefined : null,
               title: t('tabs.bi'),
               tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="bar-chart" color={color} />,
             }}

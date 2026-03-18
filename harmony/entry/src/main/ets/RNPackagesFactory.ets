@@ -7,7 +7,7 @@ import { NetInfoPackage } from '@react-native-oh-tpl/netinfo/ts';
 import { SafeAreaViewPackage } from '@react-native-oh-tpl/react-native-safe-area-context/ts';
 import { WebViewPackage } from '@react-native-oh-tpl/react-native-webview/ts';
 import { ImagePickerViewPackage } from '@react-native-oh-tpl/react-native-image-picker/ts';
-import { AudioPackage } from './audio/AudioPackage';
+import { HarmonyAudioPackage } from './audio/HarmonyAudioPackage';
 import { HuaweiPushPackage } from './huaweiPush/HuaweiPushPackage';
 import { MeetingPackage } from './meeting/MeetingPackage';
 
@@ -18,7 +18,7 @@ export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
     new SafeAreaViewPackage(ctx),
     new WebViewPackage(ctx),
     new ImagePickerViewPackage(ctx),
-    new AudioPackage(ctx),
+    new HarmonyAudioPackage(ctx),
     new HuaweiPushPackage(ctx),
     new MeetingPackage(ctx),
   ];

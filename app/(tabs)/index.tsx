@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useAppRouter } from '@/src/platform/useAppRouter';
-import { hasDataEaseAccess } from '@/src/services/dataease';
+import { hasDataEaseAccessByEntryList } from '@/src/services/dataease';
 
 /**
  * (tabs) 默认入口：按 BI 访问权限重定向
@@ -8,7 +8,15 @@ import { hasDataEaseAccess } from '@/src/services/dataease';
 export default function TabsIndex() {
   const router = useAppRouter();
   useEffect(() => {
-    router.replace(hasDataEaseAccess() ? '/(tabs)/bi' : '/(tabs)/message');
+    let cancelled = false;
+    (async () => {
+      const canAccess = await hasDataEaseAccessByEntryList();
+      if (cancelled) return;
+      router.replace(canAccess ? '/(tabs)/bi' : '/(tabs)/message');
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
   return null;
 }

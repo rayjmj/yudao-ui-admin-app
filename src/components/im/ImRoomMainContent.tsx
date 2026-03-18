@@ -127,6 +127,7 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
     msgMeasureRef,
     nameMapRef,
     playAudio,
+    stopAudio,
   } = props;
 
   const { width: winW, height: winH } = useWindowDimensions();
@@ -164,6 +165,7 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
         onToggleSelect={handleToggleSelect}
         setPreviewUrl={setPreviewUrl}
         playAudio={playAudio}
+        stopAudio={stopAudio}
       />
     ),
     [

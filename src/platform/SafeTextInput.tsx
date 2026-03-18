@@ -85,7 +85,6 @@ SafeTextInput.displayName = 'SafeTextInput';
 
 const styles = StyleSheet.create({
   placeholder: {
-    flex: 1,
     minWidth: 0,
     minHeight: 36,
     justifyContent: 'center',

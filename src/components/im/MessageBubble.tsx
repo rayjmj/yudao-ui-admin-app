@@ -43,6 +43,7 @@ export interface MessageBubbleProps {
   onToggleSelect: (msgId: string) => void;
   setPreviewUrl: (url: string | null) => void;
   playAudio: (url: string, msgId?: string) => void;
+  stopAudio: () => void;
 }
 
 export function MessageBubble(props: MessageBubbleProps) {
@@ -76,6 +77,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     onToggleSelect,
     setPreviewUrl,
     playAudio,
+    stopAudio,
   } = props;
 
   const showTime = needTimeDivider(messages, index);
@@ -212,6 +214,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             voicePlayFrame={voicePlayFrame}
             getRcFileUrl={getRcFileUrl}
             playAudio={playAudio}
+            stopAudio={stopAudio}
             multiSelectMode={multiSelectMode}
             toggleSelect={toggleSelect}
             onLongPress={handleMsgLongPress}

@@ -60,6 +60,10 @@ module.exports = (config) => {
         NSLocationAlwaysUsageDescription: '需要获取您的位置信息用于考勤打卡',
         NSCameraUsageDescription: '需要使用相机进行拍照打卡',
         NSPhotoLibraryUsageDescription: '需要访问相册用于上传打卡照片',
+        // 允许 HTTP（非 HTTPS）资源加载，保证本地开发下 http 音频可以在 iOS 播放
+        NSAppTransportSecurity: {
+          NSAllowsArbitraryLoads: true,
+        },
       },
     },
     android: {

@@ -20,6 +20,9 @@ export type LoginParams = {
   username: string;
   password: string;
   captchaVerification?: string;
+  deviceId?: string;
+  deviceName?: string;
+  deviceType?: string;
 };
 
 /** 发送短信验证码：scene 21 表示登录 */
@@ -44,13 +47,25 @@ export async function sendSmsCode(mobile: string, scene: number = 21): Promise<v
   }
 }
 
-export type SmsLoginParams = { mobile: string; code: string };
+export type SmsLoginParams = {
+  mobile: string;
+  code: string;
+  deviceId?: string;
+  deviceName?: string;
+  deviceType?: string;
+};
 
 export async function smsLogin(params: SmsLoginParams): Promise<LoginResult> {
   const res = await fetch(SMS_LOGIN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mobile: params.mobile.trim(), code: params.code.trim() }),
+    body: JSON.stringify({
+      mobile: params.mobile.trim(),
+      code: params.code.trim(),
+      deviceId: params.deviceId,
+      deviceName: params.deviceName,
+      deviceType: params.deviceType,
+    }),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`请求失败 (HTTP ${res.status})`);
@@ -120,12 +135,15 @@ export async function getSocialClientConfig(
 export async function socialLogin(
   type: number,
   code: string,
-  state: string
+  state: string,
+  deviceId?: string,
+  deviceName?: string,
+  deviceType?: string
 ): Promise<LoginResult> {
   const res = await fetch(SOCIAL_LOGIN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type, code, state }),
+    body: JSON.stringify({ type, code, state, deviceId, deviceName, deviceType }),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`请求失败 (HTTP ${res.status})`);
@@ -206,6 +224,9 @@ export async function login(params: LoginParams): Promise<LoginResult> {
     username: params.username.trim(),
     password: params.password,
     captchaVerification: params.captchaVerification ?? '',
+    deviceId: params.deviceId,
+    deviceName: params.deviceName,
+    deviceType: params.deviceType,
   };
 
   const res = await fetch(LOGIN_URL, {

@@ -12,7 +12,10 @@
   },
   "scripts": {
     "start": "react-native start",
-    "codegen": "react-native codegen-harmony --cpp-output-path ./harmony/entry/src/main/cpp/generated --rnoh-module-path ./harmony/entry/oh_modules/@rnoh/react-native-openharmony"
+    "codegen": "react-native codegen-harmony --cpp-output-path ./harmony/entry/src/main/cpp/generated --rnoh-module-path ./harmony/entry/oh_modules/@rnoh/react-native-openharmony",
+    "harmony:setup-ip": "bash scripts/get-local-ip.sh",
+    "harmony:clean": "bash scripts/clean-harmony.sh",
+    "prestart": "npm run harmony:setup-ip"
   },
   "dependencies": {
     "react": "18.2.0",
@@ -43,6 +46,7 @@
     "@react-native-oh-tpl/react-native-splash-screen": "3.3.0-0.0.2",
     "@react-native-oh-tpl/react-native-popover-view": "5.1.7-0.0.2",
     "@react-native-oh-tpl/react-native-svg": "15.0.1-rc.11",
+    "@react-native-oh-tpl/react-native-device-info": "11.1.0-0.0.3",
     "@expo/vector-icons": "^14.0.4",
     "expo-font": "~12.0.9",
     "@fortawesome/react-native-fontawesome": "^0.3.2",

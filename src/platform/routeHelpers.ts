@@ -384,6 +384,16 @@ export function executeHarmonyReplace(
     } catch { /* auth state change will handle navigation */ }
     return;
   }
+  if (path.startsWith('/meeting/online-detail')) {
+    const id = merged.id ?? getIdFromPath(path);
+    const { StackActions } = require('@react-navigation/native');
+    try {
+      navigation.dispatch(StackActions.replace('meeting-online-detail', { id: id ?? '', ...merged }));
+    } catch {
+      navigation.navigate('meeting-online-detail', { id: id ?? '', ...merged });
+    }
+    return;
+  }
   const name = path.replace(/^\//, '').split('/')[0];
   try {
     if (typeof navigation.replace === 'function') navigation.replace(name);

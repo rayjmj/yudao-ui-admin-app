@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import SafeTextInput from '@/src/platform/SafeTextInput';
+import { IconFA } from '@/src/platform/IconFA';
 import { Theme } from '@/constants/theme';
 import type { DataEaseEntryItem } from '@/src/services/dataease';
 import { biStyles } from '@/src/features/bi/biStyles';
@@ -64,6 +65,7 @@ export function BiReportSheet({
             value={searchQuery}
             onChangeText={onSearchChange}
           />
+          <View style={{ flex: 1, marginTop: 12 }}>
           {entryListLoading ? (
             <View style={biStyles.sheetLoading}>
               <ActivityIndicator size="small" color={Theme.primary} />
@@ -92,11 +94,14 @@ export function BiReportSheet({
                   onPress={() => onSelectEntry(item)}
                 >
                   <Text style={biStyles.sheetItemText}>{item.name}</Text>
-                  {selected?.dvId === item.dvId && <Text style={biStyles.sheetItemCheck}>✓</Text>}
+                  {selected?.dvId === item.dvId && (
+                    <IconFA name="check" size={16} color={Theme.primary} style={{ marginLeft: 8 }} />
+                  )}
                 </Pressable>
               )}
             />
           )}
+          </View>
           {!entryListLoading && filteredList.length > 0 && (
             <Text style={biStyles.sheetFooter}>{t('bi.totalCount', { count: filteredList.length })}</Text>
           )}

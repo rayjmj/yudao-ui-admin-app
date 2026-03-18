@@ -81,8 +81,8 @@ export default function MeetingRoomListScreen() {
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={MeetingRoomListStyles.rightBtn}
           >
-            <Text style={[MeetingRoomListStyles.rightText, { color: TAB_ACTIVE_COLOR }]}>
-              {activeTab === 'room' ? t('meeting.myBookings') : t('im.createMeeting')}
+            <Text style={[activeTab === 'room' ? MeetingRoomListStyles.rightText : MeetingRoomListStyles.rightTextPlus, { color: TAB_ACTIVE_COLOR }]} numberOfLines={1}>
+              {activeTab === 'room' ? t('meeting.myBookings') : '+'}
             </Text>
           </TouchableOpacity>
         </View>

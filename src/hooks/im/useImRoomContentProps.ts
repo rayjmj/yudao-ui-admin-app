@@ -236,6 +236,7 @@ export function useImRoomContentProps({
     handleVoicePressIn,
     handleVoicePressOut,
     playAudio,
+    stopAudio,
     playingUrl,
     voicePlayFrame,
     voiceDurationMap,
@@ -370,7 +371,7 @@ export function useImRoomContentProps({
     menuRenderedHeight, setMenuRenderedHeight, voiceTranscriptionMap, handleCopy, handleForward, handleDelete, handleQuote,
     handleMultiSelect, handleRecall, handleVoiceToText, handleCancelVoiceToText, closeMenu, editMsg, editText, setEditMsg, setEditText,
     handleEditConfirm, sending, endedCallIds, getRcFileUrl, getRcImageSource, handleReEdit, handleJoinGroupCall, handleMsgLongPress,
-    handleToggleSelect, playingUrl, voiceDurationMap, voicePlayFrame, readReceiptMap, msgMeasureRef, nameMapRef, playAudio,
+    handleToggleSelect, playingUrl, voiceDurationMap, voicePlayFrame, readReceiptMap, msgMeasureRef, nameMapRef, playAudio, stopAudio,
   });
   return { invalid: false, ...contentProps };
 }

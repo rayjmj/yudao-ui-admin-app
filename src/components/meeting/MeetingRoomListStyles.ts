@@ -35,8 +35,9 @@ export const MeetingRoomListStyles = StyleSheet.create({
     fontWeight: '600',
     color: Theme.textPrimary,
   },
-  rightBtn: { paddingHorizontal: 8, justifyContent: 'center', zIndex: 10 },
-  rightText: { fontSize: 14 },
+  rightBtn: { paddingHorizontal: 8, justifyContent: 'center', zIndex: 10, maxWidth: 110 },
+  rightText: { fontSize: 14, textAlign: 'right' },
+  rightTextPlus: { fontSize: 28, textAlign: 'right', lineHeight: 32 },
   tabBar: {
     flexDirection: 'row',
     paddingHorizontal: 20,

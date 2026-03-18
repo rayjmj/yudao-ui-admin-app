@@ -3,5 +3,23 @@
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",
     "source.sortMembers": "explicit"
-  }
+  },
+  "i18n-ally.localesPaths": [
+    "src/i18n",
+    "src/locales",
+    "ios/Pods/ReactNativeDependencies/Headers/folly/lang",
+    "ios/Pods/Headers/Private/ReactNativeDependencies/folly/lang",
+    "ios/Pods/Headers/Public/ReactNativeDependencies/folly/lang",
+    "ios/Pods/ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/Headers/folly/lang",
+    "harmony/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/locale",
+    "harmony/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/folly/folly/lang",
+    "harmony/entry/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/locale",
+    "harmony/entry/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/folly/folly/lang",
+    "harmony/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/locale/include/boost/locale",
+    "harmony/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/locale/src/boost/locale",
+    "harmony/entry/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/locale/include/boost/locale",
+    "harmony/entry/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/locale/src/boost/locale",
+    "harmony/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/predef/include/boost/predef/language",
+    "harmony/entry/oh_modules/@rnoh/react-native-openharmony/src/main/cpp/third-party/boost/libs/predef/include/boost/predef/language"
+  ]
 }

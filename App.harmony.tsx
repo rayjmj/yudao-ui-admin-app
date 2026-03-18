@@ -27,8 +27,7 @@ import { IncomingCallProvider } from './src/contexts/IncomingCallContext';
 import { MeetingFloatingOverlay } from './src/components/MeetingFloatingOverlay';
 import { MeetingConflictOverlay } from './src/components/MeetingConflictOverlay';
 import { HarmonyCallRejectListener } from './src/components/HarmonyCallRejectListener';
-
-initI18n();
+import { SessionKickedListener } from './src/components/SessionKickedListener';
 
 const navigationRef = createNavigationContainerRef();
 
@@ -92,6 +91,7 @@ function AppInner() {
       <MeetingProvider>
         <View style={{ flex: 1, position: 'relative' }}>
           <HarmonyCallRejectListener />
+          <SessionKickedListener />
           <IncomingCallProvider>
           <CloudUploadProvider>
             <SidebarProvider>

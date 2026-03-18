@@ -27,6 +27,28 @@ export interface DataEaseAuthorizeUrlResp {
   nonce?: string;
 }
 
+/** 基于是否有「报表中心」仪表板入口判断是否具备移动端 DataEase 访问权限。
+ *
+ *  注意：`/system/dataease/entry/list` 会同时返回「数据大屏」与「报表中心」的入口，
+ *  其中通常用 busiFlag 区分：
+ *    - 'dashboard'：报表中心中的仪表板（适合手机端查看）
+ *    - 'dataV'    ：数据大屏（大屏分辨率，不适合手机端）
+ *
+ *  由于手机端受分辨率限制，只允许查看「报表中心」里的内容，因此这里仅当存在
+ *  busiFlag === 'dashboard' 的入口时，才认为具备 DataEase 访问能力。
+ */
+export async function hasDataEaseAccessByEntryList(): Promise<boolean> {
+  try {
+    const list = await getDataEaseEntryList();
+    if (!Array.isArray(list) || list.length === 0) return false;
+    // 仅统计报表中心（dashboard）类型的入口
+    return list.some((item) => (item?.busiFlag ?? '') === 'dashboard');
+  } catch {
+    // 后端不可用或接口报错时，保守起见视为无访问权限，避免误暴露 BI 入口
+    return false;
+  }
+}
+
 function parseRoleIds(raw: string | undefined): number[] {
   if (!raw) return [];
   return raw

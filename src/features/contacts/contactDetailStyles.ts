@@ -56,7 +56,7 @@ export const contactDetailStyles = StyleSheet.create({
     borderBottomColor: Theme.border,
   },
   infoIcon: { marginRight: rpx(16), width: rpx(36), textAlign: 'center' },
-  infoLabel: { fontSize: rpx(28), color: Theme.textSecondary, width: rpx(120) },
+  infoLabel: { fontSize: rpx(28), color: Theme.textSecondary, minWidth: rpx(160), marginRight: rpx(16) },
   infoValue: {
     flex: 1,
     fontSize: rpx(28),

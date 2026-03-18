@@ -56,6 +56,13 @@ target 'App' do
     :privacy_file_aggregation_enabled => podfile_properties['apple.privacyManifestAggregationEnabled'] != 'false',
   )
 
+  # SDWebImageAVIFCoder 0.11.x 依赖 libavif 0.11.x 的 API（Conversion.m 中 avifReformatState 字段）
+  # ExpoImage 默认会引入 libavif/*，这里统一锁定到 0.11.1，避免与 coder 版本不匹配导致编译失败
+  pod 'libavif', '0.11.1'
+  pod 'libavif/core', '0.11.1'
+  pod 'libavif/libdav1d', '0.11.1'
+  pod 'libavif/libaom', '0.11.1'
+
   post_install do |installer|
     react_native_post_install(
       installer,
@@ -63,5 +70,13 @@ target 'App' do
       :mac_catalyst_enabled => false,
       :ccache_enabled => ccache_enabled?(podfile_properties),
     )
+
+    # 统一提升 Pods 的 iOS deployment target，避免 Xcode 15+ 警告/潜在编译问题
+    deployment_target = podfile_properties['ios.deploymentTarget'] || '15.1'
+    installer.pods_project.targets.each do |t|
+      t.build_configurations.each do |bc|
+        bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = deployment_target
+      end
+    end
   end
 end

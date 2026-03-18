@@ -21,6 +21,9 @@ import { formatFullMobile } from '@/src/features/auth/loginUtils';
 import { CODE_COOLDOWN_SECONDS } from '@/src/features/auth/loginConstants';
 import type { UseLoginFormReturn } from './useLoginForm';
 
+import { getDeviceInfo } from '@/src/utils/deviceId';
+import { startSessionMonitor } from '@/src/utils/sessionMonitor';
+
 async function postLoginSuccess(replace: (path: string) => void) {
   try {
     const profile = await getUserProfile();
@@ -74,13 +77,16 @@ export function useLoginSubmit(
     const doSocialLogin = async () => {
       setLoading(true);
       try {
-        const res = await socialLogin(SOCIAL_TYPE_WECHAT_OPEN, code, state);
+        const deviceInfo = await getDeviceInfo();
+        const res = await socialLogin(SOCIAL_TYPE_WECHAT_OPEN, code, state,
+          deviceInfo.deviceId, deviceInfo.deviceName, deviceInfo.deviceType);
         await saveAuth({
           accessToken: res.accessToken,
           refreshToken: res.refreshToken,
           tenantId: res.tenantId,
           userId: res.userId,
         });
+        startSessionMonitor();
         await postLoginSuccess((path) => form.router.replace(path));
       } catch (e) {
         Alert.alert(
@@ -108,13 +114,15 @@ export function useLoginSubmit(
     form.submittingRef.current = true;
     setLoading(true);
     try {
-      const res = await login({ username: u, password: form.password });
+      const deviceInfo = await getDeviceInfo();
+      const res = await login({ username: u, password: form.password, ...deviceInfo });
       await saveAuth({
         accessToken: res.accessToken,
         refreshToken: res.refreshToken,
         tenantId: res.tenantId,
         userId: res.userId,
       });
+      startSessionMonitor();
       await postLoginSuccess((path) => form.router.replace(path));
     } catch (e) {
       const raw = e instanceof Error ? e.message : form.t('login.failed');
@@ -175,13 +183,15 @@ export function useLoginSubmit(
     form.submittingRef.current = true;
     setLoading(true);
     try {
-      const res = await smsLogin({ mobile: mobileStr, code: form.code.trim() });
+      const deviceInfo = await getDeviceInfo();
+      const res = await smsLogin({ mobile: mobileStr, code: form.code.trim(), ...deviceInfo });
       await saveAuth({
         accessToken: res.accessToken,
         refreshToken: res.refreshToken,
         tenantId: res.tenantId,
         userId: res.userId,
       });
+      startSessionMonitor();
       await postLoginSuccess((path) => form.router.replace(path));
     } catch (e) {
       Alert.alert(

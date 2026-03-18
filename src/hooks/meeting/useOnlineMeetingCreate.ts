@@ -3,8 +3,9 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useAppRouter } from '@/src/platform/useAppRouter';
+import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import { useTranslation } from 'react-i18next';
 import { createMeeting } from '@/src/services/meeting/online';
 import { consumeMeetingParticipantResult } from '@/src/store/meetingParticipantSelect';
@@ -13,8 +14,8 @@ import { formatDate, formatTime, toLocalISO, formatDurationMinutes } from '@/src
 
 export function useOnlineMeetingCreate() {
   const { t } = useTranslation();
-  const router = useRouter();
-  const params = useLocalSearchParams<{ conversationRid?: string; conversationName?: string }>();
+  const router = useAppRouter();
+  const params = useAppLocalSearchParams<{ conversationRid?: string; conversationName?: string }>();
   const conversationRid = params.conversationRid ?? '';
   const conversationName = params.conversationName ?? '';
 
@@ -36,7 +37,7 @@ export function useOnlineMeetingCreate() {
   const [submitting, setSubmitting] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<SystemUserVO[]>([]);
 
-  useFocusEffect(
+  useAppFocusEffect(
     useCallback(() => {
       const result = consumeMeetingParticipantResult();
       if (result !== null) setSelectedUsers(result);
@@ -82,7 +83,10 @@ export function useOnlineMeetingCreate() {
       Alert.alert('', t('im.meetingCreated'), [
         {
           text: t('im.viewDetail'),
-          onPress: () => router.replace({ pathname: '/meeting/online-detail', params: { id: String(meetingId) } }),
+          onPress: () => {
+            router.back();
+            router.push({ pathname: '/meeting/online-detail', params: { id: String(meetingId) } });
+          },
         },
       ]);
     } catch (e) {

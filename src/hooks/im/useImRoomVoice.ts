@@ -1,20 +1,24 @@
 /**
- * IM 聊天室语音录制与播放 Hook
+ * IM 聊天室语音录制与播放 Hook - 重构版
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import {
-  useAudioRecorder,
-  useAudioRecorderState,
-  RecordingPresets,
-  setAudioModeAsync,
-  requestRecordingPermissionsAsync,
-  createAudioPlayer,
-} from 'expo-audio';
 import { uploadFile } from '@/src/services/im/rocketChat';
 import { recognizeSpeechByUrl } from '@/src/services/speech';
 import { getVoiceDurations, saveVoiceDurations } from '@/src/utils/imVoiceDurations';
 import type { RcMessage } from '@/src/services/im/rocketChat';
+import { useVoicePlayer } from './useVoicePlayer';
+
+// 为兼容部分开发环境缺少 expo-audio 类型声明，这里使用 require + any 方式引入
+// eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-explicit-any
+const expoAudio: any = require('expo-audio');
+
+const {
+  useAudioRecorder,
+  useAudioRecorderState,
+  RecordingPresets,
+  setAudioModeAsync,
+} = expoAudio;
 
 export interface UseImRoomVoiceParams {
   ensureRoomId: () => Promise<string | null>;
@@ -40,6 +44,8 @@ export interface UseImRoomVoiceResult {
   handleVoicePressOut: () => Promise<void>;
   /** 播放语音 */
   playAudio: (url: string, msgId?: string) => Promise<void>;
+  /** 停止播放 */
+  stopAudio: () => void;
   /** 当前播放的 URL */
   playingUrl: string | null;
   /** 播放时竖杠动画帧 0/1/2 */
@@ -60,49 +66,14 @@ export function useImRoomVoice({
   onUploadProgress,
   onSendingChange,
 }: UseImRoomVoiceParams): UseImRoomVoiceResult {
+  // ============================================================================
+  // 录音相关
+  // ============================================================================
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(audioRecorder, 500);
   const [isRecording, setIsRecording] = useState(false);
   const isRecordingRef = useRef(false);
   const recordDurationSec = Math.round((recorderState.durationMillis || 0) / 1000);
-
-  const [playingUrl, setPlayingUrl] = useState<string | null>(null);
-  const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
-  const playStopTimersRef = useRef<{ interval?: ReturnType<typeof setInterval>; timeout?: ReturnType<typeof setTimeout> }>({});
-  const [voicePlayFrame, setVoicePlayFrame] = useState(0);
-  const [voiceDurationMap, setVoiceDurationMap] = useState<Record<string, number>>({});
-  const [voiceTranscriptionMap, setVoiceTranscriptionMap] = useState<Record<string, string | 'loading'>>({});
-
-  useEffect(() => {
-    getVoiceDurations().then(setVoiceDurationMap);
-  }, []);
-
-  useEffect(() => {
-    if (!playingUrl) {
-      setVoicePlayFrame(0);
-      return;
-    }
-    const interval = setInterval(() => {
-      setVoicePlayFrame((prev) => (prev + 1) % 3);
-    }, 320);
-    return () => clearInterval(interval);
-  }, [playingUrl]);
-
-  const stopPlayback = useCallback((player: ReturnType<typeof createAudioPlayer> | null) => {
-    const timers = playStopTimersRef.current;
-    if (timers.interval) clearInterval(timers.interval);
-    if (timers.timeout) clearTimeout(timers.timeout);
-    playStopTimersRef.current = {};
-    setPlayingUrl(null);
-    if (player) {
-      try {
-        player.remove();
-      } catch {
-        /* ignore */
-      }
-    }
-    playerRef.current = null;
-  }, []);
 
   const handleVoicePressIn = useCallback(async () => {
     isRecordingRef.current = true;
@@ -158,90 +129,31 @@ export function useImRoomVoice({
     }
   }, [audioRecorder, recorderState.durationMillis, ensureRoomId, appendUploaded, t, onUploadProgress, onSendingChange]);
 
-  const playAudio = useCallback(
-    async (url: string, msgId?: string) => {
-      try {
-        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-        const fullUrl = getRcFileUrl(url);
-        if (playerRef.current) {
-          const prev = playerRef.current;
-          playerRef.current = null;
-          try {
-            prev.remove();
-          } catch {
-            /* ignore */
-          }
-        }
-        const timers = playStopTimersRef.current;
-        if (timers.interval) clearInterval(timers.interval);
-        if (timers.timeout) clearTimeout(timers.timeout);
-        playStopTimersRef.current = {};
+  // ============================================================================
+  // 播放相关 - 使用新的 useVoicePlayer Hook
+  // ============================================================================
+  const { playVoice, stopVoice, playingUrl, isPlaying, playFrame } = useVoicePlayer({ getRcFileUrl });
 
-        setPlayingUrl(fullUrl);
-        const player = createAudioPlayer(fullUrl);
-        playerRef.current = player;
-        player.play();
-
-        if (msgId) {
-          const trySetDuration = setInterval(() => {
-            const d =
-              (player as { duration?: number }).duration ??
-              (player as { currentStatus?: { duration?: number } }).currentStatus?.duration ??
-              0;
-            if (d > 0) {
-              const sec = Math.round(d);
-              setVoiceDurationMap((prev) => {
-                const next = { ...prev, [msgId]: sec };
-                saveVoiceDurations(next).catch(() => {});
-                return next;
-              });
-              clearInterval(trySetDuration);
-            }
-          }, 300);
-          setTimeout(() => clearInterval(trySetDuration), 8000);
-        }
-
-        const iv = setInterval(() => {
-          const current = player.currentTime ?? 0;
-          const duration =
-            (player as { duration?: number }).duration ??
-            (player as { currentStatus?: { duration?: number } }).currentStatus?.duration ??
-            0;
-          const ended =
-            (!player.playing && current > 0) || (duration > 0 && current >= Math.max(0, duration - 0.2));
-          if (ended) {
-            stopPlayback(player);
-          }
-        }, 150);
-
-        const maxMs = 62000;
-        const timeout = setTimeout(() => {
-          stopPlayback(player);
-        }, maxMs);
-        playStopTimersRef.current = { interval: iv, timeout };
-
-        const eventName = 'playbackStatusUpdate';
-        const addListener = (player as { addListener?: (e: string, cb: (s: { didJustFinish?: boolean; playing?: boolean; currentTime?: number }) => void) => { remove: () => void } }).addListener;
-        if (typeof addListener === 'function') {
-          const sub = addListener.call(player, eventName, (status: { didJustFinish?: boolean; playing?: boolean; currentTime?: number }) => {
-            if (status.didJustFinish === true || (Number(status.currentTime) > 0 && status.playing === false)) {
-              sub.remove();
-              stopPlayback(player);
-            }
-          });
-        }
-      } catch {
-        setPlayingUrl(null);
-      }
-    },
-    [getRcFileUrl, stopPlayback]
-  );
+  const [voiceDurationMap, setVoiceDurationMap] = useState<Record<string, number>>({});
+  const [voiceTranscriptionMap, setVoiceTranscriptionMap] = useState<Record<string, string | 'loading'>>({});
 
   useEffect(() => {
-    return () => {
-      playerRef.current?.remove();
-    };
+    getVoiceDurations().then(setVoiceDurationMap);
   }, []);
+
+  // 播放语音
+  const playAudio = useCallback(
+    async (url: string, msgId?: string) => {
+      if (!msgId) return;
+      await playVoice(url, msgId);
+    },
+    [playVoice]
+  );
+
+  // 停止播放
+  const stopAudio = useCallback(() => {
+    stopVoice();
+  }, [stopVoice]);
 
   return {
     audioRecorder,
@@ -251,8 +163,9 @@ export function useImRoomVoice({
     handleVoicePressIn,
     handleVoicePressOut,
     playAudio,
+    stopAudio,
     playingUrl,
-    voicePlayFrame,
+    voicePlayFrame: isPlaying ? playFrame : 0,
     voiceDurationMap,
     voiceTranscriptionMap,
     setVoiceDurationMap,

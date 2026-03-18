@@ -136,6 +136,14 @@ async function handleYudaoResponse<T>(body: T): Promise<T> {
   const codeNum = code != null ? Number(code) : null;
   // 业务 code 401 由外层统一处理（先尝试刷新 token）
   if (codeNum === 401) {
+    const msg = wrapped?.msg ?? '';
+    // 单设备登录：检测是否是"其他设备登录"导致的 401
+    if (msg.includes('其他设备') || msg.includes('kicked')) {
+      import('@/src/utils/sessionMonitor')
+        .then((m) => m.notifyKickedByOtherDevice())
+        .catch(() => {});
+      throw new Error('您的账号已在其他设备登录');
+    }
     await clearAuth();
     throw new Error(UNAUTHORIZED_MSG);
   }

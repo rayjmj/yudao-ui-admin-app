@@ -292,20 +292,25 @@
     }
   },
   "notify": {
-    "title": "Work notifications",
-    "detailTitle": "Notification detail",
-    "tabAll": "All",
-    "tabApproval": "Approval",
-    "tabAttendance": "Attendance",
-    "tabReport": "Report",
-    "tabMeeting": "Meeting",
-    "tabOther": "Other",
-    "noMessage": "No messages",
-    "noCategoryMessage": "No {{label}} messages",
-    "view": "View",
-    "goApproval": "Approval",
-    "goCheckIn": "Check-in",
-    "noDetail": "No detail"
+  "title": "Work notifications",
+  "detailTitle": "Notification detail",
+  "tabAll": "All",
+  "tabApproval": "Approval",
+  "tabAttendance": "Attendance",
+  "tabReport": "Report",
+  "tabMeeting": "Meeting",
+  "tabOther": "Other",
+  "noMessage": "No messages",
+  "noCategoryMessage": "No {{label}} messages",
+  "view": "View",
+  "goApproval": "Approval",
+  "goCheckIn": "Check-in",
+  "noDetail": "No detail",
+  "categoryApproval": "Approval",
+  "categoryAttendance": "Attendance",
+  "categoryReport": "Report",
+  "categoryMeeting": "Meeting",
+  "categoryOther": "Other"
   },
   "phoneCode": {
     "title": "Country / Region",
@@ -1238,19 +1243,12 @@
     }
   },
   "api": {
-    "unauthorized": "Not logged in",
-    "invalidRefreshToken": "Invalid refresh token",
-    "refreshTokenExpired": "Refresh token expired",
-    "emptyResponse": "Empty response (HTTP {{status}})",
-    "invalidJson": "Response is not valid JSON (HTTP {{status}}). Check if API encryption is enabled (not supported by App)",
-    "requestFailed": "Request failed ({{code}})",
-    "encryptedResponse": "Response is encrypted or non-JSON. Disable API encryption (yudao.api-encrypt.enable=false) and retry"
-  },
-  "notify": {
-    "categoryApproval": "Approval",
-    "categoryAttendance": "Attendance",
-    "categoryReport": "Report",
-    "categoryMeeting": "Meeting",
-    "categoryOther": "Other"
+  "unauthorized": "Not logged in",
+  "invalidRefreshToken": "Invalid refresh token",
+  "refreshTokenExpired": "Refresh token expired",
+  "emptyResponse": "Empty response (HTTP {{status}})",
+  "invalidJson": "Response is not valid JSON (HTTP {{status}}). Check if API encryption is enabled (not supported by App)",
+  "requestFailed": "Request failed ({{code}})",
+  "encryptedResponse": "Response is encrypted or non-JSON. Disable API encryption (yudao.api-encrypt.enable=false) and retry"
   }
 }

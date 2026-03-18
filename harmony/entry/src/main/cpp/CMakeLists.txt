@@ -36,6 +36,7 @@ add_subdirectory("${OH_MODULE_DIR}/@react-native-oh-tpl/react-native-image-picke
 add_library(rnoh_app SHARED
   "./PackageProvider.cpp"
   "./MeetingModule.cpp"
+  "./HarmonyAudioModule.cpp"
   "${RNOH_CPP_DIR}/RNOHAppNapiBridge.cpp"
 )
 

@@ -68,6 +68,8 @@ import { MeetingProvider } from '@/src/contexts/MeetingContext';
 import { IncomingCallProvider } from '@/src/contexts/IncomingCallContext';
 import { MeetingFloatingOverlay } from '@/src/components/MeetingFloatingOverlay';
 import { MeetingConflictOverlay } from '@/src/components/MeetingConflictOverlay';
+import { SessionKickedListener } from '@/src/components/SessionKickedListener';
+import { startSessionMonitor, stopSessionMonitor } from '@/src/utils/sessionMonitor';
 import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
 import { HarmonyWebViewPreloader } from '@/src/components/HarmonyWebViewPreloader';
 import { ErrorBoundary as AppErrorBoundary } from '@/src/components/ErrorBoundary';
@@ -155,16 +157,23 @@ function RootLayoutNav() {
       .then(() => initUserProfileFromStorage());
   }, []);
 
-  // 监听登录态变化：登出时清除 RC Token 与用户资料缓存
+  // 监听登录态变化：登出时清除 RC Token 与用户资料缓存；登录时启动会话监控
   useEffect(() => {
+    if (isLoggedIn()) startSessionMonitor();
     const unsub = subscribeAuth(() => {
       if (!isLoggedIn()) {
+        stopSessionMonitor();
         clearRcTokenCache();
         clearImCache();
         clearUserProfile();
+      } else {
+        startSessionMonitor();
       }
     });
-    return unsub;
+    return () => {
+      unsub();
+      stopSessionMonitor();
+    };
   }, []);
 
   // App 从后台回前台时重新从本地恢复 token 与用户资料到内存
@@ -201,6 +210,7 @@ function RootLayoutNav() {
     <MeetingProvider>
     <View style={{ flex: 1, position: 'relative' }}>
     <OfflineBanner />
+    <SessionKickedListener />
     <HarmonyCallRejectListener />
     <IncomingCallProvider>
     <CloudUploadProvider>

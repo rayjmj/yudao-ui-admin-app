@@ -5,6 +5,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Keyboard } from 'react-native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Theme } from '../../constants/theme';
 import { useAppRouter } from '../../src/platform/useAppRouter';
 import { ApprovalSelectProvider } from '../../src/contexts/ApprovalSelectContext';
@@ -66,9 +67,11 @@ import { HarmonyCallWebViewScreen } from '../../src/components/HarmonyCallWebVie
 
 const Stack = createStackNavigator();
 
-function CustomHeader({ title }: { title: string }) {
+function CustomHeader({ title, translationKey }: { title?: string; translationKey?: string }) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useAppRouter();
+  const displayTitle = translationKey ? t(translationKey) : title || '';
   return (
     <View style={[hStyles.header, { paddingTop: insets.top }]}>
       <View style={hStyles.headerInner}>
@@ -80,7 +83,7 @@ function CustomHeader({ title }: { title: string }) {
         >
           <Text style={hStyles.backArrow}>{'‹'}</Text>
         </TouchableOpacity>
-        <Text style={hStyles.headerTitle}>{title}</Text>
+        <Text style={hStyles.headerTitle}>{displayTitle}</Text>
         <View style={hStyles.backBtn} />
       </View>
     </View>
@@ -116,6 +119,7 @@ const hStyles = StyleSheet.create({
 });
 
 export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
+  const { t } = useTranslation();
   return (
     <ApprovalSelectProvider>
     <ApprovalApplicantFilterProvider>
@@ -136,7 +140,14 @@ export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
       <Stack.Screen name="approval-select-applicant" component={ApprovalSelectApplicant} options={{ headerShown: true, header: () => <CustomHeader title="选择申请人" /> }} />
       <Stack.Screen name="attendance" component={AttendanceTabs} />
       <Stack.Screen name="report" component={ReportModule} />
-      <Stack.Screen name="contact-detail" component={ContactDetailScreen} options={{ headerShown: true, header: () => <CustomHeader title="人员详情" /> }} />
+      <Stack.Screen
+        name="contact-detail"
+        component={ContactDetailScreen}
+        options={{
+          headerShown: true,
+          header: () => <CustomHeader translationKey="contacts.contactDetailTitle" />
+        }}
+      />
       <Stack.Screen name="org-structure" component={OrgStructureScreen} />
       <Stack.Screen name="saved-groups" component={SavedGroupsScreen} />
       <Stack.Screen name="group-create" component={GroupCreateScreen} />

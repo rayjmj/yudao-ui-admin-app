@@ -292,20 +292,25 @@
     }
   },
   "notify": {
-    "title": "仕事通知",
-    "detailTitle": "通知詳細",
-    "tabAll": "すべて",
-    "tabApproval": "承認",
-    "tabAttendance": "打刻",
-    "tabReport": "レポート",
-    "tabMeeting": "会議",
-    "tabOther": "その他",
-    "noMessage": "メッセージがありません",
-    "noCategoryMessage": "{{label}}はありません",
-    "view": "表示",
-    "goApproval": "承認へ",
-    "goCheckIn": "打刻へ",
-    "noDetail": "詳細がありません"
+  "title": "仕事通知",
+  "detailTitle": "通知詳細",
+  "tabAll": "すべて",
+  "tabApproval": "承認",
+  "tabAttendance": "打刻",
+  "tabReport": "レポート",
+  "tabMeeting": "会議",
+  "tabOther": "その他",
+  "noMessage": "メッセージがありません",
+  "noCategoryMessage": "{{label}}はありません",
+  "view": "表示",
+  "goApproval": "承認へ",
+  "goCheckIn": "打刻へ",
+  "noDetail": "詳細がありません",
+  "categoryApproval": "承認",
+  "categoryAttendance": "出勤",
+  "categoryReport": "報告",
+  "categoryMeeting": "会議",
+  "categoryOther": "その他"
   },
   "phoneCode": {
     "title": "国/地域を選択",
@@ -1238,19 +1243,12 @@
     }
   },
   "api": {
-    "unauthorized": "ログインしていません",
-    "invalidRefreshToken": "無効なリフレッシュトークン",
-    "refreshTokenExpired": "リフレッシュトークンの有効期限切れ",
-    "emptyResponse": "空のレスポンス (HTTP {{status}})",
-    "invalidJson": "レスポンスが有効なJSONではありません (HTTP {{status}})",
-    "requestFailed": "リクエスト失敗 ({{code}})",
-    "encryptedResponse": "レスポンスが暗号化されています。API暗号化を無効にしてください"
-  },
-  "notify": {
-    "categoryApproval": "承認",
-    "categoryAttendance": "出勤",
-    "categoryReport": "報告",
-    "categoryMeeting": "会議",
-    "categoryOther": "その他"
+  "unauthorized": "ログインしていません",
+  "invalidRefreshToken": "無効なリフレッシュトークン",
+  "refreshTokenExpired": "リフレッシュトークンの有効期限切れ",
+  "emptyResponse": "空のレスポンス (HTTP {{status}})",
+  "invalidJson": "レスポンスが有効なJSONではありません (HTTP {{status}})",
+  "requestFailed": "リクエスト失敗 ({{code}})",
+  "encryptedResponse": "レスポンスが暗号化されています。API暗号化を無効にしてください"
   }
 }

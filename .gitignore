@@ -62,3 +62,6 @@ yarn-error.*
 # 其他
 *.tmp
 .history/
+
+# Harmony dev config (auto-generated)
+src/config/harmony-dev.json

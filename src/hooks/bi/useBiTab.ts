@@ -73,7 +73,11 @@ export function useBiTab(t: (key: string) => string) {
     setEntryListError(null);
     try {
       const list = await getDataEaseEntryList();
-      setEntryList(list);
+      // 仅保留「报表中心」里的仪表板（busiFlag === 'dashboard'），过滤掉数据大屏等不适合手机端的入口
+      const dashboards = Array.isArray(list)
+        ? list.filter((item) => (item?.busiFlag ?? '') === 'dashboard')
+        : [];
+      setEntryList(dashboards);
     } catch (e: unknown) {
       setEntryListError(getErrorMessage(e) || t('bi.entryListLoadFailed'));
       setEntryList([]);

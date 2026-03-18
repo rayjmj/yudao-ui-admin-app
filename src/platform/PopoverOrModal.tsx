@@ -31,21 +31,37 @@ function PopoverOrModalExpo(props: PopoverOrModalProps) {
   const { PopoverPlacement } = require('react-native-popover-view');
   const { visible, onRequestClose, trigger, children, popoverShift, animationConfig, offset, arrowSize, placement } = props;
   const placementEnum = placement === 'bottom' ? PopoverPlacement.BOTTOM : placement === 'top' ? PopoverPlacement.TOP : undefined;
+  const triggerRef = useRef<View>(null);
+  const [triggerReady, setTriggerReady] = useState(false);
+
   return (
-    <Popover
-      isVisible={visible}
-      onRequestClose={onRequestClose}
-      backgroundStyle={{ backgroundColor: 'transparent' }}
-      popoverStyle={{ backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0 }}
-      popoverShift={popoverShift}
-      animationConfig={animationConfig}
-      from={trigger}
-      placement={placementEnum}
-      offset={offset}
-      arrowSize={arrowSize}
-    >
-      {children}
-    </Popover>
+    <>
+      <View
+        ref={triggerRef}
+        collapsable={false}
+        onLayout={() => {
+          if (!triggerReady) setTriggerReady(true);
+        }}
+      >
+        {trigger}
+      </View>
+      {triggerReady && (
+        <Popover
+          isVisible={visible}
+          onRequestClose={onRequestClose}
+          backgroundStyle={{ backgroundColor: 'transparent' }}
+          popoverStyle={{ backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0 }}
+          popoverShift={popoverShift}
+          animationConfig={animationConfig}
+          from={triggerRef}
+          placement={placementEnum}
+          offset={offset}
+          arrowSize={arrowSize}
+        >
+          {children}
+        </Popover>
+      )}
+    </>
   );
 }
 
