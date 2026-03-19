@@ -5,6 +5,15 @@
     "workbench": "工作台",
     "contacts": "通讯录"
   },
+  "session": {
+    "kickedTitle": "账号已在其他设备登录",
+    "kickedBody": "您的账号已在另一台设备上登录，当前设备已退出。",
+    "kickedHint": "如非本人操作，请立即修改密码。",
+    "loginDevice": "登录设备：{{device}}",
+    "expiredTitle": "登录已过期",
+    "expiredBody": "您的登录状态已失效，请重新登录。",
+    "reLogin": "重新登录"
+  },
   "me": {
     "title": "我",
     "subtitle": "个人设置与账号",
@@ -477,6 +486,8 @@
     "recall": "撤回",
     "toText": "转文字",
     "cancelToText": "取消转文字",
+    "toTextShort": "转文字",
+    "cancelToTextShort": "取消",
     "recallMessage": "你撤回了一条消息",
     "reEdit": "重新编辑",
     "editMessage": "编辑消息",

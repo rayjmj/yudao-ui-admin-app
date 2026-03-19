@@ -44,6 +44,10 @@ yarn-error.*
 # 系统
 .DS_Store
 
+# Vim/Neovim swap 文件
+*.swp
+.*.swp
+
 # 本地环境（密钥勿提交）
 .env
 .env.local

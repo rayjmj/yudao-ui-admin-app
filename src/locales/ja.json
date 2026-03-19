@@ -5,6 +5,15 @@
     "workbench": "ワークベンチ",
     "contacts": "連絡先"
   },
+  "session": {
+    "kickedTitle": "別のデバイスでログインされました",
+    "kickedBody": "お使いのアカウントが別のデバイスでログインされたため、このデバイスからログアウトされました。",
+    "kickedHint": "心当たりがない場合は、すぐにパスワードを変更してください。",
+    "loginDevice": "ログインデバイス：{{device}}",
+    "expiredTitle": "セッションが期限切れです",
+    "expiredBody": "ログイン状態が無効になりました。再度ログインしてください。",
+    "reLogin": "再ログイン"
+  },
   "me": {
     "title": "マイページ",
     "subtitle": "設定とアカウント",
@@ -477,6 +486,8 @@
     "recall": "取消",
     "toText": "文字に変換",
     "cancelToText": "文字変換をキャンセル",
+    "toTextShort": "文字化",
+    "cancelToTextShort": "解除",
     "recallMessage": "メッセージを取り消しました",
     "reEdit": "再編集",
     "editMessage": "メッセージを編集",

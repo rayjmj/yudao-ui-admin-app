@@ -1,112 +1,128 @@
 /**
  * 单设备登录 - 会话监控服务
  *
- * 监控策略（双保险）：
- * 1. 心跳轮询：每 60s 检查一次 token 有效性（兜底）
- * 2. API 401 拦截：任意请求返回 401 + "其他设备登录" 时立即触发
+ * 三重检测策略：
+ * 1. API 401 拦截（api.ts）：任意请求命中被踢关键字 → 即时触发
+ * 2. 心跳轮询：每 15s 调用 check-session（@PermitAll，直达 controller）
+ * 3. WebSocket：RC 重连 auth 失败 / 断连时触发即时检查
  *
- * 被踢出时：
- * 1. 清除本地登录态
- * 2. 触发全局事件，UI 层弹出提示
- * 3. 跳转登录页
+ * 事件类型：
+ * - SESSION_KICKED_EVENT：被其他设备踢出（弹出专用提示）
+ * - SESSION_EXPIRED_EVENT：登录过期/刷新失败（弹出通用提示）
  */
 import { AppState, type AppStateStatus, DeviceEventEmitter } from 'react-native';
-import { get } from '@/src/services/api';
-import { clearAuth, isLoggedIn, getToken } from '@/src/store/auth';
+import { config } from '@/src/config';
+import { clearAuth, isLoggedIn, getToken, getTenantId } from '@/src/store/auth';
 import { clearImCache } from '@/src/services/im/imCache';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
 import { clearUserProfile } from '@/src/store/userProfile';
+import { Platform } from 'react-native';
 
-/** 被踢出事件名（UI 层监听此事件弹出提示） */
 export const SESSION_KICKED_EVENT = 'SessionKickedOut';
+export const SESSION_EXPIRED_EVENT = 'SessionExpired';
 
-/** 被踢出原因 */
+const KICKED_KEYWORD = '已在其他设备登录';
+
 export type KickedReason = {
   deviceName?: string;
   deviceType?: string;
   loginTime?: string;
 };
 
-const HEARTBEAT_INTERVAL_MS = 60 * 1000; // 60 秒
-const FOREGROUND_CHECK_DELAY_MS = 2000;  // 回前台后延迟 2s 检查
+const HEARTBEAT_INTERVAL_MS = 15_000;
 
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let appStateSubscription: { remove: () => void } | null = null;
 let isMonitoring = false;
+let isHandling = false; // 防止并发处理
 
 /**
- * 检查当前会话是否仍然有效
- * 返回 null 表示有效，返回 KickedReason 表示已被踢出
+ * 直接用原生 fetch 调用 check-session（绕过 api.ts 的 auto-refresh 逻辑）
+ * 这样能拿到后端返回的原始 msg，准确区分被踢/过期/普通失败
  */
-async function checkSession(): Promise<KickedReason | null> {
-  if (!isLoggedIn() || !getToken()) return null;
+async function checkSessionRaw(): Promise<'valid' | 'kicked' | 'expired' | 'error'> {
+  if (!isLoggedIn() || !getToken()) return 'error';
 
   try {
-    await get('/system/auth/check-session');
-    return null; // 有效
-  } catch (e: unknown) {
-    const msg = (e as Error)?.message ?? '';
-    // 后端返回"已在其他设备登录"的特定错误
-    if (msg.includes('其他设备') || msg.includes('kicked') || msg.includes('single')) {
-      return {}; // 被踢出，具体信息从 msg 解析
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Platform': Platform.OS,
+    };
+    const t = getToken();
+    if (t) headers['Authorization'] = `Bearer ${t}`;
+    const tid = getTenantId();
+    if (tid) headers['tenant-id'] = tid;
+
+    const url = `${config.API_BASE_URL}/system/auth/check-session`;
+    const res = await fetch(url, { method: 'GET', headers });
+    const text = await res.text();
+    if (!text.trim()) return 'error';
+
+    const json = JSON.parse(text) as { code?: number; msg?: string; data?: unknown };
+    if (json.code === 0 || json.code === 200) return 'valid';
+
+    if (json.code === 401) {
+      if (json.msg?.includes(KICKED_KEYWORD)) return 'kicked';
+      return 'expired';
     }
-    // 普通网络错误不处理
-    return null;
+    return 'error';
+  } catch {
+    return 'error';
   }
 }
 
-/**
- * 执行被踢出流程
- */
-async function handleKickedOut(reason: KickedReason): Promise<void> {
-  if (!isLoggedIn()) return; // 已经登出，避免重复处理
-
-  // 1. 清除所有本地状态
-  await Promise.allSettled([
-    clearAuth(),
-    clearImCache(),
-    clearUserProfile(),
-  ]);
-  clearRcTokenCache();
-
-  // 2. 通知 UI 层弹出提示并跳转登录页
-  DeviceEventEmitter.emit(SESSION_KICKED_EVENT, reason);
+async function handleKickedOut(): Promise<void> {
+  if (isHandling || !isLoggedIn()) return;
+  isHandling = true;
+  try {
+    await Promise.allSettled([clearAuth(), clearImCache(), clearUserProfile()]);
+    clearRcTokenCache();
+    DeviceEventEmitter.emit(SESSION_KICKED_EVENT, {} as KickedReason);
+  } finally {
+    isHandling = false;
+  }
 }
 
-/**
- * 启动会话监控（登录成功后调用）
- */
+async function handleSessionExpired(): Promise<void> {
+  if (isHandling || !isLoggedIn()) return;
+  isHandling = true;
+  try {
+    await Promise.allSettled([clearAuth(), clearImCache(), clearUserProfile()]);
+    clearRcTokenCache();
+    DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
+  } finally {
+    isHandling = false;
+  }
+}
+
+async function doHeartbeatCheck(): Promise<void> {
+  if (!isLoggedIn()) return;
+  const result = await checkSessionRaw();
+  if (result === 'kicked') {
+    await handleKickedOut();
+  } else if (result === 'expired') {
+    await handleSessionExpired();
+  }
+  // 'valid' 和 'error'（网络问题）都不处理
+}
+
 export function startSessionMonitor(): void {
   if (isMonitoring) return;
   isMonitoring = true;
+  isHandling = false;
 
-  // 心跳轮询
-  heartbeatTimer = setInterval(async () => {
-    const reason = await checkSession();
-    if (reason !== null) {
-      await handleKickedOut(reason);
-    }
-  }, HEARTBEAT_INTERVAL_MS);
+  heartbeatTimer = setInterval(doHeartbeatCheck, HEARTBEAT_INTERVAL_MS);
 
-  // App 回前台时立即检查一次
   appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
-    if (state === 'active') {
-      setTimeout(async () => {
-        if (!isLoggedIn()) return;
-        const reason = await checkSession();
-        if (reason !== null) {
-          await handleKickedOut(reason);
-        }
-      }, FOREGROUND_CHECK_DELAY_MS);
+    if (state === 'active' && isLoggedIn()) {
+      doHeartbeatCheck();
     }
   });
 }
 
-/**
- * 停止会话监控（登出时调用）
- */
 export function stopSessionMonitor(): void {
   isMonitoring = false;
+  isHandling = false;
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -118,9 +134,22 @@ export function stopSessionMonitor(): void {
 }
 
 /**
- * 供 API 层调用：当任意请求返回"其他设备登录"时触发
- * 比心跳更实时，是第一道防线
+ * 供 API 层调用：被其他设备踢出
  */
 export async function notifyKickedByOtherDevice(reason?: KickedReason): Promise<void> {
-  await handleKickedOut(reason ?? {});
+  await handleKickedOut();
+}
+
+/**
+ * 供 API 层调用：登录过期（refresh 失败）
+ */
+export async function notifySessionExpired(): Promise<void> {
+  await handleSessionExpired();
+}
+
+/**
+ * 供 WebSocket 层调用：连接异常时立即触发一次心跳检查
+ */
+export function triggerImmediateCheck(): void {
+  if (isLoggedIn()) doHeartbeatCheck();
 }

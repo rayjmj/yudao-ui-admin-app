@@ -28,7 +28,10 @@ export function useRcRealtime() {
       });
       setIsConnected(true);
     } catch {
-      // 连接失败（如 RC 未启用），静默忽略
+      // 连接失败 → 触发 session 检查（可能是 yudao token 被踢导致 RC token 获取失败）
+      import('@/src/utils/sessionMonitor')
+        .then((m) => m.triggerImmediateCheck())
+        .catch(() => {});
     } finally {
       connectingRef.current = false;
     }

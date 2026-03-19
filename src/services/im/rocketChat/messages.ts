@@ -53,11 +53,13 @@ export async function getRoomHistory(
   roomId: string,
   roomType: string,
   count = 50,
-  latest?: string
+  latest?: string,
+  oldest?: string
 ): Promise<RcMessage[]> {
   const path = getHistoryPath(roomType);
   const params: Record<string, string | number> = { roomId, count };
   if (latest) params.latest = latest;
+  if (oldest) params.oldest = oldest;
   const messages = await fetchRoomHistory(path, params);
   return messages ?? [];
 }
@@ -138,9 +140,10 @@ export async function notifyMessageSent(
 
 export async function deleteMessage(msgId: string, roomId: string): Promise<boolean> {
   const qs = `msgId=${encodeURIComponent(msgId)}&roomId=${encodeURIComponent(roomId)}`;
-  const res = await post<boolean>(`/system/rocket-chat/message-delete?${qs}`, undefined);
-  if (res === true) return true;
-  throw new Error('DELETE_FAILED');
+  // 后端接口遵循统一包装：成功时 code=0/200，失败时抛出错误，
+  // data 可能为 true / null / 未返回，这里不再依赖具体返回值，只要不抛错即认为成功
+  await post<unknown>(`/system/rocket-chat/message-delete?${qs}`, undefined);
+  return true;
 }
 
 export async function getMessageReadReceipts(messageId: string): Promise<ReadReceiptItem[]> {

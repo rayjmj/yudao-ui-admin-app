@@ -7,6 +7,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme } from '@/constants/theme';
+import { OfflineBanner } from '@/src/components/OfflineBanner';
 
 export function ReportStackHeader({ title }: { title: string }) {
   const router = useAppRouter();
@@ -25,6 +26,7 @@ export function ReportStackHeader({ title }: { title: string }) {
         <Text style={styles.headerTitle}>{title}</Text>
         <View style={styles.backBtn} />
       </View>
+      <OfflineBanner mode="inline" />
     </View>
   );
 }

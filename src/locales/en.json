@@ -5,6 +5,15 @@
     "workbench": "Workbench",
     "contacts": "Contacts"
   },
+  "session": {
+    "kickedTitle": "Signed in on Another Device",
+    "kickedBody": "Your account has been signed in on another device. You have been signed out on this device.",
+    "kickedHint": "If this was not you, please change your password immediately.",
+    "loginDevice": "Device: {{device}}",
+    "expiredTitle": "Session Expired",
+    "expiredBody": "Your session has expired. Please sign in again.",
+    "reLogin": "Sign In"
+  },
   "me": {
     "title": "Me",
     "subtitle": "Profile & account",
@@ -477,6 +486,8 @@
     "recall": "Recall",
     "toText": "To text",
     "cancelToText": "Cancel to text",
+    "toTextShort": "Text",
+    "cancelToTextShort": "Cancel",
     "recallMessage": "You recalled a message",
     "reEdit": "Re-edit",
     "editMessage": "Edit message",

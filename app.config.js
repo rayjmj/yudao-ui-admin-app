@@ -24,9 +24,11 @@ module.exports = (config) => {
     [
       'expo-audio'
     ],
+    'expo-sqlite',
   ];
   plugins.push('./plugins/withPodfileSources.js');
   plugins.push('./plugins/withAndroidMavenRepositories.js');
+  plugins.push('./plugins/withExcludeSimulatorX86.js');
 
   // Sentry source maps and crash reporting
   if (process.env.SENTRY_AUTH_TOKEN) {

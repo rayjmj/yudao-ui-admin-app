@@ -9,6 +9,7 @@ import {
   setCachedRoomMessages,
   setRoomMessagesMemory,
 } from '@/src/services/im/imCache';
+import { localDb, messageToDbRow } from '@/src/services/localDb';
 import type { RcMessage } from '@/src/services/im/rocketChat';
 
 export interface UseImRoomRealtimeParams {
@@ -86,9 +87,13 @@ export function useImRoomRealtime({
   }, [effectiveRoomId, isConnected, client, nameMapRef]);
 
   // 订阅房间新消息（含 RC 推送的 call_ended/group_call_ended/call_started，与乐观更新合并去重）
+  // 实时消息同时写入 LocalDb，保持本地数据库与服务端一致
   useEffect(() => {
     if (!effectiveRoomId || effectiveRoomId === 'new' || !isConnected) return;
     const unsub = client.subscribeRoom(effectiveRoomId, (msg) => {
+      // 异步写入 LocalDb（不阻塞 UI 更新）
+      localDb.upsertMessages([messageToDbRow(effectiveRoomId, msg)]).catch(() => {});
+
       setMessages((prev) => {
         if (prev.some((m) => m._id === msg._id)) return prev;
         const isCallEnded = msg.t === 'call_ended' || msg.t === 'group_call_ended';

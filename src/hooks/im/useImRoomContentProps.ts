@@ -136,13 +136,19 @@ export function useImRoomContentProps({
 
   const endedCallIds = useImRoomEndedCallIds(messages, mergedEndedCallIds);
 
+  const realtimeRouter = {
+    push: (opts: { pathname: string; params?: Record<string, string> }) => {
+      router.push(opts.pathname);
+    },
+  };
+
   const { typingUsername, incomingGroupCallData, setIncomingGroupCallData } = useImRoomRealtime({
     effectiveRoomId,
     type,
     input,
     setMessages,
     nameMapRef,
-    router: router as { push: (opts: { pathname: string; params?: Record<string, string> }) => void },
+    router: realtimeRouter,
   });
 
   const { readReceiptMap, setReadReceiptMap } = useImRoomReadReceipts({
@@ -161,11 +167,14 @@ export function useImRoomContentProps({
     setMessages,
     roomId,
     effectiveRoomId,
+    type,
     currentRcUserId,
     isOnline,
     inputRef,
     setInput,
-    router: router as { push: (path: string | { pathname: string; params?: Record<string, string> }) => void },
+    router: router as unknown as {
+      push: (path: string | { pathname: string; params?: Record<string, string> }) => void;
+    },
     t,
     avatarMapRef,
     setVoiceTranscriptionMap: useCallback((v: React.SetStateAction<Record<string, string | 'loading'>>) => {
@@ -318,7 +327,7 @@ export function useImRoomContentProps({
     setShowEmojiPanel,
     setInput,
     inputRef,
-    setIncomingGroupCallData,
+    setIncomingGroupCallData: (v) => setIncomingGroupCallData(v as any),
     t,
   });
 

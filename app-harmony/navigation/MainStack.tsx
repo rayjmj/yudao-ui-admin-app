@@ -10,6 +10,7 @@ import { Theme } from '../../constants/theme';
 import { useAppRouter } from '../../src/platform/useAppRouter';
 import { ApprovalSelectProvider } from '../../src/contexts/ApprovalSelectContext';
 import { ApprovalApplicantFilterProvider } from '../../src/contexts/ApprovalApplicantFilterContext';
+import { OfflineBanner } from '../../src/components/OfflineBanner';
 import { TabNavigator } from './TabNavigator';
 import { PlaceholderScreen } from '../screens/PlaceholderScreen';
 import LoginScreen from '../../app/login';
@@ -86,6 +87,7 @@ function CustomHeader({ title, translationKey }: { title?: string; translationKe
         <Text style={hStyles.headerTitle}>{displayTitle}</Text>
         <View style={hStyles.backBtn} />
       </View>
+      <OfflineBanner mode="inline" />
     </View>
   );
 }

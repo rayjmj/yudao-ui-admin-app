@@ -11,6 +11,7 @@ import { IconFA } from '@/src/platform/IconFA';
 import { Theme, rpx } from '@/constants/theme';
 import { useSidebar } from '@/src/contexts/SidebarContext';
 import { useCloseSwipeMenu } from '@/src/contexts/SwipeMenuContext';
+import { OfflineBanner } from '@/src/components/OfflineBanner';
 
 const HEADER_BG = '#c2d6ed';
 
@@ -50,6 +51,8 @@ export default function TabHeaderWithSearch({ title, headerRight }: TabHeaderWit
           {headerRight ?? null}
         </View>
       </View>
+      {/* 无网络提示：占位式，放在 Header 与搜索栏之间（类似微信） */}
+      <OfflineBanner mode="inline" />
       {/* 搜索栏：紧贴 Header 下方 */}
       <View style={styles.searchWrap}>
         <Pressable

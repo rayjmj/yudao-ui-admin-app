@@ -90,7 +90,7 @@ export function ImRoomMessageList<T extends RcMessage>({
         style={s.flatList}
         inverted
         data={messages}
-        keyExtractor={(m) => m._id}
+        keyExtractor={(m, index) => `${m._id}_${index}`}
         contentContainerStyle={s.listContent}
         renderItem={renderMessage}
         windowSize={7}

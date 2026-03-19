@@ -5,6 +5,12 @@ import i18n from 'i18next';
 
 const UNAUTHORIZED_MSG = '账号未登录';
 
+/**
+ * 后端被踢出的标识关键字（与 OAuth2TokenServiceImpl.KICKED_MSG 一致）
+ * 用于前端匹配 401 响应中的 msg 字段
+ */
+const KICKED_KEYWORD = '已在其他设备登录';
+
 // 需要忽略的提示（与 Web 端一致）
 const IGNORE_MSGS = ['无效的刷新令牌', '刷新令牌已过期'];
 
@@ -58,7 +64,7 @@ async function doRefreshToken(): Promise<boolean> {
 }
 
 /**
- * 处理 401：尝试刷新令牌，成功则回放等待队列，失败则清除登录态
+ * 处理 401：尝试刷新令牌，成功则回放等待队列，失败则清除登录态并通知 UI 弹窗
  * 返回 true 表示刷新成功，调用方应重试请求
  */
 async function handleUnauthorized(): Promise<boolean> {
@@ -80,15 +86,21 @@ async function handleUnauthorized(): Promise<boolean> {
       waitQueue.forEach((item) => item.resolve());
       return true;
     } else {
-      // 刷新失败，清除登录态
+      // 刷新失败，清除登录态 + 通知 UI 弹出"登录已过期"提示
       waitQueue.forEach((item) => item.reject(new Error(UNAUTHORIZED_MSG)));
       await clearAuth();
+      import('@/src/utils/sessionMonitor')
+        .then((m) => m.notifySessionExpired())
+        .catch(() => {});
       return false;
     }
   } catch (e: unknown) {
     if (__DEV__) console.warn('[api] handleUnauthorized failed', e);
     waitQueue.forEach((item) => item.reject(new Error(UNAUTHORIZED_MSG)));
     await clearAuth();
+    import('@/src/utils/sessionMonitor')
+      .then((m) => m.notifySessionExpired())
+      .catch(() => {});
     return false;
   } finally {
     waitQueue = [];
@@ -98,6 +110,11 @@ async function handleUnauthorized(): Promise<boolean> {
 
 export function isUnauthorizedError(e: unknown): boolean {
   return e instanceof Error && e.message === UNAUTHORIZED_MSG;
+}
+
+/** 检查 msg 是否表示被其他设备踢出 */
+export function isKickedError(e: unknown): boolean {
+  return e instanceof Error && e.message.includes(KICKED_KEYWORD);
 }
 
 /**
@@ -117,13 +134,32 @@ const YUDAO_SUCCESS_CODES = [0, 200];
 
 /**
  * 检查业务响应码是否为 401
- * 返回 true 表示是 401 未登录
  */
 function isYudao401(body: unknown): boolean {
   const wrapped = body as { code?: number | string };
   const code = wrapped?.code;
   const codeNum = code != null ? Number(code) : null;
   return codeNum === 401;
+}
+
+/**
+ * 检查 401 响应是否为"被其他设备踢出"
+ */
+function isYudaoKicked(body: unknown): boolean {
+  const wrapped = body as { msg?: string };
+  return !!wrapped?.msg?.includes(KICKED_KEYWORD);
+}
+
+/**
+ * 处理被踢出：清除登录态 + 发出踢出事件 + 抛异常
+ * 不尝试 refresh token（被踢时 refresh token 也已删除）
+ */
+async function handleKickedResponse(msg: string): Promise<never> {
+  await clearAuth();
+  import('@/src/utils/sessionMonitor')
+    .then((m) => m.notifyKickedByOtherDevice())
+    .catch(() => {});
+  throw new Error(msg || KICKED_KEYWORD);
 }
 
 /**
@@ -134,15 +170,10 @@ async function handleYudaoResponse<T>(body: T): Promise<T> {
   const wrapped = body as { code?: number | string; msg?: string; data?: unknown };
   const code = wrapped?.code;
   const codeNum = code != null ? Number(code) : null;
-  // 业务 code 401 由外层统一处理（先尝试刷新 token）
   if (codeNum === 401) {
     const msg = wrapped?.msg ?? '';
-    // 单设备登录：检测是否是"其他设备登录"导致的 401
-    if (msg.includes('其他设备') || msg.includes('kicked')) {
-      import('@/src/utils/sessionMonitor')
-        .then((m) => m.notifyKickedByOtherDevice())
-        .catch(() => {});
-      throw new Error('您的账号已在其他设备登录');
+    if (msg.includes(KICKED_KEYWORD)) {
+      return handleKickedResponse(msg);
     }
     await clearAuth();
     throw new Error(UNAUTHORIZED_MSG);
@@ -205,6 +236,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 
 /**
  * Core request method with auto token refresh and exponential backoff retry
+ * - Kicked by other device (code=401 + KICKED_KEYWORD): immediate kicked flow, no refresh
  * - HTTP 401 or business code=401: auto refresh token and retry once
  * - Network errors: retry 3 times with exponential backoff (1s → 2s → 4s)
  * - 4xx errors (except 401): no retry
@@ -235,6 +267,12 @@ async function fetchWithAutoRefresh<T>(
     const body = await parseResponse(res);
 
     if (isYudao401(body)) {
+      // 被踢出：直接走踢出流程，不尝试 refresh
+      if (isYudaoKicked(body)) {
+        const msg = (body as { msg?: string })?.msg ?? '';
+        return handleKickedResponse(msg);
+      }
+      // 普通 401：尝试刷新 token
       const refreshed = await handleUnauthorized();
       if (refreshed) {
         const retryRes = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });

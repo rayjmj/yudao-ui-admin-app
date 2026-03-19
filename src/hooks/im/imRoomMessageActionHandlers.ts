@@ -2,7 +2,7 @@
  * IM 聊天室消息操作逻辑：复制、转发、删除、引用、多选、撤回、语音转文字、编辑
  */
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, DeviceEventEmitter } from 'react-native';
 import {
   deleteMessage,
   updateMessage,
@@ -13,6 +13,9 @@ import { recognizeSpeechByUrl } from '@/src/services/speech';
 import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForwardPayload';
 import { saveRecallPlaceholder } from '@/src/utils/imRecallPlaceholders';
 import type { RcMessage } from '@/src/services/im/rocketChat';
+import { addDeletedMsgIds } from '@/src/utils/imDeletedMessages';
+import { getRoomMessagesMemory, setRoomMessagesMemory, setCachedRoomMessages } from '@/src/services/im/imCache';
+import { localDb } from '@/src/services/localDb';
 import type { RecallPlaceholder } from '@/src/utils/imRecallPlaceholders';
 
 export function getMessageEditableText(
@@ -78,28 +81,29 @@ export async function executeDelete(
   currentRcUserId: string,
   isOnline: boolean,
   setMessages: React.Dispatch<React.SetStateAction<RcMessage[]>>,
-  t: (key: string) => string
+  t: (key: string) => string,
+  roomType?: string
 ): Promise<void> {
   closeMenu();
   if (!msg || !roomId || roomId === 'new') return;
-  const self = msg.u?._id === currentRcUserId;
-  if (!self) {
-    Alert.alert(t('common.tip'), t('im.onlyDeleteOwn'));
-    return;
-  }
-  if (!isOnline) {
-    Alert.alert(t('common.tip'), t('im.networkUnavailable'));
-    return;
+  // 微信式删除：仅在本地隐藏消息，不影响其他端与对方视图
+  const effectiveRoomType = roomType || 'd';
+  await addDeletedMsgIds(roomId, [msg._id]);
+  localDb.deleteMessage(msg._id).catch(() => {});
+  setMessages((p) => p.filter((m) => m._id !== msg._id));
+  // 同步更新内存缓存，确保 ImMessageDeleted 处理器读到的列表已排除被删消息
+  const memCache = getRoomMessagesMemory(roomId, effectiveRoomType);
+  if (memCache) {
+    const filtered = memCache.filter((m) => m._id !== msg._id);
+    setRoomMessagesMemory(roomId, effectiveRoomType, filtered);
   }
   try {
-    const ok = await deleteMessage(msg._id, roomId);
-    if (ok) setMessages((p) => p.filter((m) => m._id !== msg._id));
-  } catch (e) {
-    const msgText =
-      e instanceof Error && e.message && e.message !== 'DELETE_FAILED'
-        ? e.message
-        : t('im.deleteFailed');
-    Alert.alert(t('common.tip'), msgText);
+    const { clearRecentSent } = await import('@/src/utils/imRecentSent');
+    await clearRecentSent(roomId);
+    DeviceEventEmitter.emit('ImRecentSentChanged');
+    DeviceEventEmitter.emit('ImMessageDeleted', { rid: roomId, roomType: effectiveRoomType });
+  } catch {
+    // ignore
   }
 }
 
@@ -134,7 +138,8 @@ export async function executeRecall(
   isOnline: boolean,
   getMessageEditableTextFn: (m: RcMessage) => string,
   setMessages: React.Dispatch<React.SetStateAction<RcMessage[]>>,
-  t: (key: string) => string
+  t: (key: string) => string,
+  roomType: string
 ): Promise<void> {
   closeMenu();
   if (!msg || !roomId || roomId === 'new') return;
@@ -154,7 +159,14 @@ export async function executeRecall(
         u: msg.u,
         recalledAt: new Date().toISOString(),
       };
-      setMessages((p) => p.map((m) => (m._id === msg._id ? placeholder : m)));
+      localDb.markMessageRecalled(msg._id, t('im.recallMessage')).catch(() => {});
+      setMessages((p) => {
+        const next = p.map((m) => (m._id === msg._id ? placeholder : m));
+        const type = roomType || 'd';
+        setRoomMessagesMemory(roomId, type, next);
+        setCachedRoomMessages(roomId, type, next);
+        return next;
+      });
       await saveRecallPlaceholder(roomId, placeholder);
       const { clearRecentSent } = await import('@/src/utils/imRecentSent');
       await clearRecentSent(roomId);
@@ -247,6 +259,21 @@ export async function executeEditConfirm(
     setEditMsg(null);
     setEditText('');
     if (updated) {
+      localDb.upsertMessages([{
+        id: editMsg._id,
+        rid: roomId,
+        ts: editMsg.ts,
+        msg: text,
+        msg_type: editMsg.t ?? null,
+        sender_id: editMsg.u?._id ?? null,
+        sender_username: editMsg.u?.username ?? null,
+        sender_name: editMsg.u?.name ?? null,
+        edited_at: updated.editedAt ?? null,
+        attachments_json: editMsg.attachments ? JSON.stringify(editMsg.attachments) : null,
+        file_json: editMsg.file ? JSON.stringify(editMsg.file) : null,
+        extra_json: editMsg.extra ? JSON.stringify(editMsg.extra) : null,
+        status: 'edited',
+      }]).catch(() => {});
       setMessages((p) =>
         p.map((m) =>
           m._id === editMsg._id

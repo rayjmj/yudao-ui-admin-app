@@ -99,12 +99,12 @@ export function MsgActionMenu({
         <>
           <TouchableOpacity style={s.msgActionItem} onPress={onVoiceToText} activeOpacity={0.6}>
             <IconIon name="text-outline" size={iconSize} color="#fff" />
-            <Text style={s.msgActionLabel}>{t('im.toText')}</Text>
+            <Text style={s.msgActionLabel}>{t('im.toTextShort')}</Text>
           </TouchableOpacity>
           {msg._id && voiceTranscriptionMap[msg._id] && voiceTranscriptionMap[msg._id] !== 'loading' && (
             <TouchableOpacity style={s.msgActionItem} onPress={onCancelVoiceToText} activeOpacity={0.6}>
               <IconIon name="close-circle-outline" size={iconSize} color="#fff" />
-              <Text style={s.msgActionLabel}>{t('im.cancelToText')}</Text>
+              <Text style={s.msgActionLabel}>{t('im.cancelToTextShort')}</Text>
             </TouchableOpacity>
           )}
         </>

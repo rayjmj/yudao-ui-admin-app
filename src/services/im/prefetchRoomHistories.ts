@@ -1,5 +1,10 @@
 /**
- * 聊天室历史预取（主流 IM 方案：进入消息 tab 时全量预取并缓存，点开即显）
+ * 聊天室历史预取（增量同步版）
+ *
+ * 进入消息 tab 时，对每个房间执行增量同步：
+ * - 若有 lastSyncTs：仅拉取 oldest > lastSyncTs 的增量
+ * - 若无 lastSyncTs（首次）：全量拉取 50 条
+ * - 内存缓存有数据且 lastSyncTs 新鲜（30s 内）的房间直接跳过
  */
 import { getRoomHistory } from './rocketChat';
 import {
@@ -7,12 +12,13 @@ import {
   setRoomMessagesMemory,
   setCachedRoomMessages,
 } from './imCache';
+import { syncRoomMessages, getRoomSyncTs, setRoomSyncTs } from './syncService';
 import type { RcSubscription } from './rocketChat';
 
 const PREFETCH_DELAY_MS = 80;
-const TOP_PRIORITY_COUNT = 8; // 顶部 8 个会话优先
-const TOP_CONCURRENT = 2; // 限制并发，避免后端/RC 429 限流
-const REST_CONCURRENT = 1; // 其余串行，温和请求
+const TOP_PRIORITY_COUNT = 8;
+const TOP_CONCURRENT = 2;
+const REST_CONCURRENT = 1;
 
 const inFlight = new Set<string>();
 
@@ -20,26 +26,35 @@ function roomKey(rid: string, roomType: string): string {
   return `${rid}_${roomType}`;
 }
 
-/** 是否正在预取该房间（聊天页可据此等待，避免重复请求） */
 export function isPrefetchInFlight(roomId: string, roomType: string): boolean {
   return inFlight.has(roomKey(roomId, roomType));
 }
 
-/** 预取指定房间的历史消息，写入内存+AsyncStorage */
 async function prefetchOne(room: RcSubscription): Promise<void> {
   const rid = room.rid;
   const roomType = room.t || 'd';
   if (!rid || rid.startsWith('new:')) return;
-  if (getRoomMessagesMemory(rid, roomType)?.length) return;
   const key = roomKey(rid, roomType);
   if (inFlight.has(key)) return;
   inFlight.add(key);
 
   try {
-    const list = await getRoomHistory(rid, roomType, 50);
-    if (list.length > 0) {
-      setRoomMessagesMemory(rid, roomType, list);
-      setCachedRoomMessages(rid, roomType, list);
+    const mem = getRoomMessagesMemory(rid, roomType);
+    if (mem?.length) {
+      // 有内存缓存时做增量同步（不强制，受 30s 节流限制）
+      await syncRoomMessages(rid, roomType);
+    } else {
+      // 无内存缓存：先尝试从 LocalDb 恢复，再增量拉取
+      const result = await syncRoomMessages(rid, roomType, { force: true, count: 50 });
+      if (result.length === 0) {
+        // syncService 内部已检查 LocalDb，若返回空则执行全量拉取
+        const list = await getRoomHistory(rid, roomType, 50);
+        if (list.length > 0) {
+          setRoomMessagesMemory(rid, roomType, list);
+          setCachedRoomMessages(rid, roomType, list);
+          await setRoomSyncTs(rid, new Date().toISOString());
+        }
+      }
     }
   } catch {
     // 静默失败
@@ -48,7 +63,6 @@ async function prefetchOne(room: RcSubscription): Promise<void> {
   }
 }
 
-/** 并发受限的队列：最多 N 个同时执行 */
 async function runWithConcurrencyLimit<T>(
   items: T[],
   maxConcurrent: number,
@@ -68,18 +82,12 @@ async function runWithConcurrencyLimit<T>(
 let prefetchTimerOuter: ReturnType<typeof setTimeout> | null = null;
 let prefetchTimerInner: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * 进入消息 tab 时调用：全量预取，顶部优先
- * 顶部 8 个用 2 并发抢先完成，其余后台慢跑，减少反复 loading
- */
 export function prefetchRoomHistories(rooms: RcSubscription[]): void {
   const all = rooms
-    .filter((r) => r.rid && !r.rid.startsWith('new:'))
-    .filter((r) => !getRoomMessagesMemory(r.rid!, r.t || 'd')?.length);
+    .filter((r) => r.rid && !r.rid.startsWith('new:'));
 
   if (all.length === 0) return;
 
-  // Clear previous timers to prevent leaks on rapid re-calls
   if (prefetchTimerOuter) clearTimeout(prefetchTimerOuter);
   if (prefetchTimerInner) clearTimeout(prefetchTimerInner);
 
@@ -97,12 +105,11 @@ export function prefetchRoomHistories(rooms: RcSubscription[]): void {
   }, PREFETCH_DELAY_MS);
 }
 
-/** 单房间预取：可视区进入时调用，用于懒加载预取（列表下方会话滚动进入时立即预取） */
 export function prefetchRoomHistoryLazy(room: RcSubscription): void {
   const rid = room.rid;
   const roomType = room.t || 'd';
   if (!rid || rid.startsWith('new:')) return;
   if (getRoomMessagesMemory(rid, roomType)?.length) return;
   if (inFlight.has(roomKey(rid, roomType))) return;
-  prefetchOne(room); // 立即预取，不再延迟
+  prefetchOne(room);
 }

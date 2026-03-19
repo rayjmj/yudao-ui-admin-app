@@ -4,7 +4,6 @@
 import { useCallback, useMemo } from 'react';
 import type { RcSubscription } from '@/src/services/im/rocketChat';
 import type { SystemUserVO } from '@/src/services/systemUser';
-import { extractLastMessagePreview } from '@/src/features/message/messageUtils';
 import { getUserId } from '@/src/store/auth';
 import type { RecentSentMap } from '@/src/utils/imRecentSent';
 import { getRoomMessagesMemory } from '@/src/services/im/imCache';
@@ -70,9 +69,10 @@ export function useMessageDisplayList(
     (item: RcSubscription): number => {
       const roomType = item.t || 'd';
       const cached = getRoomMessagesMemory(item.rid, roomType);
-      const cachedTs = cached && cached.length > 0
-        ? (cached[0] as unknown as Record<string, unknown>).ts as string | undefined
-        : undefined;
+      const cachedTs =
+        cached && cached.length > 0
+          ? ((cached[0] as unknown as Record<string, unknown>).ts as string | undefined)
+          : undefined;
       const ts =
         recentSentMap[item.rid]?.ts ??
         lastMessageMap[item.rid]?.ts ??
@@ -123,26 +123,24 @@ export function useMessageDisplayList(
 
     const map = roomSettingsMap;
     const isPinned = (rid: string) => !!map[String(rid)]?.pin;
-    return [...arr].sort((a, b) => {
-      const aPin = isPinned(a.rid);
-      const bPin = isPinned(b.rid);
-      if (aPin && !bPin) return -1;
-      if (!aPin && bPin) return 1;
-      const ta = getLastActivityTs(a);
-      const tb = getLastActivityTs(b);
-      const diff = tb - ta;
-      if (diff !== 0) return diff;
-      return (a.rid || '').localeCompare(b.rid || '');
+    // 保持 useMessageList 已经给出的服务端顺序，避免因预览补齐（recentSent/lastMessageMap/内存缓存）
+    // 的异步回写导致会话在首屏/重启后反复跳动；仅把置顶会话稳定地提到前面。
+    const pinned: RcSubscription[] = [];
+    const normal: RcSubscription[] = [];
+    arr.forEach((item) => {
+      if (isPinned(item.rid)) pinned.push(item);
+      else normal.push(item);
     });
+    return [...pinned, ...normal];
   }, [
     list,
     filterKey,
     hiddenRids,
     roomSettingsMap,
     draftMap,
-    getLastActivityTs,
     userMapRef,
     t,
+    getEffectiveUnread,
   ]);
 
   const showNotifyRow = filterKey === 'all' || (filterKey === 'unread' && hasUnreadNotify);
@@ -170,25 +168,18 @@ export function useMessageDisplayList(
 
   const getLastMessagePreview = useCallback(
     (sub: RcSubscription): string => {
-      const recent = recentSentMap[sub.rid]?.msg;
-      if (recent != null && String(recent).trim() !== '') return String(recent).trim();
-      const fromMap = lastMessageMap[sub.rid]?.msg;
-      if (fromMap != null && String(fromMap).trim() !== '') return String(fromMap).trim();
-      const roomType = sub.t || 'd';
-      const cached = getRoomMessagesMemory(sub.rid, roomType);
-      if (cached && cached.length > 0) {
-        const cachePreview = extractLastMessagePreview(
-          cached[0] as unknown as Record<string, unknown>, t
-        );
-        if (cachePreview) return cachePreview;
-      }
-      const preview = extractLastMessagePreview(
-        sub.lastMessage as Record<string, unknown> | undefined,
-        t
-      );
-      return preview || '';
+      const recent = recentSentMap[sub.rid];
+      const fromMap = lastMessageMap[sub.rid];
+      const recentMsg = recent?.msg != null && String(recent.msg).trim() !== '' ? String(recent.msg).trim() : '';
+      const mapMsg = fromMap?.msg != null ? String(fromMap.msg).trim() : '';
+      if (!recentMsg) return mapMsg;
+      if (!mapMsg) return recentMsg;
+      // 两者都有内容时，取时间戳更新的那条，避免 recentSent 过期时仍显示旧内容
+      const recentTs = recent?.ts ? new Date(recent.ts).getTime() : 0;
+      const mapTs = fromMap?.ts ? new Date(fromMap.ts).getTime() : 0;
+      return mapTs >= recentTs ? mapMsg : recentMsg;
     },
-    [lastMessageMap, recentSentMap, t]
+    [lastMessageMap, recentSentMap]
   );
 
   const getItemPreview = useCallback(

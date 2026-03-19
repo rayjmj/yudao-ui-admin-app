@@ -5,6 +5,7 @@
 import { Want, AbilityConstant } from '@kit.AbilityKit';
 import { RNAbility } from '@rnoh/react-native-openharmony';
 import { setPendingExtras } from '../huaweiPush/PushClickStore';
+import { setRdbAbilityContext } from '../rdb/RdbContextHolder';
 
 const PUSH_CLICK_ACTION = 'com.yudao.app.push.click';
 
@@ -24,6 +25,7 @@ export default class EntryAbility extends RNAbility {
   }
 
   override onCreate(want: Want): void {
+    setRdbAbilityContext(this.context);
     super.onCreate(want);
     if (want.action === PUSH_CLICK_ACTION) {
       const params = toRecord(want.parameters as Record<string, Object>);

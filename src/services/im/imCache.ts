@@ -1,18 +1,38 @@
 /**
  * IM 消息列表本地缓存（微信风格：缓存优先、静默刷新）
+ *
+ * 持久化层：
+ *  - 会话列表 / 房间设置等元数据 → AsyncStorage（数据量小，读取快）
+ *  - 房间消息 → LocalDb（SQLite / RDB，支持按房间分页、索引查询）
+ * 内存层保留不变，保证同步读取秒开。
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { RcSubscription, RcMessage } from './rocketChat';
+import { localDb, messageToDbRow, dbRowToMessage, subscriptionToDbRow, dbRowToSubscription } from '../localDb';
 
 const IM_CACHE_PREFIX = 'im_cache_';
-const TTL_MS = 5 * 60 * 1000; // 5 分钟
-const ROOM_MSG_TTL_MS = 30 * 60 * 1000; // 聊天室 AsyncStorage 缓存 30 分钟，进入 tab 时全量预取后持久化
-const ROOM_MSG_MEMORY_TTL_MS = 30 * 60 * 1000; // 内存缓存 30 分钟
-const MAX_MEMORY_ROOMS = 60; // 全量预取时可能较多，适当放宽
+const TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 天
+const ROOM_MSG_MEMORY_TTL_MS = 2 * 60 * 60 * 1000; // 内存缓存 2 小时（有 LocalDb 兜底，可延长）
+const MAX_MEMORY_ROOMS = 100; // 有 LocalDb 持久化后可缓存更多房间
 
 /** 内存缓存：同步读取，点开即显（微信风格） */
 const roomMessagesMemory = new Map<string, { data: RcMessage[]; ts: number }>();
 const roomAccessOrder: string[] = []; // LRU 顺序
+
+let _dbReady = false;
+let _dbInitPromise: Promise<void> | null = null;
+
+/** 确保 LocalDb 初始化完成（仅执行一次） */
+function ensureDb(): Promise<void> {
+  if (_dbReady) return Promise.resolve();
+  if (!_dbInitPromise) {
+    _dbInitPromise = localDb.initDb().then(
+      () => { _dbReady = true; },
+      () => { _dbInitPromise = null; }
+    );
+  }
+  return _dbInitPromise;
+}
 
 interface CacheEntry<T> {
   data: T;
@@ -44,11 +64,23 @@ async function setCached<T>(key: string, data: T): Promise<void> {
 }
 
 export async function getCachedList(): Promise<RcSubscription[] | null> {
+  // 优先从 LocalDb 读取会话列表
+  try {
+    await ensureDb();
+    const rows = await localDb.getConversations(500);
+    if (rows.length > 0) return rows.map(dbRowToSubscription);
+  } catch { /* fallback to AsyncStorage */ }
   return getCached<RcSubscription[]>('list');
 }
 
 export async function setCachedList(list: RcSubscription[]): Promise<void> {
+  // 双写：AsyncStorage 作为 fallback，LocalDb 为主
   await setCached('list', list);
+  try {
+    await ensureDb();
+    const rows = list.map(subscriptionToDbRow);
+    await localDb.upsertConversations(rows);
+  } catch { /* ignore */ }
 }
 
 export async function getCachedLastMsg(): Promise<Record<string, { msg: string; ts?: string }> | null> {
@@ -112,51 +144,51 @@ export function setRoomMessagesMemory(roomId: string, roomType: string, messages
   }
 }
 
-/** 聊天室历史消息缓存（主流 IM 方案：先展示缓存再静默刷新） */
+/**
+ * 从 LocalDb 读取房间消息（替代 AsyncStorage JSON）。
+ * 无 TTL 限制——SQLite 数据长期有效，由同步逻辑保持最新。
+ */
 export async function getCachedRoomMessages(
   roomId: string,
-  roomType: string
+  _roomType: string
 ): Promise<RcMessage[] | null> {
   try {
-    const raw = await AsyncStorage.getItem(IM_CACHE_PREFIX + `room_${roomId}_${roomType}`);
-    if (!raw) return null;
-    const obj = JSON.parse(raw) as CacheEntry<RcMessage[]>;
-    if (!obj?.data || !Array.isArray(obj.data) || !obj?.ts) return null;
-    if (Date.now() - obj.ts > ROOM_MSG_TTL_MS) return null;
-    return obj.data;
+    await ensureDb();
+    const rows = await localDb.getMessages(roomId, 50);
+    if (rows.length === 0) return null;
+    return rows.map(dbRowToMessage);
   } catch {
     return null;
   }
 }
 
-/** 过期缓存也先展示（stale-while-revalidate）：有则立即显示，避免反复 loading */
-const ROOM_MSG_STALE_MAX_MS = 24 * 60 * 60 * 1000; // 24 小时内过期缓存仍可用
+/**
+ * stale-while-revalidate：LocalDb 始终返回本地数据（无过期概念）。
+ * 保持函数签名兼容，业务层无感知切换。
+ */
 export async function getCachedRoomMessagesAllowStale(
   roomId: string,
   roomType: string
 ): Promise<RcMessage[] | null> {
-  try {
-    const raw = await AsyncStorage.getItem(IM_CACHE_PREFIX + `room_${roomId}_${roomType}`);
-    if (!raw) return null;
-    const obj = JSON.parse(raw) as CacheEntry<RcMessage[]>;
-    if (!obj?.data || !Array.isArray(obj.data) || !obj?.ts) return null;
-    if (Date.now() - obj.ts > ROOM_MSG_STALE_MAX_MS) return null;
-    return obj.data;
-  } catch {
-    return null;
-  }
+  return getCachedRoomMessages(roomId, roomType);
 }
 
+/**
+ * 将消息写入 LocalDb（替代 AsyncStorage JSON）。
+ * 使用 upsert 保证重复消息不产生冲突。
+ * 写入由 localDb 内部去抖器合并，高频场景不会产生过多事务。
+ */
 export async function setCachedRoomMessages(
   roomId: string,
-  roomType: string,
+  _roomType: string,
   messages: RcMessage[]
 ): Promise<void> {
   try {
-    await AsyncStorage.setItem(
-      IM_CACHE_PREFIX + `room_${roomId}_${roomType}`,
-      JSON.stringify({ data: messages, ts: Date.now() })
-    );
+    await ensureDb();
+    const rows = messages
+      .filter((m) => m._id && !m._id.startsWith('opt-'))
+      .map((m) => messageToDbRow(roomId, m));
+    await localDb.upsertMessages(rows);
   } catch {
     // ignore
   }
@@ -167,6 +199,10 @@ export async function clearImCache(): Promise<void> {
   roomMessagesMemory.clear();
   roomAccessOrder.length = 0;
   const keys = ['list', 'last_msg', 'group_avatars', 'room_settings', 'group_names'];
+  try {
+    await ensureDb();
+    await localDb.clearAll();
+  } catch { /* ignore */ }
   try {
     const allKeys = await AsyncStorage.getAllKeys();
     const roomKeys = allKeys.filter((k) => k.startsWith(IM_CACHE_PREFIX + 'room_'));

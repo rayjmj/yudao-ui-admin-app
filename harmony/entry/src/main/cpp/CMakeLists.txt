@@ -37,6 +37,8 @@ add_library(rnoh_app SHARED
   "./PackageProvider.cpp"
   "./MeetingModule.cpp"
   "./HarmonyAudioModule.cpp"
+  "./HarmonyRdbModule.cpp"
+  "./LocalDbModule.cpp"
   "${RNOH_CPP_DIR}/RNOHAppNapiBridge.cpp"
 )
 

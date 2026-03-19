@@ -18,6 +18,7 @@ import {
 import { prefetchRoomHistoryLazy } from '@/src/services/im/prefetchRoomHistories';
 import { customMsgPreview, extractLastMessagePreview } from '@/src/features/message/messageUtils';
 import type { RecentSentMap } from '@/src/utils/imRecentSent';
+import { getDeletedMsgIds } from '@/src/utils/imDeletedMessages';
 
 type LastMsgMap = Record<string, { msg: string; ts?: string }>;
 type DraftMap = Record<string, string>;
@@ -57,21 +58,17 @@ export function useMessageListLazy(opts: {
       if (extractLastMessagePreview(sub.lastMessage as Record<string, unknown> | undefined, t))
         return;
       const roomType = sub.t || 'd';
-      const cached = getRoomMessagesMemory(rid, roomType);
-      if (cached && cached.length > 0) {
-        const cachePreview = extractLastMessagePreview(
-          cached[0] as unknown as Record<string, unknown>, t
-        );
-        if (cachePreview) return;
-      }
+      // 不在此用 getRoomMessagesMemory 早退：首条可能已删除，且早退不会更新 lastMessageMap
       loadingLastMsgRidsRef.current.add(rid);
       getRoomLastMessage(rid, roomType)
-        .then((msg) => {
+        .then(async (msg) => {
           if (!msg) {
             // API returned nothing — check if prefetch populated memory cache in the meantime
             const fallback = getRoomMessagesMemory(rid, roomType);
             if (fallback && fallback.length > 0) {
               const fm = fallback[0] as unknown as Record<string, unknown>;
+              const deletedSet = await getDeletedMsgIds(rid);
+              if (fm._id && deletedSet.has(fm._id as string)) return;
               let text = customMsgPreview(fm.t as string | undefined, t);
               if (!text) text = ((fm.msg ?? fm.message ?? fm.text ?? '') as string).trim();
               if (!text) {
@@ -94,6 +91,8 @@ export function useMessageListLazy(opts: {
             }
             return;
           }
+          const deletedSet = await getDeletedMsgIds(rid);
+          if (msg._id && deletedSet.has(msg._id)) return;
           let text = customMsgPreview(msg.t, t);
           if (!text) text = (msg.msg ?? '').trim();
           if (!text && msg.attachments?.length) {

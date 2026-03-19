@@ -11,11 +11,13 @@ import {
   getCachedRoomMessagesAllowStale,
   setCachedRoomMessages,
 } from '@/src/services/im/imCache';
+import { localDb, dbRowToMessage } from '@/src/services/localDb';
 import { isPrefetchInFlight } from '@/src/services/im/prefetchRoomHistories';
 import {
   getRecallPlaceholders,
   mergePlaceholdersWithHistory,
 } from '@/src/utils/imRecallPlaceholders';
+import { getDeletedMsgIds } from '@/src/utils/imDeletedMessages';
 
 const LOAD_TIMEOUT_MS = 10000;
 const CACHE_READ_TIMEOUT_MS = 2000;
@@ -68,9 +70,13 @@ export function useImRoomHistory({
     setHasMoreHistory(true);
 
     if (hadMemory && mem && loadId === loadIdRef.current) {
-      const placeholders = await getRecallPlaceholders(roomId);
+      const [placeholders, deletedSet] = await Promise.all([
+        getRecallPlaceholders(roomId),
+        getDeletedMsgIds(roomId),
+      ]);
       if (loadId === loadIdRef.current) {
-        const merged = mergePlaceholdersWithHistory(mem, placeholders) as RcMessage[];
+        const memFiltered = mem.filter((m) => !deletedSet.has(m._id));
+        const merged = mergePlaceholdersWithHistory(memFiltered, placeholders) as RcMessage[];
         setMessages(merged);
         setLoading(false);
         setLoadFailed(false);
@@ -83,13 +89,17 @@ export function useImRoomHistory({
     });
     const cached = await Promise.race([cachePromise, cacheTimeout]);
     if (cached?.length && loadId === loadIdRef.current) {
-      const placeholders = await getRecallPlaceholders(roomId);
+      const [placeholders, deletedSet] = await Promise.all([
+        getRecallPlaceholders(roomId),
+        getDeletedMsgIds(roomId),
+      ]);
       if (loadId === loadIdRef.current) {
-        const merged = mergePlaceholdersWithHistory(cached, placeholders) as RcMessage[];
+        const cacheFiltered = cached.filter((m) => !deletedSet.has(m._id));
+        const merged = mergePlaceholdersWithHistory(cacheFiltered, placeholders) as RcMessage[];
         setMessages(merged);
         setLoading(false);
         setLoadFailed(false);
-        setRoomMessagesMemory(roomId, type, cached);
+        setRoomMessagesMemory(roomId, type, merged);
       }
     }
 
@@ -101,11 +111,15 @@ export function useImRoomHistory({
         await new Promise((r) => setTimeout(r, pollIntervalMs));
         const mem = getRoomMessagesMemory(roomId, type);
         if (mem?.length) {
-          const placeholders = await getRecallPlaceholders(roomId);
+          const [placeholders, deletedSet] = await Promise.all([
+            getRecallPlaceholders(roomId),
+            getDeletedMsgIds(roomId),
+          ]);
           if (loadId === loadIdRef.current) {
-            const merged = mergePlaceholdersWithHistory(mem, placeholders) as RcMessage[];
+            const memFiltered = mem.filter((m) => !deletedSet.has(m._id));
+            const merged = mergePlaceholdersWithHistory(memFiltered, placeholders) as RcMessage[];
             setMessages(merged);
-            setHasMoreHistory(mem.length >= 50);
+            setHasMoreHistory(memFiltered.length >= 50);
             setLoadFailed(false);
             setLoading(false);
           }
@@ -119,9 +133,13 @@ export function useImRoomHistory({
       try {
         const list = await getRoomHistory(roomId, type, 50);
         if (loadId !== loadIdRef.current || timedOut) return;
-        const placeholders = await getRecallPlaceholders(roomId);
+        const [placeholders, deletedSet] = await Promise.all([
+          getRecallPlaceholders(roomId),
+          getDeletedMsgIds(roomId),
+        ]);
         if (loadId !== loadIdRef.current || timedOut) return;
-        const mergedFromServer = mergePlaceholdersWithHistory(list, placeholders) as RcMessage[];
+        const filtered = list.filter((m) => !deletedSet.has(m._id));
+        const mergedFromServer = mergePlaceholdersWithHistory(filtered, placeholders) as RcMessage[];
         setMessages((prev) => {
           if (!prev.length) {
             setCachedRoomMessages(roomId, type, mergedFromServer);
@@ -281,12 +299,40 @@ export function useImRoomHistory({
     if (!oldestTs) return;
     setLoadingMore(true);
     try {
-      const list = await getRoomHistory(effectiveRoomId, type, 50, oldestTs);
-      if (list.length < 50) setHasMoreHistory(false);
-      const placeholders = await getRecallPlaceholders(effectiveRoomId);
+      // 优先从 LocalDb 读取更早的消息，减少网络请求
+      let list: RcMessage[] = [];
+      let fromLocal = false;
+      try {
+        const dbRows = await localDb.getMessages(effectiveRoomId, 50, oldestTs);
+        if (dbRows.length > 0) {
+          list = dbRows.map(dbRowToMessage);
+          fromLocal = true;
+        }
+      } catch { /* fallback to API */ }
+
+      if (list.length < 50) {
+        // 本地不足一页，向服务端请求补齐
+        const serverList = await getRoomHistory(effectiveRoomId, type, 50, oldestTs);
+        if (fromLocal && serverList.length > 0) {
+          const localIds = new Set(list.map((m) => m._id));
+          const extra = serverList.filter((m) => !localIds.has(m._id));
+          list = [...list, ...extra].sort(
+            (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+          );
+        } else if (!fromLocal) {
+          list = serverList;
+        }
+        if (list.length < 50) setHasMoreHistory(false);
+      }
+
+      const [placeholders, deletedSet] = await Promise.all([
+        getRecallPlaceholders(effectiveRoomId),
+        getDeletedMsgIds(effectiveRoomId),
+      ]);
       const oldestTime = new Date(oldestTs).getTime();
       const placeholdersInRange = placeholders.filter((p) => new Date(p.ts).getTime() < oldestTime);
-      const merged = mergePlaceholdersWithHistory(list, placeholdersInRange) as RcMessage[];
+      const filtered = list.filter((m) => !deletedSet.has(m._id));
+      const merged = mergePlaceholdersWithHistory(filtered, placeholdersInRange) as RcMessage[];
       if (merged.length > 0) {
         setMessages((prev) => {
           const existingIds = new Set(prev.map((m) => m._id));

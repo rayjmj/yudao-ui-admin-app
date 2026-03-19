@@ -71,11 +71,14 @@ target 'App' do
       :ccache_enabled => ccache_enabled?(podfile_properties),
     )
 
-    # 统一提升 Pods 的 iOS deployment target，避免 Xcode 15+ 警告/潜在编译问题
     deployment_target = podfile_properties['ios.deploymentTarget'] || '15.1'
     installer.pods_project.targets.each do |t|
       t.build_configurations.each do |bc|
         bc.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = deployment_target
+        bc.build_settings['SWIFT_VERSION'] = '5'
+        # Apple Silicon 无需 x86_64 模拟器切片；Xcode 26 下 mixed C/Swift pod
+        # 在 x86_64 构建时 -import-underlying-module 无法正确桥接 C 符号
+        bc.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
       end
     end
   end

@@ -28,6 +28,8 @@ import { MeetingFloatingOverlay } from './src/components/MeetingFloatingOverlay'
 import { MeetingConflictOverlay } from './src/components/MeetingConflictOverlay';
 import { HarmonyCallRejectListener } from './src/components/HarmonyCallRejectListener';
 import { SessionKickedListener } from './src/components/SessionKickedListener';
+import { localDb } from './src/services/localDb';
+import { warmupMemoryCache } from './src/services/im/syncService';
 
 const navigationRef = createNavigationContainerRef();
 
@@ -61,6 +63,9 @@ function AppInner() {
   const permRequested = useRef(false);
 
   useEffect(() => {
+    localDb.initDb()
+      .then(() => warmupMemoryCache(30))
+      .catch(() => {});
     getSavedLocale().then((lng) => {
       if (lng) i18n.changeLanguage(lng);
     });

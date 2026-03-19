@@ -10,6 +10,8 @@ import { ImagePickerViewPackage } from '@react-native-oh-tpl/react-native-image-
 import { HarmonyAudioPackage } from './audio/HarmonyAudioPackage';
 import { HuaweiPushPackage } from './huaweiPush/HuaweiPushPackage';
 import { MeetingPackage } from './meeting/MeetingPackage';
+import { HarmonyRdbPackage } from './rdb/HarmonyRdbPackage';
+import { LocalDbPackage } from './localDb/LocalDbPackage';
 
 export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
   return [
@@ -21,5 +23,7 @@ export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
     new HarmonyAudioPackage(ctx),
     new HuaweiPushPackage(ctx),
     new MeetingPackage(ctx),
+    new HarmonyRdbPackage(ctx),
+    new LocalDbPackage(ctx),
   ];
 }

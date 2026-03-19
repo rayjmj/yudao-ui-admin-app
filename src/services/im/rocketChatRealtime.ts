@@ -81,13 +81,22 @@ export class RocketChatRealtimeClient {
     this.ws = null;
     this._clearTimers();
     if (this.closed || !this.config) return;
+    // WebSocket 意外断连 → 立即触发 session 检查（可能是被踢出导致的）
+    import('@/src/utils/sessionMonitor')
+      .then((m) => m.triggerImmediateCheck())
+      .catch(() => {});
     const delay = this.RECONNECT_DELAYS[Math.min(this.reconnectAttempts, this.RECONNECT_DELAYS.length - 1)];
     this.reconnectAttempts++;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this._connect()
         .then(() => { this.reconnectAttempts = 0; })
-        .catch(() => {});
+        .catch(() => {
+          // 重连失败（如 auth 无效）也触发检查
+          import('@/src/utils/sessionMonitor')
+            .then((m) => m.triggerImmediateCheck())
+            .catch(() => {});
+        });
     }, delay);
   }
 

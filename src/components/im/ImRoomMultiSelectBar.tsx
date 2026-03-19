@@ -1,9 +1,9 @@
 import React from 'react';
 import { Alert } from 'react-native';
 import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForwardPayload';
-import { deleteMessage } from '@/src/services/im/rocketChat';
 import { MultiSelectBar } from './MultiSelectBar';
 import type { RcMessage } from '@/src/services/im/rocketChat';
+import { addDeletedMsgIds } from '@/src/utils/imDeletedMessages';
 
 interface ImRoomMultiSelectBarProps {
   selectedCount: number;
@@ -37,35 +37,10 @@ export function ImRoomMultiSelectBar({
   const handleDelete = async () => {
     if (selectedMsgIds.size === 0) return;
     const ids = Array.from(selectedMsgIds);
-    const self = ids.every((id) => {
-      const m = messages.find((mm) => mm._id === id);
-      return m?.u?._id === currentRcUserId;
-    });
-    if (!self) {
-      Alert.alert(t('common.tip'), t('im.onlyDeleteOwn'));
-      return;
-    }
-    if (!isOnline) {
-      Alert.alert(t('common.tip'), t('im.networkUnavailable'));
-      return;
-    }
     if (!roomId || roomId === 'new') return;
-    const deletedIds: string[] = [];
-    let failureMsg: string | null = null;
-    for (const id of ids) {
-      try {
-        const ok = await deleteMessage(id, roomId);
-        if (ok) deletedIds.push(id);
-        else failureMsg = failureMsg ?? t('im.deleteFailed');
-      } catch (e) {
-        failureMsg =
-          e instanceof Error && e.message && e.message !== 'DELETE_FAILED'
-            ? e.message
-            : t('im.deleteFailed');
-      }
-    }
-    onDeleteComplete(deletedIds);
-    if (failureMsg) Alert.alert(t('common.tip'), failureMsg);
+    // 微信式删除：允许删除任意消息，仅在本地隐藏并记录
+    await addDeletedMsgIds(roomId, ids);
+    onDeleteComplete(ids);
   };
 
   const handleForward = () => {

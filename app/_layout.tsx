@@ -56,6 +56,8 @@ import 'react-native-reanimated';
 import { useColorScheme } from '@/components/useColorScheme';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
 import { clearImCache } from '@/src/services/im/imCache';
+import { localDb } from '@/src/services/localDb';
+import { warmupMemoryCache } from '@/src/services/im/syncService';
 import { initAuthFromStorage, isLoggedIn, subscribeAuth, earlyAuthPromise } from '@/src/store/auth';
 import { clearUserProfile, initUserProfileFromStorage } from '@/src/store/userProfile';
 import {
@@ -73,8 +75,8 @@ import { startSessionMonitor, stopSessionMonitor } from '@/src/utils/sessionMoni
 import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
 import { HarmonyWebViewPreloader } from '@/src/components/HarmonyWebViewPreloader';
 import { ErrorBoundary as AppErrorBoundary } from '@/src/components/ErrorBoundary';
-import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { logger } from '@/src/utils/logger';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 initI18n();
 
@@ -153,6 +155,9 @@ function RootLayoutNav() {
   }, []);
 
   useEffect(() => {
+    localDb.initDb()
+      .then(() => warmupMemoryCache(30))
+      .catch(() => {});
     initAuthFromStorage()
       .then(() => initUserProfileFromStorage());
   }, []);
@@ -209,7 +214,6 @@ function RootLayoutNav() {
     <AppErrorBoundary>
     <MeetingProvider>
     <View style={{ flex: 1, position: 'relative' }}>
-    <OfflineBanner />
     <SessionKickedListener />
     <HarmonyCallRejectListener />
     <IncomingCallProvider>
@@ -250,9 +254,11 @@ function RootLayoutNav() {
 
   return (
     <QueryClientProvider client={queryClient}>
+    <SafeAreaProvider>
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       {(Platform.OS as string) === 'harmony' ? stackContent : <PaperProvider>{stackContent}</PaperProvider>}
     </ThemeProvider>
+    </SafeAreaProvider>
     </QueryClientProvider>
   );
 }

@@ -27,6 +27,7 @@ export interface UseImRoomMessageActionsParams {
   setMessages: React.Dispatch<React.SetStateAction<RcMessage[]>>;
   roomId: string | undefined;
   effectiveRoomId: string;
+  type: string;
   currentRcUserId: string;
   isOnline: boolean;
   inputRef: React.RefObject<TextInput | null>;
@@ -81,6 +82,8 @@ export function useImRoomMessageActions({
   messages,
   setMessages,
   roomId,
+  effectiveRoomId,
+  type,
   currentRcUserId,
   isOnline,
   inputRef,
@@ -138,9 +141,10 @@ export function useImRoomMessageActions({
         currentRcUserId,
         isOnline,
         setMessages,
-        t
+        t,
+        type
       ),
-    [longPressMsg, closeMenu, roomId, currentRcUserId, isOnline, setMessages, t]
+    [longPressMsg, closeMenu, roomId, currentRcUserId, isOnline, setMessages, t, type]
   );
   const handleQuote = useCallback(
     () => executeQuote(longPressMsg, closeMenu, setQuotedMsg, inputRef),
@@ -159,9 +163,10 @@ export function useImRoomMessageActions({
         isOnline,
         getMessageEditableTextFn,
         setMessages,
-        t
+        t,
+        type
       ),
-    [longPressMsg, closeMenu, roomId, isOnline, getMessageEditableTextFn, setMessages, t]
+    [longPressMsg, closeMenu, roomId, isOnline, getMessageEditableTextFn, setMessages, t, type]
   );
   const handleVoiceToText = useCallback(
     () => executeVoiceToText(longPressMsg, closeMenu, setVoiceTranscriptionMap, t),
