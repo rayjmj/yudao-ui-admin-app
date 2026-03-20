@@ -181,7 +181,7 @@ export default function WorkbenchScreen() {
     }
   }, [loadAnnouncements, loadNews]);
 
-  const onInternalItemPress = (item: { iconName: FaName; name: string; color: string; key?: string }) => {
+  const onInternalItemPress = (item: { iconName: string; name: string; color: string; key?: string }) => {
     if (!isLoggedIn()) {
       router.push('/login');
       return;

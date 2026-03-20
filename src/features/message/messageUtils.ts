@@ -64,8 +64,9 @@ export function mergeLastMsgMap(
   const out = { ...prev };
   for (const [rid, nextVal] of Object.entries(next)) {
     const prevVal = prev[rid];
-    // next 有内容 → 使用 next
+    // next 有内容 → 仅当实际文案变化时替换，避免仅 ts 格式差异导致的无效重渲染
     if (nextVal?.msg?.trim()) {
+      if (prevVal?.msg?.trim() === nextVal.msg.trim()) continue;
       out[rid] = nextVal;
       continue;
     }

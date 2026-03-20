@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   },
   menuText: {
     fontSize: 16,
-    color: Theme.text,
+    color: Theme.textPrimary,
   },
   logoutBtn: {
     marginTop: 16,

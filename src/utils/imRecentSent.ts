@@ -58,8 +58,8 @@ export async function clearRecentSent(rid: string): Promise<void> {
 
 /**
  * 仅清除 RC 已同步的 recentSent 条目。
- * 传入 lastMessageMap，只有当 RC 的 lastMessage 有内容时才清除对应的 recentSent，
- * 避免 RC 延迟同步时清掉 recentSent 导致显示"暂无消息"。
+ * 只有当服务端 lastMessage 有内容 **且时间戳不早于** recentSent 时才清除，
+ * 避免服务端延迟同步时用旧 lastMessage 误删更新的 recentSent 导致预览回退。
  */
 export async function clearRecentSentIfSynced(
   rids: string[],
@@ -69,10 +69,13 @@ export async function clearRecentSentIfSynced(
   const map = await getRecentSentMap();
   let changed = false;
   for (const rid of rids) {
-    if (!map[rid]) continue;
+    const recent = map[rid];
+    if (!recent) continue;
     const serverMsg = lastMessageMap[rid];
-    // 只在服务端有内容时才清除 recentSent
-    if (serverMsg?.msg?.trim()) {
+    if (!serverMsg?.msg?.trim()) continue;
+    const serverTime = serverMsg.ts ? new Date(serverMsg.ts).getTime() : 0;
+    const recentTime = recent.ts ? new Date(recent.ts).getTime() : 0;
+    if (serverTime >= recentTime) {
       delete map[rid];
       changed = true;
     }

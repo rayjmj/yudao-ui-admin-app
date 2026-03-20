@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
 import { IconIon } from '@/src/platform/IconIon';
 import { Redirect, Tabs } from 'expo-router';
-import Colors from '@/constants/colors';
+import Colors from '@/constants/Colors';
 import TabHeaderWithSearch from '@/components/TabHeaderWithSearch';
 import MessagePlusMenu from '@/components/MessagePlusMenu';
 import { useColorScheme } from '@/components/useColorScheme';

@@ -2,7 +2,7 @@
  * 消息 Tab — IM 会话列表（Rocket.Chat）+ 顶部「通知」入口（站内信）
  * 筛选：全部 / 未读 / @我 / 单聊 / 群聊
  */
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -41,19 +41,6 @@ export default function MessageScreen() {
   const router = useAppRouter();
   const { width: screenWidth } = useWindowDimensions();
 
-  useEffect(() => {
-    navigation.setOptions({
-      title: syncing ? t('message.syncing') : t('tabs.message'),
-      tabBarLabel: t('tabs.message'),
-    });
-  }, [navigation, t, i18n.language, syncing]);
-
-  const dropdownWidth = useMemo(() => getDropdownWidth(screenWidth), [screenWidth]);
-  const filterBarPaddingH = useMemo(
-    () => Math.min(rpx(24), screenWidth * 0.065),
-    [screenWidth]
-  );
-
   const listData = useMessageList(t);
   const {
     list,
@@ -80,6 +67,19 @@ export default function MessageScreen() {
     onViewableItemsChanged,
     viewabilityConfig,
   } = listData;
+
+  useEffect(() => {
+    navigation.setOptions({
+      title: t('tabs.message'),
+      tabBarLabel: t('tabs.message'),
+    });
+  }, [navigation, t, i18n.language]);
+
+  const dropdownWidth = useMemo(() => getDropdownWidth(screenWidth), [screenWidth]);
+  const filterBarPaddingH = useMemo(
+    () => Math.min(rpx(24), screenWidth * 0.065),
+    [screenWidth]
+  );
 
   const filterData = useMessageFilter(t);
   const {
@@ -142,6 +142,24 @@ export default function MessageScreen() {
     return { initialNumToRender: 15, maxToRenderPerBatch: 12, windowSize: 11 };
   }, []);
 
+  // -- refs: 让 renderItem 通过 ref 读取最新值而非闭包捕获，保持 renderItem 引用稳定 --
+  const getItemPreviewRef = useRef(getItemPreview);
+  getItemPreviewRef.current = getItemPreview;
+  const resolveDisplayNameRef = useRef(resolveDisplayName);
+  resolveDisplayNameRef.current = resolveDisplayName;
+  const getItemAvatarUriRef = useRef(getItemAvatarUri);
+  getItemAvatarUriRef.current = getItemAvatarUri;
+  const getEffectiveUnreadRef = useRef(getEffectiveUnread);
+  getEffectiveUnreadRef.current = getEffectiveUnread;
+  const lastMessageMapRef = useRef(lastMessageMap);
+  lastMessageMapRef.current = lastMessageMap;
+  const recentSentMapRef = useRef(recentSentMap);
+  recentSentMapRef.current = recentSentMap;
+  const groupAvatarListMapRef = useRef(groupAvatarListMap);
+  groupAvatarListMapRef.current = groupAvatarListMap;
+  const roomSettingsMapRef = useRef(roomSettingsMap);
+  roomSettingsMapRef.current = roomSettingsMap;
+
   const onItemPress = useCallback(
     (item: (typeof displayList)[0]) => {
       if (item.rid.startsWith('new:')) {
@@ -163,7 +181,7 @@ export default function MessageScreen() {
         );
       }
       prefetchRoomHistoryLazy(item);
-      const displayName = resolveDisplayName(item);
+      const displayName = resolveDisplayNameRef.current(item);
       const rcName = item.name || item.fname || '';
       const targetUserId = rcName.startsWith('yu_') ? parseInt(rcName.slice(3), 10) : undefined;
       const params: Record<string, string> = {
@@ -176,8 +194,10 @@ export default function MessageScreen() {
       }
       router.push({ pathname: '/im/room/[roomId]', params });
     },
-    [router, t, setList, resolveDisplayName]
+    [router, t, setList]
   );
+  const onItemPressRef = useRef(onItemPress);
+  onItemPressRef.current = onItemPress;
 
   const openDropdown = useCallback(() => {
     if (openRowRid != null) setOpenRowRid(null);
@@ -194,17 +214,32 @@ export default function MessageScreen() {
 
   const keyExtractor = useCallback((item: (typeof displayList)[0]) => item.rid, []);
 
+  const onMarkUnreadRef = useRef(onMarkUnread);
+  onMarkUnreadRef.current = onMarkUnread;
+  const onMarkReadRef = useRef(onMarkRead);
+  onMarkReadRef.current = onMarkRead;
+  const onHideRef = useRef(onHide);
+  onHideRef.current = onHide;
+  const onDeleteRef = useRef(onDelete);
+  onDeleteRef.current = onDelete;
+
+  // extraData 控制 FlatList 何时需要重新调用 renderItem
+  const flatListExtraData = useMemo(
+    () => [openRowRid, lastMessageMap, recentSentMap, groupAvatarListMap, roomSettingsMap, draftMap],
+    [openRowRid, lastMessageMap, recentSentMap, groupAvatarListMap, roomSettingsMap, draftMap]
+  );
+
   const renderItem = useCallback(
     ({ item }: { item: (typeof displayList)[0] }) => {
-      const preview = getItemPreview(item);
+      const preview = getItemPreviewRef.current(item);
       const roomType = item.t || 'd';
       const cached = getRoomMessagesMemory(item.rid, roomType);
       const cachedTs = cached && cached.length > 0
         ? (cached[0] as unknown as Record<string, unknown>).ts as string | undefined
         : undefined;
       const timeStr = formatTimeWeChat(
-        recentSentMap[item.rid]?.ts ??
-          lastMessageMap[item.rid]?.ts ??
+        recentSentMapRef.current[item.rid]?.ts ??
+          lastMessageMapRef.current[item.rid]?.ts ??
           cachedTs ??
           (item.lastMessage as { ts?: string })?.ts ??
           item.ts,
@@ -215,52 +250,36 @@ export default function MessageScreen() {
           rowId={item.rid}
           openRowRid={openRowRid}
           onOpenChange={setOpenRowRid}
-          hasUnread={getEffectiveUnread(item) > 0}
-          onMarkUnread={() => onMarkUnread(item)}
-          onMarkRead={() => onMarkRead(item)}
-          onHide={() => onHide(item.rid)}
-          onDelete={() => onDelete(item)}
+          hasUnread={getEffectiveUnreadRef.current(item) > 0}
+          onMarkUnread={() => onMarkUnreadRef.current(item)}
+          onMarkRead={() => onMarkReadRef.current(item)}
+          onHide={() => onHideRef.current(item.rid)}
+          onDelete={() => onDeleteRef.current(item)}
         >
           <MessageListItem
             item={item}
             preview={preview}
-            displayName={resolveDisplayName(item)}
-            avatarUri={getItemAvatarUri(item)}
+            displayName={resolveDisplayNameRef.current(item)}
+            avatarUri={getItemAvatarUriRef.current(item)}
             groupAvatarSlots={
-              (item.t === 'p' || item.t === 'c') && groupAvatarListMap[item.rid]?.length
-                ? groupAvatarListMap[item.rid]
+              (item.t === 'p' || item.t === 'c') && groupAvatarListMapRef.current[item.rid]?.length
+                ? groupAvatarListMapRef.current[item.rid]
                 : undefined
             }
             timeStr={timeStr}
-            isPinned={roomSettingsMap[item.rid]?.pin}
-            isMuted={roomSettingsMap[item.rid]?.mute}
-            unreadCount={getEffectiveUnread(item)}
+            isPinned={roomSettingsMapRef.current[item.rid]?.pin}
+            isMuted={roomSettingsMapRef.current[item.rid]?.mute}
+            unreadCount={getEffectiveUnreadRef.current(item)}
             openRowRid={openRowRid}
             onPress={() => {
               if (openRowRid != null) setOpenRowRid(null);
-              else onItemPress(item);
+              else onItemPressRef.current(item);
             }}
           />
         </SwipeableRow>
       );
     },
-    [
-      getItemPreview,
-      resolveDisplayName,
-      getItemAvatarUri,
-      groupAvatarListMap,
-      roomSettingsMap,
-      lastMessageMap,
-      recentSentMap,
-      openRowRid,
-      setOpenRowRid,
-      onItemPress,
-      onMarkUnread,
-      onMarkRead,
-      onHide,
-      onDelete,
-      t,
-    ]
+    [openRowRid, setOpenRowRid, t]
   );
 
   if (loading && list.length === 0) {
@@ -324,7 +343,7 @@ export default function MessageScreen() {
             removeClippedSubviews={Platform.OS !== 'ios'}
             {...flatListConfig}
             updateCellsBatchingPeriod={50}
-            extraData={openRowRid}
+            extraData={flatListExtraData}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfig}
             refreshControl={

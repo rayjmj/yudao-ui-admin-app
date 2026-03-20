@@ -37,9 +37,8 @@ export function TabNavigator() {
         headerStyle: { backgroundColor: 'transparent' },
         headerShadowVisible: false,
         header: customHeader,
-        // 防止切换 tab 时 detach 非活跃屏，避免通话小窗被意外关闭
-        detachInactiveScreens: false,
-      }}
+        lazy: false,
+      } as any}
       screenListeners={{ tabPress: () => Keyboard.dismiss() }}
       initialRouteName={canAccessDataEase ? 'bi' : 'message'}
     >

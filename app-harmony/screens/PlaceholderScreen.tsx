@@ -7,7 +7,7 @@ import { View, Text, StyleSheet } from 'react-native';
 type Props = { route: { name: string; params?: Record<string, unknown> } };
 
 export function PlaceholderScreen({ route }: Props) {
-  const name = route.params?.name ?? route.name;
+  const name = String(route.params?.name ?? route.name);
   return (
     <View style={styles.centered}>
       <Text style={styles.title}>{name}</Text>

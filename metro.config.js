@@ -66,6 +66,7 @@ function hasShim(moduleName) {
 }
 
 module.exports = {
+  ...baseConfig,
   transformer: {
     ...baseConfig.transformer,
     getTransformOptions: async () => ({

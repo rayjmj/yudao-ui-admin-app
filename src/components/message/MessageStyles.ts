@@ -179,11 +179,12 @@ export const messageStyles = StyleSheet.create({
     marginTop: rpx(4),
   },
   muteIcon: { marginRight: 0 },
-  itemTime: { fontSize: 11, color: Theme.textSecondary },
+  itemTime: { fontSize: 11, color: Theme.textSecondary, minHeight: 16 },
   itemPreview: {
     fontSize: rpx(26),
     color: Theme.textSecondary,
     lineHeight: rpx(36),
+    height: rpx(36),
   },
   itemPreviewDraftTag: {
     color: '#E54C4C',

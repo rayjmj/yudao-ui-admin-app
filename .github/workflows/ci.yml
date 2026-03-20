@@ -7,7 +7,8 @@ on:
     branches: [main, master, develop]
 
 jobs:
-  lint-and-test:
+  typecheck-and-test:
+    name: TypeScript & Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +25,10 @@ jobs:
       - name: TypeScript check
         run: npx tsc --noEmit
 
+      - name: ESLint
+        continue-on-error: true
+        run: npx expo lint
+
       - name: Run tests
         run: npm test -- --coverage
 
@@ -32,3 +37,27 @@ jobs:
         if: always()
         with:
           files: ./coverage/lcov.info
+
+  bundle-check:
+    name: Metro Bundle (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        platform: [ios, android]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Bundle check (${{ matrix.platform }})
+        run: |
+          npx expo export --platform ${{ matrix.platform }} --output-dir /tmp/bundle-${{ matrix.platform }}
+          echo "✅ ${{ matrix.platform }} bundle created successfully"
+          ls -lh /tmp/bundle-${{ matrix.platform }}/

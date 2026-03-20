@@ -226,7 +226,8 @@ async function refreshCachedLastMsgFromMemory(
       const ts = chosen.ts;
       const existingEntry = existing[conv.rid];
 
-      if (existingEntry?.ts && ts) {
+      const hasDeleted = deletedSet && deletedSet.size > 0;
+      if (!hasDeleted && existingEntry?.ts && ts) {
         const memTs = new Date(ts).getTime();
         const existTs = new Date(existingEntry.ts).getTime();
         if (existTs >= memTs && existingEntry.msg) continue;
