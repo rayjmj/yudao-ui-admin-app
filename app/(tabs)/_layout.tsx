@@ -23,7 +23,7 @@ const headerStyle = {
   headerShown: true as const,
   headerStyle: { backgroundColor: 'transparent' },
   headerShadowVisible: false,
-  header: ({ options }: { options: { title?: string; headerRight?: () => React.ReactNode } }) => <TabHeaderWithSearch title={options.title ?? ''} headerRight={options.headerRight?.()} />,
+  header: ({ options }: { options: Record<string, unknown> }) => <TabHeaderWithSearch title={(options.title as string) ?? ''} headerRight={(typeof options.headerRight === 'function' ? options.headerRight() : undefined) as React.ReactNode} />,
 };
 
 export default function TabLayout() {

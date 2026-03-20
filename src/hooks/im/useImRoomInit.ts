@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useRef } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { Keyboard, Platform, DeviceEventEmitter } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import {
   markRoomRead,
@@ -136,7 +136,11 @@ export function useImRoomInit(params: UseImRoomInitParams) {
             }
             return next;
           });
-          saveRecentSent(sentRoomId, msg.msg, msg.ts).catch(() => {});
+          saveRecentSent(sentRoomId, msg.msg ?? '', msg.ts)
+            .then(() => {
+              DeviceEventEmitter.emit('ImRecentSentChanged', { rid: sentRoomId });
+            })
+            .catch(() => {});
         }
       }).catch(() => {});
     });

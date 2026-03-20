@@ -7,14 +7,13 @@ import { getToken, getTenantId } from '@/src/store/auth';
 import { notifyMessageSent } from './messages';
 import type { RcMessage, UploadProgressCallback } from './types';
 
-export async function uploadFile(
-  roomId: string,
+function buildRcUploadFormData(
   fileUri: string,
   fileName: string,
   mimeType: string,
-  description?: string,
-  onProgress?: UploadProgressCallback
-): Promise<RcMessage | null> {
+  roomId: string,
+  description?: string
+): FormData {
   const formData = new FormData();
   formData.append('file', {
     uri: fileUri,
@@ -23,6 +22,31 @@ export async function uploadFile(
   } as unknown as Blob);
   formData.append('roomId', roomId);
   if (description) formData.append('description', description);
+  return formData;
+}
+
+function parseRcUploadJson(text: string): { message?: RcMessage } {
+  try {
+    const json = JSON.parse(text) as { data?: { message?: RcMessage }; message?: RcMessage };
+    const msg = json?.data?.message ?? json?.message;
+    return { message: msg ?? undefined };
+  } catch {
+    return {};
+  }
+}
+
+export async function uploadFile(
+  roomId: string,
+  fileUri: string,
+  fileName: string,
+  mimeType: string,
+  description?: string,
+  onProgress?: UploadProgressCallback
+): Promise<RcMessage | null> {
+  const isHarmony = (Platform.OS as string) === 'harmony';
+  // 鸿蒙 RNOH：部分实现只认沙箱绝对路径；部分只认 file://。各请求单独 new FormData（fetch 会消费 body）
+  const uriNoScheme =
+    isHarmony && fileUri.startsWith('file://') ? fileUri.slice('file://'.length) : fileUri;
 
   const url = `${config.API_BASE_URL}/system/rocket-chat/upload`;
   const headers: Record<string, string> = { 'X-Platform': Platform.OS };
@@ -31,8 +55,21 @@ export async function uploadFile(
   const tid = getTenantId();
   if (tid) headers['tenant-id'] = tid;
 
-  const doUpload = (): Promise<{ message?: RcMessage }> =>
+  const doUploadHarmonyFetch = async (uri: string): Promise<{ message?: RcMessage }> => {
+    try {
+      const fd = buildRcUploadFormData(uri, fileName, mimeType, roomId, description);
+      const res = await fetch(url, { method: 'POST', headers, body: fd });
+      const text = await res.text();
+      if (!res.ok) return {};
+      return parseRcUploadJson(text);
+    } catch {
+      return {};
+    }
+  };
+
+  const doUpload = (uri: string): Promise<{ message?: RcMessage }> =>
     new Promise((resolve) => {
+      const fd = buildRcUploadFormData(uri, fileName, mimeType, roomId, description);
       const xhr = new XMLHttpRequest();
       xhr.open('POST', url, true);
       Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
@@ -46,21 +83,22 @@ export async function uploadFile(
           resolve({});
           return;
         }
-        try {
-          const json = JSON.parse(xhr.responseText) as { data?: { message?: RcMessage }; message?: RcMessage };
-          const msg = json?.data?.message ?? json?.message;
-          resolve({ message: msg ?? undefined });
-        } catch {
-          resolve({});
-        }
+        resolve(parseRcUploadJson(xhr.responseText));
       };
       xhr.onerror = () => resolve({});
-      xhr.send(formData as unknown as XMLHttpRequestBodyInit);
+      xhr.send(fd as unknown as XMLHttpRequestBodyInit);
     });
 
   try {
-    let res = await doUpload();
-    if (!res?.message) res = await doUpload();
+    let res: { message?: RcMessage };
+    if (isHarmony) {
+      res = await doUploadHarmonyFetch(uriNoScheme);
+      if (!res?.message) res = await doUpload(uriNoScheme);
+      if (!res?.message && fileUri !== uriNoScheme) res = await doUploadHarmonyFetch(fileUri);
+    } else {
+      res = await doUpload(fileUri);
+      if (!res?.message) res = await doUpload(fileUri);
+    }
     const msg = res?.message ?? null;
     if (msg) {
       const preview =

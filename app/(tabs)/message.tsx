@@ -34,6 +34,7 @@ import { MessageListItem } from '@/src/components/message/MessageListItem';
 import { FilterDropdown } from '@/src/components/message/FilterDropdown';
 import { NotifyRow } from '@/src/components/message/NotifyRow';
 import { messageStyles } from '@/src/components/message/MessageStyles';
+import { getAllDeletedMsgMap } from '@/src/utils/imDeletedMessages';
 
 export default function MessageScreen() {
   const navigation = useNavigation();
@@ -67,6 +68,11 @@ export default function MessageScreen() {
     onViewableItemsChanged,
     viewabilityConfig,
   } = listData;
+
+  // 尽早把「本地已删消息 id」读入内存快照，进会话页时首屏即可同步过滤，避免已删消息闪一下
+  useEffect(() => {
+    void getAllDeletedMsgMap();
+  }, []);
 
   useEffect(() => {
     navigation.setOptions({

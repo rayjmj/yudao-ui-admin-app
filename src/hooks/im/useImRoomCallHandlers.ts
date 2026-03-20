@@ -140,7 +140,11 @@ export function useImRoomCallHandlers({
           optimisticMsg.msg || (resp.mode === 'video' ? i18n.t('im.videoCallMsg') : i18n.t('im.voiceCallMsg')),
           optimisticMsg.ts,
           'call'
-        ).catch(() => {});
+        )
+          .then(() => {
+            DeviceEventEmitter.emit('ImRecentSentChanged', { rid: effectiveRoomId });
+          })
+          .catch(() => {});
 
         sendCustomMessage(effectiveRoomId, 'call_started', '', {
           callId: resp.callId,

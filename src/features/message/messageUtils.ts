@@ -13,15 +13,70 @@ export function isSubscriptionSame(a: RcSubscription, b: RcSubscription): boolea
   return (am?.ts ?? '') === (bm?.ts ?? '');
 }
 
+/** 解析 Rocket.Chat / 本地库可能出现的多种 ts 形态，避免解析失败变成 0 导致排序退化成 rid 字典序 */
+export function parseActivityTsMs(ts: unknown): number {
+  if (ts == null) return 0;
+  if (typeof ts === 'number') return ts > 1e12 ? ts : ts * 1000;
+  if (typeof ts === 'string') {
+    const n = new Date(ts).getTime();
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (typeof ts === 'object' && ts !== null && '$date' in (ts as object)) {
+    return parseActivityTsMs((ts as { $date: unknown }).$date);
+  }
+  return 0;
+}
+
 /**
  * 从会话项取最后活动时间戳（仅用 item 自身字段，用于排序）
  */
 function getItemLastActivityTs(item: RcSubscription): number {
-  const lm = item.lastMessage as { ts?: string } | undefined;
-  const ts = lm?.ts ?? item.ts;
-  if (ts == null) return 0;
-  if (typeof ts === 'number') return ts > 1e12 ? ts : ts * 1000;
-  return new Date(ts).getTime() || 0;
+  const lm = item.lastMessage as Record<string, unknown> | undefined;
+  if (lm && typeof lm === 'object') {
+    const fromLm =
+      parseActivityTsMs(lm.ts) ||
+      parseActivityTsMs(lm._updatedAt) ||
+      parseActivityTsMs(lm.updatedAt);
+    if (fromLm > 0) return fromLm;
+  }
+  return parseActivityTsMs(item.ts);
+}
+
+export type CachedLastMsgEntry = { msg?: string; ts?: string };
+
+/**
+ * 对有本地删除记录的会话，用持久化的 im_cache_last_msg 中的 ts 覆盖订阅上的排序字段，
+ * 避免服务端 lastMessage 仍指向已删消息时，重载/静默刷新后又按「错误时间」重排。
+ */
+export function patchSubscriptionSortFromCachedLastMsg(
+  list: RcSubscription[],
+  cachedLastMsg: Record<string, CachedLastMsgEntry> | null | undefined,
+  deletedRids: Set<string>
+): RcSubscription[] {
+  if (!cachedLastMsg || deletedRids.size === 0) return list;
+  let changed = false;
+  const out = list.map((s) => {
+    const rid = s.rid;
+    if (!rid || !deletedRids.has(rid)) return s;
+    const entry = cachedLastMsg[rid];
+    const ts = entry?.ts?.trim();
+    if (!ts) return s;
+    if (!Number.isFinite(new Date(ts).getTime()) || new Date(ts).getTime() <= 0) return s;
+    const lm = s.lastMessage as Record<string, unknown> | undefined;
+    const curTs = lm && typeof lm === 'object' ? String(lm.ts ?? '') : '';
+    const curTop = String(s.ts ?? '');
+    if (curTs === ts && curTop === ts) return s;
+    changed = true;
+    return {
+      ...s,
+      ts: ts as RcSubscription['ts'],
+      lastMessage: {
+        ...(typeof lm === 'object' && lm ? lm : {}),
+        ts,
+      },
+    } as RcSubscription;
+  });
+  return changed ? out : list;
 }
 
 /**
@@ -37,19 +92,30 @@ export function sortSubscriptionsByLastActivity(list: RcSubscription[]): RcSubsc
   });
 }
 
+export type MergeListWithServerOpts = {
+  cachedLastMsg?: Record<string, CachedLastMsgEntry> | null;
+  deletedRids?: Set<string>;
+};
+
 /**
  * 以服务端顺序合并列表，未变更的项保留原引用以减小 FlatList 重绘、避免整表闪动
  */
 export function mergeListWithServerData(
   prev: RcSubscription[],
-  data: RcSubscription[]
+  data: RcSubscription[],
+  opts?: MergeListWithServerOpts
 ): RcSubscription[] {
   const prevByRid = new Map(prev.map((s) => [s.rid, s]));
   const merged = data.map((item) => {
     const prevItem = prevByRid.get(item.rid);
     return prevItem && isSubscriptionSame(prevItem, item) ? prevItem : item;
   });
-  return sortSubscriptionsByLastActivity(merged);
+  const patched = patchSubscriptionSortFromCachedLastMsg(
+    merged,
+    opts?.cachedLastMsg,
+    opts?.deletedRids ?? new Set()
+  );
+  return sortSubscriptionsByLastActivity(patched);
 }
 
 /**

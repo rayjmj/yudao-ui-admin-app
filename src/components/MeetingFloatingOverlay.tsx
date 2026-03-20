@@ -168,7 +168,7 @@ export function MeetingFloatingOverlay() {
           optimisticMsg.ts,
           'call'
         ).then(() => {
-          DeviceEventEmitter.emit('ImRecentSentChanged');
+          DeviceEventEmitter.emit('ImRecentSentChanged', { rid: conversationId });
         }).catch(() => {});
       }
       meeting?.addLocallyEndedCallId?.(callId);

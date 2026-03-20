@@ -12,6 +12,7 @@
  */
 import { AppState, type AppStateStatus, DeviceEventEmitter } from 'react-native';
 import { config } from '@/src/config';
+import { tryRefreshAccessToken } from '@/src/services/authRefresh';
 import { clearAuth, isLoggedIn, getToken, getTenantId } from '@/src/store/auth';
 import { clearImCache } from '@/src/services/im/imCache';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
@@ -37,8 +38,8 @@ let isMonitoring = false;
 let isHandling = false; // 防止并发处理
 
 /**
- * 直接用原生 fetch 调用 check-session（绕过 api.ts 的 auto-refresh 逻辑）
- * 这样能拿到后端返回的原始 msg，准确区分被踢/过期/普通失败
+ * 直接用原生 fetch 调用 check-session（不经由 api.request），以拿到原始 msg 区分被踢/其它 401。
+ * 若仅为 access 过期，doHeartbeatCheck 会先 tryRefreshAccessToken 再决定是否过期弹窗。
  */
 async function checkSessionRaw(): Promise<'valid' | 'kicked' | 'expired' | 'error'> {
   if (!isLoggedIn() || !getToken()) return 'error';
@@ -101,7 +102,14 @@ async function doHeartbeatCheck(): Promise<void> {
   if (result === 'kicked') {
     await handleKickedOut();
   } else if (result === 'expired') {
-    await handleSessionExpired();
+    const refreshed = await tryRefreshAccessToken();
+    if (!refreshed) {
+      await handleSessionExpired();
+      return;
+    }
+    const again = await checkSessionRaw();
+    if (again === 'kicked') await handleKickedOut();
+    else if (again === 'expired') await handleSessionExpired();
   }
   // 'valid' 和 'error'（网络问题）都不处理
 }

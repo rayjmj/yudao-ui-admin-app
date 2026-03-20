@@ -23,6 +23,10 @@ function requestRecordingPermissionsAsync() {
   if (!NativeAudio) {
     return Promise.resolve({ granted: true, status: 'granted', canAskAgain: true, expires: 'never' });
   }
+  if (typeof NativeAudio.requestMicPermission !== 'function') {
+    // 原生模块存在但旧包体未实现录音桥接：勿调用 undefined，避免 Unhandled Rejection
+    return Promise.resolve({ granted: true, status: 'granted', canAskAgain: true, expires: 'never' });
+  }
   return new Promise(function (resolve) {
     NativeAudio.requestMicPermission(function (err, granted) {
       if (err || !granted) {
@@ -55,6 +59,9 @@ function useAudioRecorder(_preset) {
     return {
       prepareToRecordAsync: function () {
         if (!NativeAudio) return Promise.resolve();
+        if (typeof NativeAudio.prepareRecorder !== 'function') {
+          return Promise.reject(new Error('Native recording API unavailable'));
+        }
         return new Promise(function (resolve, reject) {
           NativeAudio.prepareRecorder(function (err) {
             if (err) reject(new Error(err));
@@ -68,7 +75,7 @@ function useAudioRecorder(_preset) {
         stateRef.current._startTime = Date.now();
         stateRef.current.uri = null;
         stateRef.current._durationMs = 0;
-        if (NativeAudio) {
+        if (NativeAudio && typeof NativeAudio.startRecording === 'function') {
           NativeAudio.startRecording(function (err) {
             if (err) {
               stateRef.current._recording = false;
@@ -80,20 +87,43 @@ function useAudioRecorder(_preset) {
       stop: function () {
         stateRef.current._recording = false;
         var elapsed = Date.now() - stateRef.current._startTime;
-        if (!NativeAudio) {
+        var done = function (uri, durationMillis) {
+          return {
+            uri: uri != null ? uri : stateRef.current.uri,
+            durationMillis: durationMillis != null && durationMillis > 0 ? durationMillis : stateRef.current._durationMs || elapsed,
+          };
+        };
+        if (!NativeAudio || typeof NativeAudio.stopRecording !== 'function') {
           stateRef.current._durationMs = elapsed;
-          return Promise.resolve();
+          return Promise.resolve(done(stateRef.current.uri, stateRef.current._durationMs));
         }
         return new Promise(function (resolve, reject) {
-          NativeAudio.stopRecording(function (err, uri, durationMs) {
+          NativeAudio.stopRecording(function (err, payload, legacyDuration) {
+            var uri;
+            var durationMs;
+            if (!err && payload != null && typeof payload === 'string') {
+              if (payload.charAt(0) === '{') {
+                try {
+                  var o = JSON.parse(payload);
+                  uri = o.uri;
+                  durationMs = typeof o.durationMs === 'number' ? o.durationMs : undefined;
+                } catch (parseErr) {
+                  /* fall through */
+                }
+              }
+              if (uri == null && payload.indexOf('file://') === 0) {
+                uri = payload;
+                durationMs = typeof legacyDuration === 'number' ? legacyDuration : undefined;
+              }
+            }
             if (err) {
               stateRef.current._durationMs = elapsed;
               reject(new Error(err));
-            } else {
-              stateRef.current.uri = uri;
-              stateRef.current._durationMs = durationMs || elapsed;
-              resolve();
+              return;
             }
+            stateRef.current.uri = uri != null && uri !== '' ? uri : null;
+            stateRef.current._durationMs = durationMs != null && durationMs > 0 ? durationMs : elapsed;
+            resolve(done(stateRef.current.uri, stateRef.current._durationMs));
           });
         });
       },

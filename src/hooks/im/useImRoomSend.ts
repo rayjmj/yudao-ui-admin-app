@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Alert } from 'react-native';
+import { Alert, DeviceEventEmitter } from 'react-native';
 import {
   sendMessage,
   createDm,
@@ -111,7 +111,9 @@ export function useImRoomSend({
           const preview =
             msg.msg?.trim() ||
             (msg.attachments?.some((a) => a.image_url) ? t('im.imageLabel') : t('im.fileLabel'));
-          saveRecentSent(roomRid, preview, msg.ts, 'text');
+          void saveRecentSent(roomRid, preview, msg.ts, 'text').then(() => {
+            DeviceEventEmitter.emit('ImRecentSentChanged', { rid: roomRid });
+          });
           if (isNewChat) {
             setRoomMessagesMemory(roomRid, 'd', [msg]);
             setCachedRoomMessages(roomRid, 'd', [msg]);
@@ -157,7 +159,8 @@ export function useImRoomSend({
         });
         clearDraft(rid);
         if (otherUserId) clearDraft(`new:${otherUserId}`);
-        saveRecentSent(rid, textToSend, msg.ts, 'text');
+        await saveRecentSent(rid, textToSend, msg.ts, 'text');
+        DeviceEventEmitter.emit('ImRecentSentChanged', { rid });
       } else {
         addToSendQueue(rid, textToSend).catch(() => {});
         setInput('');

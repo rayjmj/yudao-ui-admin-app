@@ -126,7 +126,7 @@ export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
     <ApprovalSelectProvider>
     <ApprovalApplicantFilterProvider>
     <Stack.Navigator
-      initialRouteName={initialRouteName ?? '(tabs)'}
+      initialRouteName={(initialRouteName ?? '(tabs)') as any}
       screenOptions={{
         headerShown: false,
         detachInactiveScreens: false,

@@ -14,6 +14,7 @@ import { setPendingForwardPayload, extractForwardText } from '@/src/utils/imForw
 import { saveRecallPlaceholder } from '@/src/utils/imRecallPlaceholders';
 import type { RcMessage } from '@/src/services/im/rocketChat';
 import { addDeletedMsgIds } from '@/src/utils/imDeletedMessages';
+import { markConversationNeedsListResort } from '@/src/utils/imPendingListResort';
 import { getRoomMessagesMemory, setRoomMessagesMemory, setCachedRoomMessages } from '@/src/services/im/imCache';
 import { localDb } from '@/src/services/localDb';
 import type { RecallPlaceholder } from '@/src/utils/imRecallPlaceholders';
@@ -100,7 +101,8 @@ export async function executeDelete(
   try {
     const { clearRecentSent } = await import('@/src/utils/imRecentSent');
     await clearRecentSent(roomId);
-    DeviceEventEmitter.emit('ImRecentSentChanged');
+      DeviceEventEmitter.emit('ImRecentSentChanged', { rid: roomId });
+    markConversationNeedsListResort(roomId, effectiveRoomType);
     DeviceEventEmitter.emit('ImMessageDeleted', { rid: roomId, roomType: effectiveRoomType });
   } catch {
     // ignore

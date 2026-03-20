@@ -1,5 +1,6 @@
 import { config } from '@/src/config';
-import { getToken, getRefreshToken, getTenantId, clearAuth, updateTokens } from '@/src/store/auth';
+import { tryRefreshAccessToken } from '@/src/services/authRefresh';
+import { getToken, getTenantId, clearAuth } from '@/src/store/auth';
 import { Platform } from 'react-native';
 import i18n from 'i18next';
 
@@ -11,101 +12,23 @@ const UNAUTHORIZED_MSG = '账号未登录';
  */
 const KICKED_KEYWORD = '已在其他设备登录';
 
-// 需要忽略的提示（与 Web 端一致）
-const IGNORE_MSGS = ['无效的刷新令牌', '刷新令牌已过期'];
-
 // ---------- GET request deduplication ----------
 // In-flight GET requests are deduped: same URL returns the same promise
 const inflightGets = new Map<string, Promise<unknown>>();
 
-// ---------- Token 无感刷新机制（参考 Web 端实现） ----------
-// 是否正在刷新中
-let isRefreshing = false;
-// 等待刷新完成的请求队列
-let waitQueue: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];
-
 /**
- * 使用 refreshToken 刷新 accessToken
- */
-async function doRefreshToken(): Promise<boolean> {
-  const rt = getRefreshToken();
-  if (!rt) return false;
-
-  try {
-    const url = `${config.API_BASE_URL}/system/auth/refresh-token?refreshToken=${rt}`;
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const tid = getTenantId();
-    if (tid) headers['tenant-id'] = tid;
-
-    const res = await fetch(url, { method: 'POST', headers });
-    if (!res.ok) return false;
-
-    const json = (await res.json()) as {
-      code?: number;
-      msg?: string;
-      data?: { accessToken?: string; refreshToken?: string };
-    };
-
-    // 忽略的错误消息（刷新令牌无效/过期）
-    if (json.msg && IGNORE_MSGS.includes(json.msg)) return false;
-    if (json.code !== 0 && json.code !== 200) return false;
-
-    const newAccessToken = json.data?.accessToken;
-    const newRefreshToken = json.data?.refreshToken;
-    if (!newAccessToken || !newRefreshToken) return false;
-
-    // 更新内存和持久化存储
-    await updateTokens(newAccessToken, newRefreshToken);
-    return true;
-  } catch (e: unknown) {
-    if (__DEV__) console.warn('[api] doRefreshToken failed', e);
-    return false;
-  }
-}
-
-/**
- * 处理 401：尝试刷新令牌，成功则回放等待队列，失败则清除登录态并通知 UI 弹窗
+ * 处理 401：尝试刷新令牌（与 session 心跳共用 tryRefreshAccessToken），失败则清除登录态并通知 UI
  * 返回 true 表示刷新成功，调用方应重试请求
  */
 async function handleUnauthorized(): Promise<boolean> {
-  if (isRefreshing) {
-    // 已经有刷新请求在执行，加入等待队列
-    return new Promise<boolean>((resolve, reject) => {
-      waitQueue.push({
-        resolve: () => resolve(true),
-        reject: (e: Error) => reject(e),
-      });
-    });
-  }
-
-  isRefreshing = true;
-  try {
-    const success = await doRefreshToken();
-    if (success) {
-      // 刷新成功，通知等待队列中的请求重试
-      waitQueue.forEach((item) => item.resolve());
-      return true;
-    } else {
-      // 刷新失败，清除登录态 + 通知 UI 弹出"登录已过期"提示
-      waitQueue.forEach((item) => item.reject(new Error(UNAUTHORIZED_MSG)));
-      await clearAuth();
-      import('@/src/utils/sessionMonitor')
-        .then((m) => m.notifySessionExpired())
-        .catch(() => {});
-      return false;
-    }
-  } catch (e: unknown) {
-    if (__DEV__) console.warn('[api] handleUnauthorized failed', e);
-    waitQueue.forEach((item) => item.reject(new Error(UNAUTHORIZED_MSG)));
+  const success = await tryRefreshAccessToken();
+  if (!success) {
     await clearAuth();
     import('@/src/utils/sessionMonitor')
       .then((m) => m.notifySessionExpired())
       .catch(() => {});
-    return false;
-  } finally {
-    waitQueue = [];
-    isRefreshing = false;
   }
+  return success;
 }
 
 export function isUnauthorizedError(e: unknown): boolean {

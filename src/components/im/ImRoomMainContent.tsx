@@ -5,6 +5,7 @@ import {
   Platform,
   Keyboard,
   useWindowDimensions,
+  DeviceEventEmitter,
 } from 'react-native';
 import { MessageBubble } from '@/src/components/im/MessageBubble';
 import { GroupCallBanner } from '@/src/components/im/GroupCallBanner';
@@ -22,6 +23,9 @@ import { ImRoomInputSection } from '@/src/components/im/ImRoomInputSection';
 import { imRoomStyles as s } from '@/src/components/im/ImRoomStyles';
 import type { ImRoomMainContentProps } from '@/src/components/im/ImRoomMainContentTypes';
 import type { RcMessage } from '@/src/services/im/rocketChat';
+import { getRoomMessagesMemory, setRoomMessagesMemory } from '@/src/services/im/imCache';
+import { clearRecentSent } from '@/src/utils/imRecentSent';
+import { markConversationNeedsListResort } from '@/src/utils/imPendingListResort';
 
 export type { ImRoomMainContentProps } from '@/src/components/im/ImRoomMainContentTypes';
 
@@ -243,7 +247,7 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
           />
         )}
 
-        {loading ? (
+        {loading && messages.length === 0 ? (
           <ImRoomSkeleton />
         ) : (
           <ImRoomMessageList
@@ -301,10 +305,24 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
             paddingBottom={Math.max(insets.bottom, 12)}
             t={t}
             onCancel={() => setMultiSelectMode(false)}
-            onDeleteComplete={(deletedIds) => {
+            onDeleteComplete={async (deletedIds) => {
               setMessages((p) => p.filter((m) => !deletedIds.includes(m._id)));
               setMultiSelectMode(false);
               setSelectedMsgIds(new Set());
+              const rt = type || 'd';
+              const memCache = getRoomMessagesMemory(roomId, rt);
+              if (memCache) {
+                const filtered = memCache.filter((m) => !deletedIds.includes(m._id));
+                setRoomMessagesMemory(roomId, rt, filtered);
+              }
+              try {
+                await clearRecentSent(roomId);
+                DeviceEventEmitter.emit('ImRecentSentChanged', { rid: roomId });
+                markConversationNeedsListResort(roomId, rt);
+                DeviceEventEmitter.emit('ImMessageDeleted', { rid: roomId, roomType: rt });
+              } catch {
+                // ignore
+              }
             }}
             onForwardComplete={() => {
               setMultiSelectMode(false);

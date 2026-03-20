@@ -114,7 +114,7 @@ export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
     // 鸿蒙入口不用此 _layout，不加载 FontAwesome 字体以兼容鸿蒙构建
-    ...(Platform.OS !== 'harmony' ? require('@expo/vector-icons/FontAwesome').font : {}),
+    ...((Platform.OS as string) !== 'harmony' ? require('@expo/vector-icons/FontAwesome').font : {}),
   });
   const [authFlagReady, setAuthFlagReady] = useState(false);
 
@@ -218,7 +218,7 @@ function RootLayoutNav() {
     <HarmonyCallRejectListener />
     <IncomingCallProvider>
     <CloudUploadProvider>
-    <Stack screenOptions={{ detachInactiveScreens: false }}>
+    <Stack screenOptions={{ detachInactiveScreens: false } as any}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="attendance" options={{ headerShown: false }} />
       <Stack.Screen name="approval" options={{ headerShown: false }} />

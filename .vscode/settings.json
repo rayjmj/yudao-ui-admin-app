@@ -1,4 +1,8 @@
 {
+  // 减少 node_modules（尤其 @react-native-oh/react-native-harmony）在「问题」里的误报；
+  // 业务代码仍由根目录 tsconfig + ESLint 覆盖。第三方 RN 源码多为 Flow/旧语法，不必在 IDE 里修。
+  "javascript.validate.enable": false,
+  "js/ts.implicitProjectConfig.checkJs": false,
   "editor.codeActionsOnSave": {
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",

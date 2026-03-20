@@ -172,6 +172,7 @@ const styles = StyleSheet.create({
   },
   messageText: { fontSize: rpx(28), color: '#333', marginBottom: 4 },
   messageTime: { fontSize: rpx(24), color: '#999' },
+  headerTitle: { fontSize: 17, fontWeight: '600', color: '#333' },
   emptyWrap: { padding: 48, alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textPlaceholder },
 });

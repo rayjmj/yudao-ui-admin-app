@@ -75,7 +75,9 @@ export default function GeneralSettingsScreen() {
     }
   };
 
-  const version = Constants.expoConfig?.version ?? Constants.manifest?.version ?? '1.0.0';
+  const version = (Constants.expoConfig as Record<string, unknown> | null)?.version as string
+    ?? (Constants.manifest as Record<string, unknown> | null)?.version as string
+    ?? '1.0.0';
 
   return (
     <View style={styles.page}>

@@ -81,7 +81,7 @@ struct Index {
           },
           jsBundleProvider: new TraceJSBundleProviderDecorator(
             new AnyJSBundleProvider([
-              // 设备端用 8888，rport 映射 8888→主机8082，避开 8081 占用
+              // 设备侧访问 localhost:8888；开发机 Metro 默认 8082，须: hdc rport tcp:8888 tcp:8082（勿用 8081，见 harmony/README.md）
               new MetroJSBundleProvider('http://localhost:8888/index.bundle?platform=harmony&dev=true&minify=false'),
               new FileJSBundleProvider('/data/storage/el2/base/files/bundle.harmony.js'),
               new ResourceJSBundleProvider(this.rnohCoreContext.uiAbilityContext.resourceManager, 'hermes_bundle.hbc'),

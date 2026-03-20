@@ -106,9 +106,15 @@ export function ForwardInputStep({
     isRecordingRef.current = false;
     setIsSpeechRecognizing(false);
     try {
-      await audioRecorder.stop();
-      const uri = audioRecorder.uri;
-      const dur = Math.round((recorderState.durationMillis || 0) / 1000);
+      const stopped = (await audioRecorder.stop()) as { uri?: string | null; durationMillis?: number } | undefined;
+      const recAny = audioRecorder as { uri?: string | null; _getState?: () => { _durationMs?: number } };
+      const uri = stopped?.uri ?? recAny.uri ?? null;
+      const durMs =
+        (typeof stopped?.durationMillis === 'number' ? stopped.durationMillis : undefined) ??
+        recAny._getState?.()?._durationMs ??
+        recorderState.durationMillis ??
+        0;
+      const dur = Math.max(0, Math.round(durMs / 1000));
       if (!uri || dur < 1) {
         if (uri && dur < 1) {
           Alert.alert(t('common.tip'), t('im.recordTooShort'));

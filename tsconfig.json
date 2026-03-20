@@ -10,5 +10,5 @@
     "target": "ESNext"
   },
   "include": ["**/*.ts", "**/*.tsx", "**/*.d.ts"],
-  "exclude": ["node_modules", "harmony/**/oh_modules"]
+  "exclude": ["node_modules", "harmony", "app-harmony"]
 }

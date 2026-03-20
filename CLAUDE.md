@@ -155,6 +155,8 @@ Organized by domain:
 
 ## Testing & Debugging
 
+**IDE「问题」里大量 `node_modules/@react-native-oh/...` 报错**：多为 Flow/旧语法与第三方 `tsconfig` 引用，不是业务代码问题。`.vscode/settings.json` 已关闭对散落 JS 的内置校验；根 `tsconfig` 已 `exclude` `node_modules`。RNOH 包内 `extends @tsconfig/react-native` / `jest` 类型依赖仓库根目录的 devDependency（见 `package.harmony.json`）。
+
 ### Generate Test Data
 
 Create BPM approval tasks for current user:

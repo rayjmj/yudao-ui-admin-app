@@ -94,7 +94,7 @@ export class LocalDbModule extends AnyThreadTurboModule {
     } catch (e) {
       console.error(TAG, 'doInit failed:', e);
       this.initPromise = null;
-      throw e;
+      throw (e instanceof Error) ? e : new Error(String(e));
     }
   }
 
@@ -160,7 +160,7 @@ export class LocalDbModule extends AnyThreadTurboModule {
     } catch (e) {
       await store.rollBack();
       console.error(TAG, 'upsertConversations failed:', e);
-      throw e;
+      throw (e instanceof Error) ? e : new Error(String(e));
     }
   }
 
@@ -215,7 +215,7 @@ export class LocalDbModule extends AnyThreadTurboModule {
     } catch (e) {
       await store.rollBack();
       console.error(TAG, 'appendMessages failed:', e);
-      throw e;
+      throw (e instanceof Error) ? e : new Error(String(e));
     }
   }
 
@@ -259,7 +259,7 @@ export class LocalDbModule extends AnyThreadTurboModule {
     } catch (e) {
       await store.rollBack();
       console.error(TAG, 'upsertMessages failed:', e);
-      throw e;
+      throw (e instanceof Error) ? e : new Error(String(e));
     }
   }
 
@@ -428,7 +428,7 @@ export class LocalDbModule extends AnyThreadTurboModule {
       attachments_json: rs.isColumnNull(rs.getColumnIndex('attachments_json')) ? null : rs.getString(rs.getColumnIndex('attachments_json')),
       file_json: rs.isColumnNull(rs.getColumnIndex('file_json')) ? null : rs.getString(rs.getColumnIndex('file_json')),
       extra_json: rs.isColumnNull(rs.getColumnIndex('extra_json')) ? null : rs.getString(rs.getColumnIndex('extra_json')),
-      status: rs.getString(rs.getColumnIndex('status')) as DbMessageRow['status'],
+      status: rs.getString(rs.getColumnIndex('status')) as MessageStatus,
     };
   }
 }
@@ -448,6 +448,8 @@ interface DbConversationRow {
   updated_at: string;
 }
 
+type MessageStatus = 'normal' | 'recalled' | 'edited' | 'local_pending';
+
 interface DbMessageRow {
   id: string;
   rid: string;
@@ -461,5 +463,5 @@ interface DbMessageRow {
   attachments_json: string | null;
   file_json: string | null;
   extra_json: string | null;
-  status: 'normal' | 'recalled' | 'edited' | 'local_pending';
+  status: MessageStatus;
 }

@@ -72,21 +72,46 @@ export function useImRoomVoice({
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(audioRecorder, 500);
   const [isRecording, setIsRecording] = useState(false);
+  /** native 已调用 record()，蒙层可开始走秒（prepare 阶段不展示 recorderState，避免其仍为上一条的 durationMillis） */
+  const [recordingArmed, setRecordingArmed] = useState(false);
+  /** 蒙层秒数：用本机时间推进，不读 durationMillis（鸿蒙/expo 轮询常滞后，armed 后仍会闪旧数字） */
+  const [recordUiSec, setRecordUiSec] = useState(0);
   const isRecordingRef = useRef(false);
-  const recordDurationSec = Math.round((recorderState.durationMillis || 0) / 1000);
+  const recordDurationSec = isRecording && recordingArmed ? recordUiSec : 0;
+
+  useEffect(() => {
+    if (!isRecording || !recordingArmed) {
+      return;
+    }
+    const t0 = Date.now();
+    setRecordUiSec(0);
+    const tick = () => {
+      setRecordUiSec(Math.min(60, Math.floor((Date.now() - t0) / 1000)));
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [isRecording, recordingArmed]);
 
   const handleVoicePressIn = useCallback(async () => {
     isRecordingRef.current = true;
     setIsRecording(true);
+    setRecordingArmed(false);
+    setRecordUiSec(0);
     try {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (!isRecordingRef.current) return;
       await audioRecorder.prepareToRecordAsync();
       if (!isRecordingRef.current) return;
       audioRecorder.record();
+      if (!isRecordingRef.current) return;
+      setRecordUiSec(0);
+      setRecordingArmed(true);
     } catch {
       isRecordingRef.current = false;
       setIsRecording(false);
+      setRecordingArmed(false);
+      setRecordUiSec(0);
     }
   }, [audioRecorder]);
 
@@ -94,17 +119,30 @@ export function useImRoomVoice({
     if (!isRecordingRef.current) return;
     isRecordingRef.current = false;
     setIsRecording(false);
-    const rid = await ensureRoomId();
-    if (!rid) {
-      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
-      return;
-    }
+    setRecordingArmed(false);
+    setRecordUiSec(0);
     onSendingChange?.(true);
     try {
-      await audioRecorder.stop();
-      const uri = audioRecorder.uri;
-      if (!uri) return;
-      const dur = Math.round((recorderState.durationMillis || 0) / 1000);
+      // 先 stop：避免在 ensureRoomId 等待期间仍占用麦克风；并用返回值拿到可靠时长（避免 recorderState 500ms 轮询滞后）
+      const stopped = (await audioRecorder.stop()) as { uri?: string | null; durationMillis?: number } | undefined;
+      const recAny = audioRecorder as { uri?: string | null; _getState?: () => { _durationMs?: number } };
+      const uri = stopped?.uri ?? recAny.uri ?? null;
+      const durMs =
+        (typeof stopped?.durationMillis === 'number' ? stopped.durationMillis : undefined) ??
+        recAny._getState?.()?._durationMs ??
+        recorderState.durationMillis ??
+        0;
+      const dur = Math.max(0, Math.round(durMs / 1000));
+
+      const rid = await ensureRoomId();
+      if (!rid) {
+        Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
+        return;
+      }
+      if (!uri) {
+        Alert.alert(t('common.tip'), t('im.voiceSendFailed'));
+        return;
+      }
       if (dur < 1) {
         Alert.alert(t('common.tip'), t('im.recordTooShort'));
         return;
@@ -113,17 +151,28 @@ export function useImRoomVoice({
         Alert.alert(t('common.tip'), t('im.voiceMax60'));
         return;
       }
-      const msg = await uploadFile(rid, uri, `voice_${Date.now()}.m4a`, 'audio/mp4', `${dur}"`, onUploadProgress);
-      if (msg?._id) {
-        setVoiceDurationMap((prev) => {
-          const next = { ...prev, [msg._id]: dur };
-          saveVoiceDurations(next).catch(() => {});
-          return next;
-        });
+      // 与 iOS/Android 一致使用 audio/mp4（.m4a 常见 MIME）。鸿蒙曾用 audio/m4a 可能导致后端/RC 存取与 iOS 不一致，出现「鸿蒙发的无声、iOS 发的正常」。
+      const msg = await uploadFile(
+        rid,
+        uri,
+        `voice_${Date.now()}.m4a`,
+        'audio/mp4',
+        `${dur}"`,
+        onUploadProgress
+      );
+      if (!msg?._id) {
+        Alert.alert(t('common.tip'), t('im.voiceSendFailed'));
+        return;
       }
+      setVoiceDurationMap((prev) => {
+        const next = { ...prev, [msg._id]: dur };
+        saveVoiceDurations(next).catch(() => {});
+        return next;
+      });
       appendUploaded(msg, rid);
-    } catch {
-      Alert.alert(t('common.tip'), t('im.voiceSendFailed'));
+    } catch (e) {
+      const detail = e instanceof Error && e.message ? e.message : t('im.voiceSendFailed');
+      Alert.alert(t('common.tip'), detail);
     } finally {
       onSendingChange?.(false);
     }

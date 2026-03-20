@@ -22,6 +22,12 @@ HarmonyAudioModule::HarmonyAudioModule(const ArkTSTurboModule::Context ctx, cons
       ARK_METHOD_METADATA(pausePlayer, 1),
       ARK_METHOD_METADATA(resumePlayer, 1),
       ARK_METHOD_METADATA(getPlayerStatus, 1),
+
+      // 语音录制（shims/expo-audio.js）
+      ARK_METHOD_METADATA(requestMicPermission, 1),
+      ARK_METHOD_METADATA(prepareRecorder, 1),
+      ARK_METHOD_METADATA(startRecording, 1),
+      ARK_METHOD_METADATA(stopRecording, 1),
   };
 }
 

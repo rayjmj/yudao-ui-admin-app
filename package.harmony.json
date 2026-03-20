@@ -11,11 +11,13 @@
     }
   },
   "scripts": {
+    "prestart": "npm run harmony:setup-ip || true",
     "start": "react-native start",
     "codegen": "react-native codegen-harmony --cpp-output-path ./harmony/entry/src/main/cpp/generated --rnoh-module-path ./harmony/entry/oh_modules/@rnoh/react-native-openharmony",
+    "harmony:start": "bash scripts/install-harmony-deps.sh --metro-only",
+    "harmony:diagnose": "bash scripts/harmony-diagnose-metro.sh",
     "harmony:setup-ip": "bash scripts/get-local-ip.sh",
-    "harmony:clean": "bash scripts/clean-harmony.sh",
-    "prestart": "npm run harmony:setup-ip"
+    "harmony:clean": "bash scripts/clean-harmony.sh"
   },
   "dependencies": {
     "react": "18.2.0",
@@ -58,7 +60,11 @@
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
+    "@tsconfig/react-native": "^3.0.5",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^20.14.0",
     "@types/react": "^18.2.0",
+    "babel-plugin-module-resolver": "^5.0.2",
     "typescript": "~5.9.2"
   },
   "engines": {

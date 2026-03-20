@@ -5,7 +5,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { Platform, Modal, Pressable, View, StyleSheet, Dimensions } from 'react-native';
 
-type AnimationConfig = { duration: number; easing: (t: number) => number };
+type AnimationConfig = { duration: number; easing?: (t: number) => number };
 
 export type PopoverPlacement = 'top' | 'bottom' | 'left' | 'right' | 'auto';
 

@@ -17,11 +17,70 @@ import {
   getRecallPlaceholders,
   mergePlaceholdersWithHistory,
 } from '@/src/utils/imRecallPlaceholders';
-import { getDeletedMsgIds } from '@/src/utils/imDeletedMessages';
+import {
+  getDeletedMsgIds,
+  getDeletedMsgIdsSync,
+  isDeletedMsgCachePrimed,
+} from '@/src/utils/imDeletedMessages';
 
 const LOAD_TIMEOUT_MS = 10000;
-const CACHE_READ_TIMEOUT_MS = 2000;
+/** 本地库首连可能较慢，但不应拖住网络请求；超时后交给网络补全 */
+const CACHE_READ_TIMEOUT_MS = 600;
 const SAFETY_TIMEOUT_MS = 15000;
+
+/** 将服务端/本地库列表合并进当前列表：按 _id 去重、较新 ts 优先，并去掉已被服务端确认的 opt- 通话占位 */
+function mergeRoomHistoryWithServer(prev: RcMessage[], mergedFromServer: RcMessage[]): RcMessage[] {
+  if (!prev.length) return mergedFromServer;
+  const byId = new Map<string, RcMessage>();
+  for (const m of prev) byId.set(m._id, m);
+  for (const m of mergedFromServer) {
+    const existing = byId.get(m._id);
+    if (!existing) {
+      byId.set(m._id, m);
+    } else {
+      const existingTs = new Date(existing.ts).getTime();
+      const newTs = new Date(m.ts).getTime();
+      if (newTs > existingTs) byId.set(m._id, m);
+    }
+  }
+  for (const m of prev) {
+    if (!m._id?.startsWith?.('opt-')) continue;
+    const sameInServer = mergedFromServer.some(
+      (s) => s.t === m.t && Number(s.extra?.callId) === Number(m.extra?.callId)
+    );
+    if (sameInServer) byId.delete(m._id);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+  );
+}
+
+/** 首屏消息：在「已删除 id 快照」未从存储加载前不展示内存列表，避免已删消息闪一下（鸿蒙上 AsyncStorage 更慢更明显） */
+function computeInitialMessages(
+  roomId: string | undefined,
+  isNewChat: boolean,
+  mem: RcMessage[] | null
+): RcMessage[] {
+  if (isNewChat || !roomId || roomId === 'new') return mem ?? [];
+  const m = mem ?? [];
+  if (!m.length) return m;
+  if (!isDeletedMsgCachePrimed()) return [];
+  const deleted = getDeletedMsgIdsSync(roomId);
+  return m.filter((msg) => !deleted.has(msg._id));
+}
+
+function computeInitialLoading(
+  roomId: string | undefined,
+  isNewChat: boolean,
+  mem: RcMessage[] | null
+): boolean {
+  if (isNewChat) return !(mem && mem.length > 0);
+  if (!roomId || roomId === 'new') return !(mem && mem.length > 0);
+  const hasMem = !!(mem && mem.length > 0);
+  if (!hasMem) return true;
+  if (!isDeletedMsgCachePrimed()) return true;
+  return false;
+}
 
 export interface UseImRoomHistoryParams {
   roomId: string | undefined;
@@ -51,8 +110,10 @@ export function useImRoomHistory({
   memMessages,
   isNewChat,
 }: UseImRoomHistoryParams): UseImRoomHistoryResult {
-  const [messages, setMessages] = useState<RcMessage[]>(() => memMessages ?? []);
-  const [loading, setLoading] = useState(() => !(memMessages && memMessages.length > 0));
+  const [messages, setMessages] = useState<RcMessage[]>(() =>
+    computeInitialMessages(roomId, isNewChat, memMessages)
+  );
+  const [loading, setLoading] = useState(() => computeInitialLoading(roomId, isNewChat, memMessages));
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
@@ -83,129 +144,125 @@ export function useImRoomHistory({
       }
     }
 
-    const cachePromise = getCachedRoomMessagesAllowStale(roomId, type);
-    const cacheTimeout = new Promise<RcMessage[] | null>((resolve) => {
-      setTimeout(() => resolve(null), CACHE_READ_TIMEOUT_MS);
-    });
-    const cached = await Promise.race([cachePromise, cacheTimeout]);
-    if (cached?.length && loadId === loadIdRef.current) {
+    /** 已有任意渠道把消息铺到界面（用于网络失败时是否清空） */
+    let surfaceDataShown = hadMemory && !!(mem?.length);
+
+    const waitForPrefetchMs = 4000;
+    const prefetchPollMs = 100;
+
+    const runCache = async (): Promise<void> => {
+      const cached = await Promise.race([
+        getCachedRoomMessagesAllowStale(roomId, type),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), CACHE_READ_TIMEOUT_MS)),
+      ]);
+      if (!cached?.length || loadId !== loadIdRef.current) return;
       const [placeholders, deletedSet] = await Promise.all([
         getRecallPlaceholders(roomId),
         getDeletedMsgIds(roomId),
       ]);
-      if (loadId === loadIdRef.current) {
-        const cacheFiltered = cached.filter((m) => !deletedSet.has(m._id));
-        const merged = mergePlaceholdersWithHistory(cacheFiltered, placeholders) as RcMessage[];
-        setMessages(merged);
-        setLoading(false);
-        setLoadFailed(false);
-        setRoomMessagesMemory(roomId, type, merged);
+      if (loadId !== loadIdRef.current) return;
+      const cacheFiltered = cached.filter((m) => !deletedSet.has(m._id));
+      const mergedFromCache = mergePlaceholdersWithHistory(cacheFiltered, placeholders) as RcMessage[];
+      if (hadMemory) {
+        setMessages((prev) => {
+          const mergedAll = mergeRoomHistoryWithServer(prev, mergedFromCache);
+          setRoomMessagesMemory(roomId, type, mergedAll);
+          setCachedRoomMessages(roomId, type, mergedAll);
+          return mergedAll;
+        });
+      } else {
+        setMessages(mergedFromCache);
+        setRoomMessagesMemory(roomId, type, mergedFromCache);
+        setCachedRoomMessages(roomId, type, mergedFromCache);
       }
-    }
+      surfaceDataShown = true;
+      setLoadFailed(false);
+      if (loadId === loadIdRef.current) setLoading(false);
+    };
 
-    const waitForPrefetchMs = 4000;
-    const pollIntervalMs = 150;
-    if (isPrefetchInFlight(roomId, type)) {
+    const runPrefetchPoll = async (): Promise<void> => {
+      if (!isPrefetchInFlight(roomId, type)) return;
       const deadLine = Date.now() + waitForPrefetchMs;
       while (Date.now() < deadLine && loadId === loadIdRef.current) {
-        await new Promise((r) => setTimeout(r, pollIntervalMs));
-        const mem = getRoomMessagesMemory(roomId, type);
-        if (mem?.length) {
-          const [placeholders, deletedSet] = await Promise.all([
-            getRecallPlaceholders(roomId),
-            getDeletedMsgIds(roomId),
-          ]);
-          if (loadId === loadIdRef.current) {
-            const memFiltered = mem.filter((m) => !deletedSet.has(m._id));
-            const merged = mergePlaceholdersWithHistory(memFiltered, placeholders) as RcMessage[];
-            setMessages(merged);
-            setHasMoreHistory(memFiltered.length >= 50);
-            setLoadFailed(false);
-            setLoading(false);
-          }
-          return;
-        }
-      }
-    }
-
-    let timedOut = false;
-    const doLoad = async (isRetry = false): Promise<void> => {
-      try {
-        const list = await getRoomHistory(roomId, type, 50);
-        if (loadId !== loadIdRef.current || timedOut) return;
+        await new Promise((r) => setTimeout(r, prefetchPollMs));
+        const memPoll = getRoomMessagesMemory(roomId, type);
+        if (!memPoll?.length) continue;
         const [placeholders, deletedSet] = await Promise.all([
           getRecallPlaceholders(roomId),
           getDeletedMsgIds(roomId),
         ]);
-        if (loadId !== loadIdRef.current || timedOut) return;
-        const filtered = list.filter((m) => !deletedSet.has(m._id));
-        const mergedFromServer = mergePlaceholdersWithHistory(filtered, placeholders) as RcMessage[];
-        setMessages((prev) => {
-          if (!prev.length) {
-            setCachedRoomMessages(roomId, type, mergedFromServer);
-            setRoomMessagesMemory(roomId, type, mergedFromServer);
-            return mergedFromServer;
-          }
-          const byId = new Map<string, RcMessage>();
-          for (const m of prev) byId.set(m._id, m);
-          for (const m of mergedFromServer) {
-            const existing = byId.get(m._id);
-            if (!existing) {
-              byId.set(m._id, m);
-            } else {
-              const existingTs = new Date(existing.ts).getTime();
-              const newTs = new Date(m.ts).getTime();
-              if (newTs > existingTs) byId.set(m._id, m);
-            }
-          }
-          // 服务端已返回同一条 call_ended 时，丢弃本地乐观消息，避免重复
-          for (const m of prev) {
-            if (!m._id?.startsWith?.('opt-')) continue;
-            const sameInServer = mergedFromServer.some(
-              (s) => s.t === m.t && Number(s.extra?.callId) === Number(m.extra?.callId)
-            );
-            if (sameInServer) byId.delete(m._id);
-          }
-          const mergedAll = Array.from(byId.values()).sort(
-            (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
-          );
-          setCachedRoomMessages(roomId, type, mergedAll);
-          setRoomMessagesMemory(roomId, type, mergedAll);
-          return mergedAll;
-        });
-        setHasMoreHistory(list.length >= 50);
-        lastLoadHistoryAtRef.current = Date.now();
+        if (loadId !== loadIdRef.current) return;
+        const memFiltered = memPoll.filter((m) => !deletedSet.has(m._id));
+        const merged = mergePlaceholdersWithHistory(memFiltered, placeholders) as RcMessage[];
+        setMessages((prev) => mergeRoomHistoryWithServer(prev, merged));
+        setHasMoreHistory(memFiltered.length >= 50);
+        surfaceDataShown = true;
         setLoadFailed(false);
-        if (!isRetry && list.length === 0 && placeholders.length > 0) {
-          setTimeout(() => {
-            if (loadIdRef.current !== loadId) return;
-            doLoad(true);
-          }, 500);
-          return;
-        }
-      } catch {
-        if (loadId === loadIdRef.current && !cached?.length) {
-          setMessages([]);
-          setLoadFailed(true);
-        }
-      } finally {
         if (loadId === loadIdRef.current) setLoading(false);
+        return;
       }
     };
 
-    const mainTimeout = new Promise<void>((resolve) => {
-      setTimeout(() => {
-        timedOut = true;
-        resolve();
-      }, LOAD_TIMEOUT_MS);
-    });
+    let timedOut = false;
+    let networkFailed = false;
+    const runNetwork = async (): Promise<void> => {
+      const mainTimeout = new Promise<void>((resolve) => {
+        setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, LOAD_TIMEOUT_MS);
+      });
 
-    await Promise.race([doLoad(), mainTimeout]).finally(() => {
-      if (loadId === loadIdRef.current) {
-        setLoading(false);
-        if (timedOut) setLoadFailed(true);
+      const doLoad = async (isRetry = false): Promise<void> => {
+        try {
+          const list = await getRoomHistory(roomId, type, 50);
+          if (loadId !== loadIdRef.current || timedOut) return;
+          const [placeholders, deletedSet] = await Promise.all([
+            getRecallPlaceholders(roomId),
+            getDeletedMsgIds(roomId),
+          ]);
+          if (loadId !== loadIdRef.current || timedOut) return;
+          const filtered = list.filter((m) => !deletedSet.has(m._id));
+          const mergedFromServer = mergePlaceholdersWithHistory(filtered, placeholders) as RcMessage[];
+          setMessages((prev) => {
+            const mergedAll = mergeRoomHistoryWithServer(prev, mergedFromServer);
+            setCachedRoomMessages(roomId, type, mergedAll);
+            setRoomMessagesMemory(roomId, type, mergedAll);
+            return mergedAll;
+          });
+          setHasMoreHistory(list.length >= 50);
+          lastLoadHistoryAtRef.current = Date.now();
+          surfaceDataShown = true;
+          setLoadFailed(false);
+          if (!isRetry && list.length === 0 && placeholders.length > 0) {
+            setTimeout(() => {
+              if (loadIdRef.current !== loadId) return;
+              void doLoad(true);
+            }, 500);
+            return;
+          }
+        } catch {
+          networkFailed = true;
+        } finally {
+          if (loadId === loadIdRef.current) setLoading(false);
+        }
+      };
+
+      await Promise.race([doLoad(), mainTimeout]);
+      if (loadId === loadIdRef.current) setLoading(false);
+    };
+
+    // 冷启动原顺序：等本地库 → 再等预取 → 最后才请求网络，首屏极慢。改为三路并行，谁先回来谁先出字。
+    await Promise.all([runCache(), runPrefetchPoll(), runNetwork()]);
+
+    if (loadId === loadIdRef.current) {
+      setLoading(false);
+      // 并行阶段不在 catch 里判失败，避免「网络先报错、本地库稍后成功」误清空
+      if (!surfaceDataShown && (networkFailed || timedOut)) {
+        setMessages([]);
+        setLoadFailed(true);
       }
-    });
+    }
   }, [roomId, type]);
 
   useEffect(() => {

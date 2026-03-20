@@ -46,13 +46,23 @@ import {
   isRoomSettingsMapEqual,
   isMergedListSame,
   mergeListWithServerData,
+  patchSubscriptionSortFromCachedLastMsg,
   mergeLastMsgMap,
   shouldCacheLastMsg,
   buildLastMessageMapFromSubs,
   normalizeRoomSettings,
   sortSubscriptionsByLastActivity,
 } from '@/src/features/message/messageUtils';
-import { loadNotifyData, getEffectiveLastMessagePreview } from './messageListLoadHelpers';
+import {
+  loadNotifyData,
+  getEffectiveLastMessagePreview,
+  getFirstVisibleMemoryMessageTs,
+  syncHydrateLastMsgMapFromMemory,
+} from './messageListLoadHelpers';
+import {
+  drainPendingListResort,
+  clearPendingListResortForRid,
+} from '@/src/utils/imPendingListResort';
 import { getAllDeletedMsgMap, getDeletedMsgIds } from '@/src/utils/imDeletedMessages';
 import { useHiddenRids } from './useHiddenRids';
 import { useMessageListLazy } from './useMessageListLazy';
@@ -74,7 +84,8 @@ function supplementEmptyPreviews(
   currentMap: Record<string, LastMsgEntry>,
   t: (key: string) => string,
   setLastMessageMap: React.Dispatch<React.SetStateAction<Record<string, { msg: string; ts?: string }>>>,
-  timerRef?: React.MutableRefObject<ReturnType<typeof setTimeout> | null>
+  timerRef?: React.MutableRefObject<ReturnType<typeof setTimeout> | null>,
+  delayMs = 500
 ): void {
   const emptyRids = subs.filter((s) => {
     const entry = currentMap[s.rid];
@@ -153,7 +164,7 @@ function supplementEmptyPreviews(
         }
       }).catch(() => {});
     }
-  }, 500);
+  }, delayMs);
   if (timerRef) timerRef.current = timer;
 }
 
@@ -320,6 +331,15 @@ export function useMessageList(t: (key: string) => string) {
     []
   );
 
+  /** 合并服务端会话列表时，用缓存预览 ts + 本地删除记录修正排序字段（避免重载后又按错误时间排） */
+  const getSubsMergeOpts = useCallback(async () => {
+    const [clm, del] = await Promise.all([getCachedLastMsg(), getAllDeletedMsgMap()]);
+    return {
+      cachedLastMsg: (clm ?? {}) as Record<string, { msg: string; ts?: string }>,
+      deletedRids: new Set(Object.keys(del ?? {})),
+    };
+  }, []);
+
   /**
    * 首帧体验优化：挂载时优先用缓存填充列表，避免冷启动时出现空白列表再整体刷新的闪动。
    *
@@ -346,7 +366,13 @@ export function useMessageList(t: (key: string) => string) {
         // 先同步计算最终值，不产生任何 await
         const sortedCached = cachedList?.length ? sortSubscriptionsByLastActivity(cachedList) : null;
         const finalLastMsg = sortedCached
-          ? mergeRecalledIntoLastMsg(cachedLastMsg ?? buildLastMessageMapFromSubs(cachedList!, t))
+          ? mergeRecalledIntoLastMsg(
+              syncHydrateLastMsgMapFromMemory(
+                sortedCached,
+                cachedLastMsg ?? buildLastMessageMapFromSubs(cachedList!, t),
+                t
+              )
+            )
           : null;
 
         // 所有 setState 同步执行 — React 18 合并为单次渲染，彻底避免中间态闪动
@@ -376,7 +402,14 @@ export function useMessageList(t: (key: string) => string) {
             );
           }
           setLoading(false);
-          supplementEmptyPreviews(sortedCached, finalLastMsg, t, setLastMessageMap, supplementTimeoutRef);
+          supplementEmptyPreviews(
+            sortedCached,
+            finalLastMsg,
+            t,
+            setLastMessageMap,
+            supplementTimeoutRef,
+            0
+          );
         }
       } catch {
         // 缓存异常时静默忽略，由后续 load 兜底
@@ -496,9 +529,10 @@ export function useMessageList(t: (key: string) => string) {
         if (init?.token && init?.subscriptions) {
           updateTokenFromInit(init);
           const data = init.subscriptions.filter((s) => s.rid && s.name);
-          const mergedList = mergeListWithServerData([], data);
+          const mergeOpts = await getSubsMergeOpts();
+          const mergedList = mergeListWithServerData([], data, mergeOpts);
           setList((prev) => {
-            const next = mergeListWithServerData(prev, data);
+            const next = mergeListWithServerData(prev, data, mergeOpts);
             return isMergedListSame(prev, next) ? prev : next;
           });
           unhideRoomsWithContent(data);
@@ -542,9 +576,10 @@ export function useMessageList(t: (key: string) => string) {
             return;
           }
           const data = await getSubscriptions();
-          const mergedList = mergeListWithServerData([], data);
+          const mergeOpts = await getSubsMergeOpts();
+          const mergedList = mergeListWithServerData([], data, mergeOpts);
           setList((prev) => {
-            const next = mergeListWithServerData(prev, data);
+            const next = mergeListWithServerData(prev, data, mergeOpts);
             return isMergedListSame(prev, next) ? prev : next;
           });
           unhideRoomsWithContent(data);
@@ -604,7 +639,7 @@ export function useMessageList(t: (key: string) => string) {
         }
       }
     },
-    [loadUserMap, mergeRecalledIntoLastMsg, setHiddenRids, t, unhideRoomsWithContent]
+    [loadUserMap, mergeRecalledIntoLastMsg, setHiddenRids, t, unhideRoomsWithContent, getSubsMergeOpts]
   );
 
   const applyRecalledRids = useCallback(
@@ -636,6 +671,7 @@ export function useMessageList(t: (key: string) => string) {
       try {
         const data = await getSubscriptions(true);
         if (!isFocusedRef.current || !Array.isArray(data) || data.length === 0) return;
+        const mergeOpts = await getSubsMergeOpts();
         const baseLastMsgMap = buildLastMessageMapFromSubs(data, t);
         const lastMsgMap = await applyDeletedToLastMsg(data, baseLastMsgMap);
         const merged = mergeRecalledIntoLastMsg(lastMsgMap);
@@ -650,14 +686,19 @@ export function useMessageList(t: (key: string) => string) {
             }
           }
           for (const s of newMap.values()) result.push(s);
-          const next = sortSubscriptionsByLastActivity(result);
+          const patched = patchSubscriptionSortFromCachedLastMsg(
+            result,
+            mergeOpts.cachedLastMsg,
+            mergeOpts.deletedRids
+          );
+          const next = sortSubscriptionsByLastActivity(patched);
           return isMergedListSame(prev, next) ? prev : next;
         });
         setLastMessageMap((prev) => {
           const next = mergeLastMsgMap(prev, merged);
           return isLastMessageMapEqual(prev, next) ? prev : next;
         });
-        const mergedList = mergeListWithServerData([], data);
+        const mergedList = mergeListWithServerData([], data, mergeOpts);
         setCachedList(mergedList);
         if (shouldCacheLastMsg(merged, mergedList.length)) mergeSaveCachedLastMsg(merged);
         await clearRecentSentIfSynced(data.map((s) => s.rid), merged);
@@ -672,7 +713,7 @@ export function useMessageList(t: (key: string) => string) {
         // ignore
       }
     }, 300);
-  }, [mergeRecalledIntoLastMsg, t, unhideRoomsWithContent]);
+  }, [mergeRecalledIntoLastMsg, t, unhideRoomsWithContent, getSubsMergeOpts]);
 
   /** 静默刷新：有列表时切回 tab 只做增量合并，不触 loading、不整表闪动 */
   const silentRefresh = useCallback(async () => {
@@ -684,9 +725,10 @@ export function useMessageList(t: (key: string) => string) {
       if (init?.token && init?.subscriptions) {
         updateTokenFromInit(init);
         const data = init.subscriptions.filter((s) => s.rid && s.name);
-        const mergedListForCache = mergeListWithServerData([], data);
+        const mergeOpts = await getSubsMergeOpts();
+        const mergedListForCache = mergeListWithServerData([], data, mergeOpts);
         setList((prev) => {
-          const next = mergeListWithServerData(prev, data);
+          const next = mergeListWithServerData(prev, data, mergeOpts);
           return isMergedListSame(prev, next) ? prev : next;
         });
         unhideRoomsWithContent(data);
@@ -724,9 +766,10 @@ export function useMessageList(t: (key: string) => string) {
       } else {
         const data = await getSubscriptions(true);
         if (!Array.isArray(data) || data.length === 0) return;
-        const mergedListForCache = mergeListWithServerData([], data);
+        const mergeOpts = await getSubsMergeOpts();
+        const mergedListForCache = mergeListWithServerData([], data, mergeOpts);
         setList((prev) => {
-          const next = mergeListWithServerData(prev, data);
+          const next = mergeListWithServerData(prev, data, mergeOpts);
           return isMergedListSame(prev, next) ? prev : next;
         });
         unhideRoomsWithContent(data);
@@ -776,11 +819,7 @@ export function useMessageList(t: (key: string) => string) {
     } catch {
       // ignore
     }
-  }, [
-    t,
-    mergeRecalledIntoLastMsg,
-    unhideRoomsWithContent,
-  ]);
+  }, [t, mergeRecalledIntoLastMsg, unhideRoomsWithContent, getSubsMergeOpts]);
 
   const lazy = useMessageListLazy({
     t,
@@ -815,11 +854,71 @@ export function useMessageList(t: (key: string) => string) {
     []
   );
 
+  /** 本地删除后：同步 lastMessageMap、订阅项 ts/lastMessage.ts（避免仅用 item.ts 回退）、重排并写缓存 */
+  const applyConversationOrderAfterDelete = useCallback(
+    async (rid: string, roomType: string) => {
+      try {
+        const preview = await getEffectiveLastMessagePreview(rid, roomType, t);
+        const mem = getRoomMessagesMemory(rid, roomType);
+        const sortTs =
+          preview?.ts ??
+          getFirstVisibleMemoryMessageTs(rid, roomType) ??
+          (mem && mem.length === 0 ? '1970-01-01T00:00:00.000Z' : undefined);
+
+        if (preview?.msg?.trim()) {
+          setLastMessageMap((prev) => {
+            const next = { ...prev, [rid]: preview };
+            setCachedLastMsg(next).catch(() => {});
+            return next;
+          });
+        } else if (mem && mem.length === 0) {
+          setLastMessageMap((prev) => {
+            if (!prev[rid]) return prev;
+            const next = { ...prev, [rid]: { msg: '', ts: sortTs } };
+            setCachedLastMsg(next).catch(() => {});
+            return next;
+          });
+        }
+
+        if (sortTs) {
+          setList((prev) => {
+            if (!prev.some((s) => s.rid === rid)) return prev;
+            const next = prev.map((s) =>
+              s.rid === rid
+                ? {
+                    ...s,
+                    ts: sortTs,
+                    lastMessage: {
+                      ...((s.lastMessage as object) ?? {}),
+                      ts: sortTs,
+                    },
+                  }
+                : s
+            ) as typeof prev;
+            const sorted = sortSubscriptionsByLastActivity(next);
+            if (isMergedListSame(prev, sorted)) return prev;
+            setCachedList(sorted);
+            return sorted;
+          });
+        }
+      } finally {
+        clearPendingListResortForRid(rid);
+      }
+    },
+    [t]
+  );
+
   useAppFocusEffect(
     useCallback(() => {
       isFocusedRef.current = true;
       const now = Date.now();
       const doFocusWork = async () => {
+        // 不受 FOCUS 节流影响：否则快速从聊天返回消息 Tab 时队列永远不消费（鸿蒙常见）
+        const pend = drainPendingListResort();
+        for (const p of pend) {
+          await applyConversationOrderAfterDelete(p.rid, p.roomType);
+        }
+
         if (now - lastFocusLoadTsRef.current < FOCUS_LOAD_DEBOUNCE_MS) return;
         lastFocusLoadTsRef.current = now;
         if (hasListRef.current) {
@@ -848,7 +947,14 @@ export function useMessageList(t: (key: string) => string) {
           loadRetryTimeoutRef.current = null;
         }
       };
-    }, [applyRecalledRids, silentRefresh, isDraftMapEqual, isRecentSentMapEqual])
+    }, [
+      applyRecalledRids,
+      silentRefresh,
+      isDraftMapEqual,
+      isRecentSentMapEqual,
+      applyConversationOrderAfterDelete,
+      t,
+    ])
   );
 
   useEffect(() => {
@@ -868,17 +974,54 @@ export function useMessageList(t: (key: string) => string) {
     return unsub;
   }, [applyRecalledRids]);
 
-  // 通话结束时即时刷新 recentSentMap，使消息列表立即显示"通話終了"
-  useEffect(() => {
-    const sub = DeviceEventEmitter.addListener('ImRecentSentChanged', () => {
-      getRecentSentMap().then((recent) => {
-        setRecentSentMap((prev) => (isRecentSentMapEqual(prev, recent) ? prev : recent));
-      }).catch(() => {});
-    });
-    return () => sub.remove();
-  }, [isRecentSentMapEqual]);
+  /** 发消息/通话结束后：拉取 recentSent；若带 rid 则同步预览、排序并写会话缓存（返回列表立即生效） */
+  const handleImRecentSentChanged = useCallback(
+    (e?: { rid?: string } | null) => {
+      getRecentSentMap()
+        .then((recent) => {
+          setRecentSentMap((prev) => (isRecentSentMapEqual(prev, recent) ? prev : recent));
+          const rid = e && typeof e === 'object' ? e.rid : undefined;
+          if (!rid) return;
+          const ent = recent[rid];
+          if (!ent?.msg?.trim()) return;
+          const tsStr = ent.ts ?? new Date().toISOString();
+          setLastMessageMap((prev) => {
+            const next = { ...prev, [rid]: { msg: ent.msg, ts: tsStr } };
+            setCachedLastMsg(next).catch(() => {});
+            return next;
+          });
+          setList((prev) => {
+            if (!prev.some((s) => s.rid === rid)) return prev;
+            const patched = prev.map((s) =>
+              s.rid === rid
+                ? {
+                    ...s,
+                    ts: tsStr,
+                    lastMessage: {
+                      ...((s.lastMessage as object) ?? {}),
+                      ts: tsStr,
+                      msg: ent.msg,
+                    },
+                  }
+                : s
+            );
+            const sorted = sortSubscriptionsByLastActivity(patched);
+            if (isMergedListSame(prev, sorted)) return prev;
+            setCachedList(sorted).catch(() => {});
+            return sorted;
+          });
+        })
+        .catch(() => {});
+    },
+    [isRecentSentMapEqual]
+  );
 
-  // 删除消息后立刻清空预览，并补全上一条有效消息（含对方发的），同步更新排序和缓存
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('ImRecentSentChanged', handleImRecentSentChanged);
+    return () => sub.remove();
+  }, [handleImRecentSentChanged]);
+
+  // 删除消息后立刻清空预览，再统一补预览 + 重排（含鸿蒙 focus 兜底队列）
   useEffect(() => {
     const sub = DeviceEventEmitter.addListener(
       'ImMessageDeleted',
@@ -886,44 +1029,19 @@ export function useMessageList(t: (key: string) => string) {
         const rid = e?.rid;
         if (!rid) return;
         const roomType = e?.roomType || 'd';
+        // 避免与 focus drain 对同一会话重复跑 apply
+        clearPendingListResortForRid(rid);
         setLastMessageMap((prev) => {
           if (!prev[rid]) return prev;
           const next = { ...prev };
           next[rid] = { ...next[rid], msg: '' };
           return next;
         });
-        getEffectiveLastMessagePreview(rid, roomType, t).then((preview) => {
-          if (preview?.msg?.trim()) {
-            setLastMessageMap((prev) => {
-              const next = { ...prev, [rid]: preview };
-              setCachedLastMsg(next).catch(() => {});
-              return next;
-            });
-            // 同步更新 list item 的排序时间戳并重排 + 持久化，
-            // 避免 reload 后排序回退到删除前的位置
-            setList((prev) => {
-              const next = prev.map((s) =>
-                s.rid === rid
-                  ? {
-                      ...s,
-                      lastMessage: {
-                        ...((s.lastMessage as object) ?? {}),
-                        ts: preview.ts,
-                      },
-                    }
-                  : s
-              ) as typeof prev;
-              const sorted = sortSubscriptionsByLastActivity(next);
-              if (isMergedListSame(prev, sorted)) return prev;
-              setCachedList(sorted);
-              return sorted;
-            });
-          }
-        }).catch(() => {});
+        void applyConversationOrderAfterDelete(rid, roomType);
       }
     );
     return () => sub.remove();
-  }, [t]);
+  }, [applyConversationOrderAfterDelete]);
 
   return {
     list,
