@@ -1,26 +1,24 @@
 /**
  * 单设备登录 - 会话监控服务
  *
- * 三重检测策略：
+ * 检测策略：
  * 1. API 401 拦截（api.ts）：任意请求命中被踢关键字 → 即时触发
- * 2. 心跳轮询：每 15s 调用 check-session（@PermitAll，直达 controller）
+ * 2. 心跳轮询：每 15s 调用 check-session，仅检测"被踢"，过期由 api.ts 自动 refresh
  * 3. WebSocket：RC 重连 auth 失败 / 断连时触发即时检查
  *
  * 事件类型：
  * - SESSION_KICKED_EVENT：被其他设备踢出（弹出专用提示）
- * - SESSION_EXPIRED_EVENT：登录过期/刷新失败（弹出通用提示）
  */
-import { AppState, type AppStateStatus, DeviceEventEmitter } from 'react-native';
+import { DeviceEventEmitter } from 'react-native';
 import { config } from '@/src/config';
-import { tryRefreshAccessToken, KickedOutError } from '@/src/services/authRefresh';
 import { clearAuth, isLoggedIn, getToken, getTenantId } from '@/src/store/auth';
+import { tryRefreshAccessToken } from '@/src/services/authRefresh';
 import { clearImCache } from '@/src/services/im/imCache';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
 import { clearUserProfile } from '@/src/store/userProfile';
 import { Platform } from 'react-native';
 
 export const SESSION_KICKED_EVENT = 'SessionKickedOut';
-export const SESSION_EXPIRED_EVENT = 'SessionExpired';
 
 const KICKED_KEYWORD = '已在其他设备登录';
 
@@ -33,7 +31,6 @@ export type KickedReason = {
 const HEARTBEAT_INTERVAL_MS = 15_000;
 
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-let appStateSubscription: { remove: () => void } | null = null;
 let isMonitoring = false;
 let isHandling = false; // 防止并发处理
 
@@ -78,36 +75,17 @@ async function handleKickedOut(): Promise<void> {
   stopSessionMonitor();
 }
 
-async function handleSessionExpired(): Promise<void> {
-  if (isHandling || !isLoggedIn()) return;
-  isHandling = true;
-  DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
-  stopSessionMonitor();
-}
-
 async function doHeartbeatCheck(): Promise<void> {
   if (!isLoggedIn()) return;
   const result = await checkSessionRaw();
   if (result === 'kicked') {
     await handleKickedOut();
   } else if (result === 'expired') {
-    let refreshed = false;
-    try {
-      refreshed = await tryRefreshAccessToken();
-    } catch (e) {
-      if (e instanceof KickedOutError) {
-        await handleKickedOut();
-        return;
-      }
-    }
-    if (!refreshed) {
-      await handleSessionExpired();
-      return;
-    }
-    const again = await checkSessionRaw();
-    if (again === 'kicked') await handleKickedOut();
-    else if (again === 'expired') await handleSessionExpired();
+    // access token 已过期，主动刷新以保持会话活跃
+    // 放置期间没有业务请求，api.ts 不会被调用，必须由心跳主动刷新
+    tryRefreshAccessToken().catch(() => {});
   }
+  // 'error' / 'valid'：不处理
 }
 
 export function startSessionMonitor(): void {
@@ -116,12 +94,7 @@ export function startSessionMonitor(): void {
   isHandling = false;
 
   heartbeatTimer = setInterval(doHeartbeatCheck, HEARTBEAT_INTERVAL_MS);
-
-  appStateSubscription = AppState.addEventListener('change', (state: AppStateStatus) => {
-    if (state === 'active' && isLoggedIn()) {
-      doHeartbeatCheck();
-    }
-  });
+  // 不监听 AppState，避免热重载/前台切换时误触发
 }
 
 export function stopSessionMonitor(): void {
@@ -130,10 +103,6 @@ export function stopSessionMonitor(): void {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
-  }
-  if (appStateSubscription) {
-    appStateSubscription.remove();
-    appStateSubscription = null;
   }
 }
 
@@ -154,10 +123,11 @@ export async function notifyKickedByOtherDevice(reason?: KickedReason): Promise<
 }
 
 /**
- * 供 API 层调用：登录过期（refresh 失败）
+ * 供 API 层调用：登录过期（refresh 失败）— 直接清理，不弹窗
  */
 export async function notifySessionExpired(): Promise<void> {
-  await handleSessionExpired();
+  await Promise.allSettled([clearAuth(), clearImCache(), clearUserProfile()]);
+  clearRcTokenCache();
 }
 
 /**

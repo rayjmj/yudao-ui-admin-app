@@ -30,6 +30,12 @@ export const earlyAuthPromise = AsyncStorage.getItem(AUTH_HAS_TOKEN_KEY)
   })
   .catch(() => {});
 
+/** initAuthFromStorage 完成的 Promise，供 api.ts 等待，避免初始化期间误触发登出 */
+let _authInitResolve: () => void;
+export const authInitPromise: Promise<void> = new Promise((resolve) => {
+  _authInitResolve = resolve;
+});
+
 let token: string | null = null;
 let refreshTokenValue: string | null = null;
 let tenantId: string | null = null;
@@ -132,6 +138,7 @@ export async function initAuthFromStorage(): Promise<void> {
       hasTokenFlag = null;
       // 补写快速标记位（已有 SecureStore token 但可能缺少标记的老用户）
       AsyncStorage.setItem(AUTH_HAS_TOKEN_KEY, '1').catch(() => {});
+      _authInitResolve();
       return;
     }
 
@@ -159,6 +166,7 @@ export async function initAuthFromStorage(): Promise<void> {
           AsyncStorage.setItem(AUTH_HAS_TOKEN_KEY, '1'),
           AsyncStorage.removeItem(LEGACY_AUTH_KEY),
         ]).catch(() => {});
+        _authInitResolve();
         return;
       }
     }
@@ -169,6 +177,7 @@ export async function initAuthFromStorage(): Promise<void> {
     hasTokenFlag = null;
     setAuthInMemory(null, null, null);
   }
+  _authInitResolve();
 }
 
 /**

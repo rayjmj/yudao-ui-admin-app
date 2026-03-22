@@ -19,6 +19,7 @@ import { useAppRouter } from '@/src/platform/useAppRouter';
 import { IconFA } from '@/src/platform/IconFA';
 import { rpx } from '@/constants/theme';
 import { markRoomRead } from '@/src/services/im/rocketChat';
+import { removeManualUnread } from '@/src/utils/imManualUnread';
 import { prefetchRoomHistoryLazy } from '@/src/services/im/prefetchRoomHistories';
 import { getDropdownWidth, formatTimeWeChat } from '@/src/features/message/messageUtils';
 import { getRoomMessagesMemory } from '@/src/services/im/imCache';
@@ -180,8 +181,9 @@ export default function MessageScreen() {
         });
         return;
       }
-      if ((item.unread ?? 0) > 0) {
+      if (getEffectiveUnreadRef.current(item) > 0) {
         markRoomRead(item.rid);
+        removeManualUnread(item.rid).catch(() => {});
         setList((prev) =>
           prev.map((s) => (s.rid === item.rid ? { ...s, unread: 0 } : s))
         );

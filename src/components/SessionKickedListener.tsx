@@ -1,12 +1,11 @@
 /**
  * 会话失效提示组件
- * 在 app 内弹窗提示，用户点确定后才清理登录态并跳转登录页
+ * 仅处理"被其他设备踢出"场景，token 自然过期由 api.ts 自动处理无需弹窗
  */
 import { useEffect, useRef } from 'react';
 import { Alert, DeviceEventEmitter } from 'react-native';
 import {
   SESSION_KICKED_EVENT,
-  SESSION_EXPIRED_EVENT,
   confirmSessionEnd,
   type KickedReason,
 } from '@/src/utils/sessionMonitor';
@@ -42,21 +41,8 @@ export function SessionKickedListener() {
       },
     );
 
-    const expiredSub = DeviceEventEmitter.addListener(SESSION_EXPIRED_EVENT, () => {
-      if (alertShownRef.current) return;
-      alertShownRef.current = true;
-      const tr = tRef.current;
-      Alert.alert(
-        tr('session.expiredTitle'),
-        tr('session.expiredBody'),
-        [{ text: tr('common.confirm'), onPress: onConfirm }],
-        { cancelable: false },
-      );
-    });
-
     return () => {
       kickedSub.remove();
-      expiredSub.remove();
     };
   }, []);
 

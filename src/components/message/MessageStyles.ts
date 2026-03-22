@@ -69,7 +69,7 @@ export const messageStyles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 0,
   },
-  swipeBtnText: { fontSize: 14, color: '#fff', fontWeight: '500' },
+  swipeBtnText: { fontSize: 14, color: '#fff', fontWeight: '500', textAlign: 'center' as const },
   swipeContent: {
     backgroundColor: Theme.bgWhite,
     zIndex: 1,

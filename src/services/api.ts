@@ -1,6 +1,6 @@
 import { config } from '@/src/config';
 import { tryRefreshAccessToken } from '@/src/services/authRefresh';
-import { getToken, getTenantId, clearAuth } from '@/src/store/auth';
+import { getToken, getTenantId, clearAuth, getRefreshToken, authInitPromise } from '@/src/store/auth';
 import { Platform } from 'react-native';
 import i18n from 'i18next';
 
@@ -21,12 +21,15 @@ const inflightGets = new Map<string, Promise<unknown>>();
  * 返回 true 表示刷新成功，调用方应重试请求
  */
 async function handleUnauthorized(): Promise<boolean> {
+  // 等待 auth 初始化，最多 3s，避免热重载期间内存为空时误触发登出
+  await Promise.race([
+    authInitPromise,
+    new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+  ]);
   const success = await tryRefreshAccessToken();
-  if (!success) {
-    // 不直接 clearAuth，交给 sessionMonitor emit 事件 → 弹窗确认后再清理
-    import('@/src/utils/sessionMonitor')
-      .then((m) => m.notifySessionExpired())
-      .catch(() => {});
+  if (!success && getRefreshToken()) {
+    // 有 refreshToken 但刷新失败，说明真的过期了
+    await clearAuth();
   }
   return success;
 }
@@ -98,10 +101,11 @@ async function handleYudaoResponse<T>(body: T): Promise<T> {
     if (msg.includes(KICKED_KEYWORD)) {
       return handleKickedResponse(msg);
     }
-    // 不直接 clearAuth，交给 sessionMonitor 弹窗确认后再清理
-    import('@/src/utils/sessionMonitor')
-      .then((m) => m.notifySessionExpired())
-      .catch(() => {});
+    // 尝试刷新 token（handleUnauthorized 内部会等 authInitPromise）
+    const refreshed = await handleUnauthorized();
+    if (!refreshed) {
+      await clearAuth();
+    }
     throw new Error(UNAUTHORIZED_MSG);
   }
   if (codeNum !== null && !YUDAO_SUCCESS_CODES.includes(codeNum)) {
@@ -175,6 +179,14 @@ async function fetchWithAutoRefresh<T>(
 ): Promise<T> {
   const MAX_RETRIES = 3;
   const RETRY_DELAYS = [1000, 2000, 4000];
+
+  // 首次请求前等待 auth 初始化完成，确保 token 已从 SecureStore 恢复到内存
+  if (retryCount === 0) {
+    await Promise.race([
+      authInitPromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+    ]);
+  }
 
   try {
     let res = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });

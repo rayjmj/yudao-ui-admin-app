@@ -1,12 +1,13 @@
 /**
  * 消息列表展示逻辑：筛选、排序、预览、展示名
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { RcSubscription } from '@/src/services/im/rocketChat';
 import type { SystemUserVO } from '@/src/services/systemUser';
 import { getUserId } from '@/src/store/auth';
 import type { RecentSentMap } from '@/src/utils/imRecentSent';
 import { getRoomMessagesMemory } from '@/src/services/im/imCache';
+import { getManualUnreadRids, isManualUnread } from '@/src/utils/imManualUnread';
 
 export function useMessageDisplayList(
   list: RcSubscription[],
@@ -24,9 +25,18 @@ export function useMessageDisplayList(
   const myUserId = getUserId();
   const myUsername = myUserId != null ? `yu_${myUserId}` : undefined;
 
+  // 手动标记未读的房间 ID（持久化），初始化时从 AsyncStorage 加载
+  const [manualUnreadRids, setManualUnreadRids] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    getManualUnreadRids().then(setManualUnreadRids).catch(() => {});
+  }, [list]); // list 变化时重新读取，确保 onMarkUnread / onMarkRead 写入后能反映
+
   const getEffectiveUnread = useCallback(
     (sub: RcSubscription): number => {
       const base = sub.unread ?? 0;
+
+      // 手动标记未读的房间，至少返回 1
+      if (base <= 0 && (manualUnreadRids.has(sub.rid) || isManualUnread(sub.rid))) return 1;
       if (base <= 0) return 0;
 
       const lastMsg = sub.lastMessage as
@@ -62,7 +72,7 @@ export function useMessageDisplayList(
 
       return base;
     },
-    [myUserId, myUsername, recentSentMap]
+    [myUserId, myUsername, recentSentMap, manualUnreadRids]
   );
 
   const getLastActivityTs = useCallback(
