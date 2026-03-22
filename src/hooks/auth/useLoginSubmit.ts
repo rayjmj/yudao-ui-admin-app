@@ -1,14 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { Alert } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import * as ExpoLinking from 'expo-linking';
-import { Linking } from 'react-native';
 import {
   login,
-  getSocialAuthRedirectUrl,
   sendSmsCode,
-  SOCIAL_TYPE_WECHAT_OPEN,
-  socialLogin,
   smsLogin,
 } from '@/src/services/auth';
 import { saveAuth } from '@/src/store/auth';
@@ -50,56 +44,6 @@ export function useLoginSubmit(
   loading: boolean,
   setLoading: React.Dispatch<React.SetStateAction<boolean>>
 ) {
-  const params = useLocalSearchParams<{ code?: string; state?: string; error?: string; error_description?: string }>();
-  const socialCallbackHandledRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const code = typeof params.code === 'string' ? params.code : '';
-    const state = typeof params.state === 'string' ? params.state : '';
-    const authError =
-      typeof params.error_description === 'string'
-        ? params.error_description
-        : typeof params.error === 'string'
-          ? params.error
-          : '';
-    const callbackKey = `${code}|${state}|${authError}`;
-    if (socialCallbackHandledRef.current === callbackKey) return;
-    if (!code && !authError) return;
-    socialCallbackHandledRef.current = callbackKey;
-    if (authError) {
-      Alert.alert(form.t('login.wechatFailed'), authError);
-      return;
-    }
-    if (!code || !state) {
-      Alert.alert(form.t('login.wechatFailed'), form.t('login.wechatCallbackMissing'));
-      return;
-    }
-    const doSocialLogin = async () => {
-      setLoading(true);
-      try {
-        const deviceInfo = await getDeviceInfo();
-        const res = await socialLogin(SOCIAL_TYPE_WECHAT_OPEN, code, state,
-          deviceInfo.deviceId, deviceInfo.deviceName, deviceInfo.deviceType);
-        await saveAuth({
-          accessToken: res.accessToken,
-          refreshToken: res.refreshToken,
-          tenantId: res.tenantId,
-          userId: res.userId,
-        });
-        startSessionMonitor();
-        await postLoginSuccess((path) => form.router.replace(path));
-      } catch (e) {
-        Alert.alert(
-          form.t('login.wechatFailed'),
-          e instanceof Error ? e.message : form.t('common.retryLater')
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-    doSocialLogin().catch(() => undefined);
-  }, [params.code, params.error, params.error_description, params.state]);
-
   const handleAccountLogin = async () => {
     const u = form.email.trim();
     if (!u) {
@@ -204,54 +148,44 @@ export function useLoginSubmit(
     }
   };
 
-  const handleWechatLogin = async () => {
+  /**
+   * 未勾选协议时弹出确认弹窗：「同意并继续」自动勾选并执行回调，「不同意」关闭弹窗
+   */
+  const confirmAgreeAndRun = (onAgree: () => void) => {
     const check = form.requireAgreed();
-    if (!check.ok) {
-      Alert.alert(form.t('settings.tip'), check.message);
+    if (check.ok) {
+      onAgree();
       return;
     }
-    if (form.submittingRef.current) return;
-    form.submittingRef.current = true;
-    setLoading(true);
-    try {
-      const redirectUri = ExpoLinking.createURL('login');
-      const authorizeUrl = await getSocialAuthRedirectUrl(SOCIAL_TYPE_WECHAT_OPEN, redirectUri);
-      await Linking.openURL(authorizeUrl);
-    } catch (e) {
-      Alert.alert(
-        form.t('login.wechatLogin'),
-        e instanceof Error ? e.message : form.t('login.wechatUnavailable')
-      );
-    } finally {
-      form.submittingRef.current = false;
-      setLoading(false);
-    }
+    Alert.alert(
+      form.t('settings.tip'),
+      check.message,
+      [
+        { text: form.t('login.disagree'), style: 'cancel' },
+        {
+          text: form.t('login.agreeAndContinue'),
+          onPress: () => {
+            form.setAgreed(true);
+            onAgree();
+          },
+        },
+      ]
+    );
   };
 
-  const openEmail = () => {
-    const check = form.requireAgreed();
-    if (!check.ok) {
-      Alert.alert(form.t('settings.tip'), check.message);
-      return;
-    }
-    form.setScreen('email');
+  const openAccount = () => {
+    confirmAgreeAndRun(() => form.setScreen('email'));
   };
 
   const openPhone = () => {
-    const check = form.requireAgreed();
-    if (!check.ok) {
-      Alert.alert(form.t('settings.tip'), check.message);
-      return;
-    }
-    form.setScreen('phone');
+    confirmAgreeAndRun(() => form.setScreen('phone'));
   };
 
   return {
     handleAccountLogin,
     handleGetCode,
     handleSmsLogin,
-    handleWechatLogin,
-    openEmail,
+    openAccount,
     openPhone,
   };
 }

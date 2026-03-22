@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLoginForm, useLoginSubmit } from '@/src/hooks/auth';
 import { LoginHeader, LoginOAuthButtons, LoginForm } from '@/src/components/auth';
@@ -123,45 +123,34 @@ export default function LoginScreen() {
           insetsTop={insets.top}
         >
           <LoginOAuthButtons
-            agreed={agreed}
-            onWechatLogin={submit.handleWechatLogin}
-            onEmailLogin={submit.openEmail}
+            onAccountLogin={submit.openAccount}
             onPhoneLogin={submit.openPhone}
             t={t}
           />
         </LoginHeader>
 
         <View style={loginStyles.footer}>
-          <View style={loginStyles.footerSpacer} />
           <Pressable style={loginStyles.checkWrap} onPress={() => setAgreed((a) => !a)}>
             <View style={[loginStyles.checkbox, agreed && loginStyles.checkboxChecked]}>
               {agreed && <Text style={loginStyles.checkMark}>✓</Text>}
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={loginStyles.agreementScrollContent}
-              style={loginStyles.agreementScroll}
-            >
-              <Text style={loginStyles.agreementText}>
-                {t('login.agreePrefix')}{' '}
-                <Text
-                  style={loginStyles.agreementLink}
-                  onPress={() => router.push('/agreement?type=software_agreement')}
-                >
-                  {t('agreement.software_agreement')}
-                </Text>
-                {t('login.and')}
-                <Text
-                  style={loginStyles.agreementLink}
-                  onPress={() => router.push('/agreement?type=privacy_policy')}
-                >
-                  {t('agreement.privacy_policy')}
-                </Text>
+            <Text style={loginStyles.agreementText}>
+              {t('login.agreePrefix')}{' '}
+              <Text
+                style={loginStyles.agreementLink}
+                onPress={() => router.push('/agreement?type=software_agreement')}
+              >
+                {t('agreement.software_agreement')}
               </Text>
-            </ScrollView>
+              {t('login.and')}
+              <Text
+                style={loginStyles.agreementLink}
+                onPress={() => router.push('/agreement?type=privacy_policy')}
+              >
+                {t('agreement.privacy_policy')}
+              </Text>
+            </Text>
           </Pressable>
-          <View style={loginStyles.footerSpacer} />
         </View>
       </View>
       {/* Harmony / Android 提前预热 WebView，引擎和进程先拉起来，进入协议页更流畅 */}

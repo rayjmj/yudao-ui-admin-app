@@ -66,7 +66,7 @@ export function LoginForm(props: Props) {
             <View style={loginStyles.formNavTitlePlaceholder} />
           </View>
           <View style={loginStyles.formCard}>
-            <Text style={loginStyles.formTitleLeft}>{t('login.emailLogin')}</Text>
+            <Text style={loginStyles.formTitleLeft}>{t('login.accountLogin')}</Text>
             <SafeTextInput
               style={loginStyles.input}
               placeholder={t('login.placeholderEmail')}
