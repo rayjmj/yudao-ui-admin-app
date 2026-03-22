@@ -1,6 +1,2 @@
-// HarmonyOS shim for `expo-file-system/legacy`
-// 直接复用顶层 `expo-file-system` 的实现，API 足够满足当前项目使用场景。
-const fs = require('../expo-file-system.js');
-
-module.exports = fs;
-
+/** 与根目录 shims/expo-file-system.js 一致，供 `import 'expo-file-system/legacy'` 在鸿蒙上解析 */
+module.exports = require('../expo-file-system.js');

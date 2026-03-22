@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "scripts": {
     "start": "expo start",
-    "android": "expo run:android",
+    "android": "./scripts/start-android-emulator.sh",
+    "android:raw": "expo run:android",
     "android:emulator": "expo run:android --device",
     "android:auto": "./scripts/start-android-emulator.sh",
     "ios": "ENTERPRISE_REPOSITORY=https://maven.aliyun.com/repository/central sh scripts/run-ios-generic-destination.sh",
@@ -38,7 +39,7 @@
     "expo-document-picker": "~14.0.0",
     "expo-font": "~14.0.11",
     "expo-image-picker": "~17.0.10",
-    "expo-image": "~2.0.6",
+    "expo-image": "~3.0.11",
     "expo-linking": "~8.0.11",
     "expo-location": "~19.0.8",
     "expo-media-library": "~18.2.1",

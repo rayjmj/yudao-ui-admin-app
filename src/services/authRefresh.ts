@@ -6,6 +6,14 @@ import { config } from '@/src/config';
 import { getRefreshToken, getTenantId, updateTokens } from '@/src/store/auth';
 
 const IGNORE_MSGS = ['无效的刷新令牌', '刷新令牌已过期'];
+const KICKED_MSG_KEYWORD = '已在其他设备登录';
+
+/** refresh-token 返回踢出错误时抛出此错误，供调用方区分 */
+export class KickedOutError extends Error {
+  constructor() {
+    super(KICKED_MSG_KEYWORD);
+  }
+}
 
 let isRefreshing = false;
 const waitQueue: Array<(ok: boolean) => void> = [];
@@ -30,6 +38,7 @@ async function performRefreshOnce(): Promise<boolean> {
     };
 
     if (json.msg && IGNORE_MSGS.includes(json.msg)) return false;
+    if (json.msg && json.msg.includes(KICKED_MSG_KEYWORD)) throw new KickedOutError();
     if (json.code !== 0 && json.code !== 200) return false;
 
     const newAccessToken = json.data?.accessToken;

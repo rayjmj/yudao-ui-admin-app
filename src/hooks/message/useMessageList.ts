@@ -11,7 +11,6 @@ import {
   getSubscriptions,
   getGroupDisplayNames,
   getBatchUserSettings,
-  getRoomSettingsOverrides,
   getHiddenRoomIds,
   type RcSubscription,
 } from '@/src/services/im/rocketChat';
@@ -536,10 +535,11 @@ export function useMessageList(t: (key: string) => string) {
             return isMergedListSame(prev, next) ? prev : next;
           });
           unhideRoomsWithContent(data);
+          // 服务端 roomSettings 是权威数据，不叠加本地 overrides（避免旧设备覆盖跨设备同步）
           const normalized = normalizeRoomSettings(
             init.roomSettings as Record<string, unknown> | undefined,
             undefined,
-            await getRoomSettingsOverrides().catch(() => undefined)
+            undefined
           );
           setRoomSettingsMap((prev) =>
             isRoomSettingsMapEqual(prev, normalized) ? prev : normalized
@@ -584,14 +584,11 @@ export function useMessageList(t: (key: string) => string) {
           });
           unhideRoomsWithContent(data);
           const roomIds = data.map((s) => s.rid);
-          const [batch, overrides] = await Promise.all([
-            getBatchUserSettings(roomIds),
-            getRoomSettingsOverrides(),
-          ]).catch(() => [undefined, undefined]);
+          const batch = await getBatchUserSettings(roomIds).catch(() => undefined);
           const normalized = normalizeRoomSettings(
             undefined,
             batch as Record<string, unknown> | undefined,
-            overrides as Record<string, unknown> | undefined
+            undefined
           );
           setRoomSettingsMap((prev) =>
             isRoomSettingsMapEqual(prev, normalized) ? prev : normalized
@@ -735,7 +732,7 @@ export function useMessageList(t: (key: string) => string) {
         const normalized = normalizeRoomSettings(
           init.roomSettings as Record<string, unknown> | undefined,
           undefined,
-          await getRoomSettingsOverrides().catch(() => undefined)
+          undefined
         );
         setRoomSettingsMap((prev) =>
           isRoomSettingsMapEqual(prev, normalized) ? prev : normalized
@@ -774,14 +771,11 @@ export function useMessageList(t: (key: string) => string) {
         });
         unhideRoomsWithContent(data);
         const roomIds = data.map((s) => s.rid);
-        const [batch, overrides] = await Promise.all([
-          getBatchUserSettings(roomIds),
-          getRoomSettingsOverrides(),
-        ]).catch(() => [undefined, undefined]);
+        const batch = await getBatchUserSettings(roomIds).catch(() => undefined);
         const normalized = normalizeRoomSettings(
           undefined,
           batch as Record<string, unknown> | undefined,
-          overrides as Record<string, unknown> | undefined
+          undefined
         );
         setRoomSettingsMap((prev) =>
           isRoomSettingsMapEqual(prev, normalized) ? prev : normalized

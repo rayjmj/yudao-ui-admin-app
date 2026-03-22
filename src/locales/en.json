@@ -459,6 +459,7 @@
     "renameFailed": "Update failed. Try again.",
     "dissolveFailed": "Dissolve failed. Try again.",
     "leaveFailed": "Leave failed. Try again.",
+    "settingSaveFailed": "Failed to save setting. Please check your network and try again.",
     "setFailed": "Setting failed. May not be available.",
     "editGroupName": "Edit group name",
     "groupNamePlaceholder": "Enter group name",

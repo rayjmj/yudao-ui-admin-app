@@ -12,7 +12,7 @@
  */
 import { AppState, type AppStateStatus, DeviceEventEmitter } from 'react-native';
 import { config } from '@/src/config';
-import { tryRefreshAccessToken } from '@/src/services/authRefresh';
+import { tryRefreshAccessToken, KickedOutError } from '@/src/services/authRefresh';
 import { clearAuth, isLoggedIn, getToken, getTenantId } from '@/src/store/auth';
 import { clearImCache } from '@/src/services/im/imCache';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
@@ -39,7 +39,6 @@ let isHandling = false; // 防止并发处理
 
 /**
  * 直接用原生 fetch 调用 check-session（不经由 api.request），以拿到原始 msg 区分被踢/其它 401。
- * 若仅为 access 过期，doHeartbeatCheck 会先 tryRefreshAccessToken 再决定是否过期弹窗。
  */
 async function checkSessionRaw(): Promise<'valid' | 'kicked' | 'expired' | 'error'> {
   if (!isLoggedIn() || !getToken()) return 'error';
@@ -75,25 +74,15 @@ async function checkSessionRaw(): Promise<'valid' | 'kicked' | 'expired' | 'erro
 async function handleKickedOut(): Promise<void> {
   if (isHandling || !isLoggedIn()) return;
   isHandling = true;
-  try {
-    await Promise.allSettled([clearAuth(), clearImCache(), clearUserProfile()]);
-    clearRcTokenCache();
-    DeviceEventEmitter.emit(SESSION_KICKED_EVENT, {} as KickedReason);
-  } finally {
-    isHandling = false;
-  }
+  DeviceEventEmitter.emit(SESSION_KICKED_EVENT, {} as KickedReason);
+  stopSessionMonitor();
 }
 
 async function handleSessionExpired(): Promise<void> {
   if (isHandling || !isLoggedIn()) return;
   isHandling = true;
-  try {
-    await Promise.allSettled([clearAuth(), clearImCache(), clearUserProfile()]);
-    clearRcTokenCache();
-    DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
-  } finally {
-    isHandling = false;
-  }
+  DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
+  stopSessionMonitor();
 }
 
 async function doHeartbeatCheck(): Promise<void> {
@@ -102,7 +91,15 @@ async function doHeartbeatCheck(): Promise<void> {
   if (result === 'kicked') {
     await handleKickedOut();
   } else if (result === 'expired') {
-    const refreshed = await tryRefreshAccessToken();
+    let refreshed = false;
+    try {
+      refreshed = await tryRefreshAccessToken();
+    } catch (e) {
+      if (e instanceof KickedOutError) {
+        await handleKickedOut();
+        return;
+      }
+    }
     if (!refreshed) {
       await handleSessionExpired();
       return;
@@ -111,7 +108,6 @@ async function doHeartbeatCheck(): Promise<void> {
     if (again === 'kicked') await handleKickedOut();
     else if (again === 'expired') await handleSessionExpired();
   }
-  // 'valid' 和 'error'（网络问题）都不处理
 }
 
 export function startSessionMonitor(): void {
@@ -139,6 +135,15 @@ export function stopSessionMonitor(): void {
     appStateSubscription.remove();
     appStateSubscription = null;
   }
+}
+
+/**
+ * 供弹窗确认后调用：清理登录态并跳转登录页
+ */
+export async function confirmSessionEnd(): Promise<void> {
+  await Promise.allSettled([clearAuth(), clearImCache(), clearUserProfile()]);
+  clearRcTokenCache();
+  isHandling = false;
 }
 
 /**

@@ -108,7 +108,8 @@ html,body{width:100%;height:100%;min-height:500px;background:#0d1b2a;overflow:hi
   var baseUrl=params.baseUrl;
   var script=document.createElement('script');
   script.src=baseUrl+'js/div_import_0.0.0-dataease.js';
-  script.type='module';
+  // Use classic script instead of module to avoid iOS WebView CORS restrictions on module scripts.
+  script.type='text/javascript';
   /* 移除 crossOrigin 避免 WebView 下 CORS 预检失败导致脚本加载失败 */
   function disableEditing(){
     var c=document.getElementById('dataease-embed-container');

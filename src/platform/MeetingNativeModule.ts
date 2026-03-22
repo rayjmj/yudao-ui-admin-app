@@ -111,7 +111,9 @@ export const MeetingNative = {
     }
     if (isHarmony && HarmonyModule?.isPiPSupported) {
       try {
-        return await HarmonyModule.isPiPSupported();
+        return await new Promise<boolean>((resolve) => {
+          HarmonyModule.isPiPSupported!((supported) => resolve(supported));
+        });
       } catch {
         return false;
       }

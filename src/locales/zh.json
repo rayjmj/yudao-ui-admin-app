@@ -459,6 +459,7 @@
     "renameFailed": "修改失败，请重试",
     "dissolveFailed": "解散失败，请重试",
     "leaveFailed": "退出失败，请重试",
+    "settingSaveFailed": "设置保存失败，请检查网络后重试",
     "setFailed": "设置失败，可能暂未开放",
     "editGroupName": "修改群名称",
     "groupNamePlaceholder": "请输入群名称",

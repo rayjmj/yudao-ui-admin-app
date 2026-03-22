@@ -23,12 +23,24 @@ if ! [ -d "$SDK" ]; then
   exit 1
 fi
 
+# 关键：把脚本解析到的 SDK 路径显式传给后续 Gradle/Expo 进程
+# 避免在 local.properties 缺失时出现 "SDK location not found"
+export ANDROID_HOME="$SDK"
+export ANDROID_SDK_ROOT="$SDK"
+
 ADB="$SDK/platform-tools/adb"
 EMULATOR="$SDK/emulator/emulator"
 
-# 是否已有设备（含模拟器）
-DEVICES=$("$ADB" devices 2>/dev/null | grep -E 'device$' | wc -l | tr -d ' ')
-if [ "$DEVICES" -gt 0 ]; then
+# 是否已有可用设备（过滤掉无法连接的僵尸 emulator）
+LIVE_DEVICES=0
+while IFS= read -r dev; do
+  [ -z "$dev" ] && continue
+  if "$ADB" -s "$dev" shell echo ok 2>/dev/null | grep -q ok; then
+    LIVE_DEVICES=$((LIVE_DEVICES + 1))
+  fi
+done < <("$ADB" devices 2>/dev/null | grep -E 'device$' | awk '{print $1}')
+
+if [ "$LIVE_DEVICES" -gt 0 ]; then
   echo "已检测到设备/模拟器，直接运行 Android 构建..."
   exec npx expo run:android
 fi

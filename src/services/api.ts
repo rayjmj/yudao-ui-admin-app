@@ -23,7 +23,7 @@ const inflightGets = new Map<string, Promise<unknown>>();
 async function handleUnauthorized(): Promise<boolean> {
   const success = await tryRefreshAccessToken();
   if (!success) {
-    await clearAuth();
+    // 不直接 clearAuth，交给 sessionMonitor emit 事件 → 弹窗确认后再清理
     import('@/src/utils/sessionMonitor')
       .then((m) => m.notifySessionExpired())
       .catch(() => {});
@@ -78,7 +78,7 @@ function isYudaoKicked(body: unknown): boolean {
  * 不尝试 refresh token（被踢时 refresh token 也已删除）
  */
 async function handleKickedResponse(msg: string): Promise<never> {
-  await clearAuth();
+  // 不直接 clearAuth，交给 sessionMonitor emit 事件 → 弹窗确认后再清理
   import('@/src/utils/sessionMonitor')
     .then((m) => m.notifyKickedByOtherDevice())
     .catch(() => {});
@@ -98,7 +98,10 @@ async function handleYudaoResponse<T>(body: T): Promise<T> {
     if (msg.includes(KICKED_KEYWORD)) {
       return handleKickedResponse(msg);
     }
-    await clearAuth();
+    // 不直接 clearAuth，交给 sessionMonitor 弹窗确认后再清理
+    import('@/src/utils/sessionMonitor')
+      .then((m) => m.notifySessionExpired())
+      .catch(() => {});
     throw new Error(UNAUTHORIZED_MSG);
   }
   if (codeNum !== null && !YUDAO_SUCCESS_CODES.includes(codeNum)) {

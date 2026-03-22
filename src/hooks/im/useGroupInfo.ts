@@ -124,10 +124,16 @@ export function useGroupInfo(roomId: string | undefined, initialName?: string) {
   const persistSettings = useCallback(
     async (next: { mute: boolean; pin: boolean; saveToContacts: boolean; remark: string; myNickname: string }) => {
       if (!roomId) return;
-      await saveGroupUserSettings(roomId, next);
+      const ok = await saveGroupUserSettings(roomId, next);
+      if (!ok) {
+        Alert.alert(t('common.error'), t('im.settingSaveFailed'));
+        // 回滚 UI 状态
+        load();
+        return;
+      }
       await saveRoomSettingsOverride(roomId, { pin: next.pin, mute: next.mute });
     },
-    [roomId]
+    [roomId, t, load]
   );
 
   const openRenameModal = useCallback(() => {

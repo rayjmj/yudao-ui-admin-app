@@ -5,7 +5,7 @@
  * 支持实时进度更新，文件保存到 App 沙箱 documentDirectory。
  * 鸿蒙端通过 shims/expo-file-system.js 提供兼容实现。
  */
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Platform, Share } from 'react-native';
 
 export type DownloadProgress = {

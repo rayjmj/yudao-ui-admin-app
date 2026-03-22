@@ -1,42 +1,42 @@
 /**
  * 会话失效提示组件
- * 监听两种事件：
- * - SESSION_KICKED_EVENT：被其他设备踢出（专用提示 + 修改密码建议）
- * - SESSION_EXPIRED_EVENT：登录过期（通用提示）
+ * 在 app 内弹窗提示，用户点确定后才清理登录态并跳转登录页
  */
 import { useEffect, useRef } from 'react';
 import { Alert, DeviceEventEmitter } from 'react-native';
 import {
   SESSION_KICKED_EVENT,
   SESSION_EXPIRED_EVENT,
+  confirmSessionEnd,
   type KickedReason,
 } from '@/src/utils/sessionMonitor';
-import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useTranslation } from 'react-i18next';
 
 export function SessionKickedListener() {
-  const router = useAppRouter();
   const { t } = useTranslation();
+  const tRef = useRef(t);
   const alertShownRef = useRef(false);
 
   useEffect(() => {
-    const goLogin = () => {
+    tRef.current = t;
+  }, [t]);
+
+  useEffect(() => {
+    const onConfirm = () => {
       alertShownRef.current = false;
-      router.replace('/login' as never);
+      confirmSessionEnd();
     };
 
     const kickedSub = DeviceEventEmitter.addListener(
       SESSION_KICKED_EVENT,
-      (reason: KickedReason) => {
+      (_reason: KickedReason) => {
         if (alertShownRef.current) return;
         alertShownRef.current = true;
-        const deviceInfo = reason?.deviceName
-          ? `\n${t('session.loginDevice', { device: reason.deviceName })}`
-          : '';
+        const tr = tRef.current;
         Alert.alert(
-          t('session.kickedTitle'),
-          `${t('session.kickedBody')}${deviceInfo}\n\n${t('session.kickedHint')}`,
-          [{ text: t('session.reLogin'), onPress: goLogin }],
+          tr('session.kickedTitle'),
+          `${tr('session.kickedBody')}\n\n${tr('session.kickedHint')}`,
+          [{ text: tr('common.confirm'), onPress: onConfirm }],
           { cancelable: false },
         );
       },
@@ -45,10 +45,11 @@ export function SessionKickedListener() {
     const expiredSub = DeviceEventEmitter.addListener(SESSION_EXPIRED_EVENT, () => {
       if (alertShownRef.current) return;
       alertShownRef.current = true;
+      const tr = tRef.current;
       Alert.alert(
-        t('session.expiredTitle'),
-        t('session.expiredBody'),
-        [{ text: t('session.reLogin'), onPress: goLogin }],
+        tr('session.expiredTitle'),
+        tr('session.expiredBody'),
+        [{ text: tr('common.confirm'), onPress: onConfirm }],
         { cancelable: false },
       );
     });
@@ -57,7 +58,7 @@ export function SessionKickedListener() {
       kickedSub.remove();
       expiredSub.remove();
     };
-  }, [router, t]);
+  }, []);
 
   return null;
 }

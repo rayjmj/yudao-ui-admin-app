@@ -69,9 +69,9 @@ export default function RoomDetailScreen() {
   }, [roomId]);
 
   const persistSettings = useCallback(
-    async (next: { mute: boolean; pin: boolean; remind: boolean }) => {
+    async (next: { mute: boolean; pin: boolean; remind: boolean }, prev: { mute: boolean; pin: boolean; remind: boolean }) => {
       if (!roomId) return;
-      await saveGroupUserSettings(roomId, {
+      const ok = await saveGroupUserSettings(roomId, {
         mute: next.mute,
         pin: next.pin,
         remind: next.remind,
@@ -79,15 +79,23 @@ export default function RoomDetailScreen() {
         remark: '',
         myNickname: '',
       });
+      if (!ok) {
+        // 服务端保存失败：回滚 UI 至旧值，避免跨设备不一致
+        setMute(prev.mute);
+        setPin(prev.pin);
+        setRemind(prev.remind);
+        Alert.alert(t('common.error'), t('im.settingSaveFailed'));
+        return;
+      }
       await saveRoomSettingsOverride(roomId, { pin: next.pin, mute: next.mute });
     },
-    [roomId]
+    [roomId, t]
   );
 
   const onMuteChange = useCallback(
     async (value: boolean) => {
       setMute(value);
-      await persistSettings({ mute: value, pin, remind });
+      await persistSettings({ mute: value, pin, remind }, { mute: !value, pin, remind });
     },
     [pin, remind, persistSettings]
   );
@@ -95,7 +103,7 @@ export default function RoomDetailScreen() {
   const onPinChange = useCallback(
     async (value: boolean) => {
       setPin(value);
-      await persistSettings({ mute, pin: value, remind });
+      await persistSettings({ mute, pin: value, remind }, { mute, pin: !value, remind });
     },
     [mute, remind, persistSettings]
   );
@@ -103,7 +111,7 @@ export default function RoomDetailScreen() {
   const onRemindChange = useCallback(
     async (value: boolean) => {
       setRemind(value);
-      await persistSettings({ mute, pin, remind: value });
+      await persistSettings({ mute, pin, remind: value }, { mute, pin, remind: !value });
     },
     [mute, pin, persistSettings]
   );

@@ -2,6 +2,7 @@
  * Rocket.Chat 设置：草稿、撤回占位、房间覆盖、批量用户设置
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DeviceEventEmitter } from 'react-native';
 import { get, put } from '@/src/services/api';
 import type { GroupUserSettings, BatchRoomSettings } from './types';
 
@@ -69,6 +70,7 @@ export async function saveRoomSettingsOverride(
       : {};
     overrides[String(roomId)] = { ...overrides[String(roomId)], ...settings };
     await AsyncStorage.setItem(IM_ROOM_SETTINGS_OVERRIDES_KEY, JSON.stringify(overrides));
+    DeviceEventEmitter.emit('ImRoomSettingsChanged', { roomId: String(roomId), settings });
   } catch {
     // 忽略
   }

@@ -459,6 +459,7 @@
     "renameFailed": "更新に失敗しました。再試行してください。",
     "dissolveFailed": "解散に失敗しました。再試行してください。",
     "leaveFailed": "退出に失敗しました。再試行してください。",
+    "settingSaveFailed": "設定の保存に失敗しました。ネットワークを確認して再試行してください。",
     "setFailed": "設定に失敗しました。利用できない可能性があります。",
     "editGroupName": "グループ名を編集",
     "groupNamePlaceholder": "グループ名を入力",

@@ -19,12 +19,11 @@ export function useNetworkState() {
     };
 
     const applyState = (state: NetInfoState) => {
-      // isInternetReachable 更接近“真实可用网络”，但可能为 null（未知）
-      const reachable = state.isInternetReachable;
+      // isConnected 表示设备已连接到网络（WiFi/移动数据）
       const connected = state.isConnected;
 
-      const definitelyOffline = reachable === false || connected === false;
-      const definitelyOnline = reachable === true;
+      const definitelyOffline = connected === false;
+      const definitelyOnline = connected === true;
 
       if (definitelyOnline) {
         clearOfflineTimer();
