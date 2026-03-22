@@ -81,6 +81,7 @@ export default function TabLayout() {
               title: t('tabs.message'),
               tabBarIcon: ({ color }: { color: string }) => <TabBarIcon name="comments-o" color={color} />,
               headerRight: () => <MessagePlusMenu />,
+              tabBarBadgeStyle: { fontSize: 10, minWidth: 16, height: 16, lineHeight: 14, borderRadius: 8, paddingHorizontal: 2 },
             }}
           />
           <Tabs.Screen

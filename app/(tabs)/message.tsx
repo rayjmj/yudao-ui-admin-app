@@ -61,6 +61,7 @@ export default function MessageScreen() {
     roomSettingsMap,
     notifyLatestTime,
     notifyUnreadCount,
+    clearNotifyUnread,
     hasUnreadNotify,
     draftMap,
     setDraftMap,
@@ -137,6 +138,14 @@ export default function MessageScreen() {
   } = displayData;
 
   const unreadCount = list.reduce((sum, x) => sum + getEffectiveUnread(x), 0);
+
+  // 消息 Tab 角标：IM 未读 + 工作通知未读
+  const totalBadge = unreadCount + notifyUnreadCount;
+  useEffect(() => {
+    navigation.setOptions({
+      tabBarBadge: totalBadge > 0 ? (totalBadge > 99 ? '99+' : totalBadge) : undefined,
+    });
+  }, [navigation, totalBadge]);
 
   const flatListConfig = useMemo(() => {
     const isHarmony = (Platform.OS as string) === 'harmony';
@@ -372,7 +381,10 @@ export default function MessageScreen() {
                     unreadCount={notifyUnreadCount}
                     onPress={() => {
                       if (openRowRid != null) setOpenRowRid(null);
-                      else router.push('/notify');
+                      else {
+                        clearNotifyUnread();
+                        router.push('/notify');
+                      }
                     }}
                   />
                 )}

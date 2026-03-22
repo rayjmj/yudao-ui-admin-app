@@ -12,7 +12,6 @@
 import { DeviceEventEmitter } from 'react-native';
 import { config } from '@/src/config';
 import { clearAuth, isLoggedIn, getToken, getTenantId } from '@/src/store/auth';
-import { tryRefreshAccessToken } from '@/src/services/authRefresh';
 import { clearImCache } from '@/src/services/im/imCache';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
 import { clearUserProfile } from '@/src/store/userProfile';
@@ -80,12 +79,9 @@ async function doHeartbeatCheck(): Promise<void> {
   const result = await checkSessionRaw();
   if (result === 'kicked') {
     await handleKickedOut();
-  } else if (result === 'expired') {
-    // access token 已过期，主动刷新以保持会话活跃
-    // 放置期间没有业务请求，api.ts 不会被调用，必须由心跳主动刷新
-    tryRefreshAccessToken().catch(() => {});
   }
-  // 'error' / 'valid'：不处理
+  // 'expired' / 'error' / 'valid'：不处理，token 过期由 api.ts 在实际业务请求时自动 refresh
+  // 不在心跳中主动刷新，避免后端 refresh-token 接口误判为"其他设备登录"
 }
 
 export function startSessionMonitor(): void {

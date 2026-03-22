@@ -133,14 +133,15 @@ export function useMessageDisplayList(
 
     const map = roomSettingsMap;
     const isPinned = (rid: string) => !!map[String(rid)]?.pin;
-    // 保持 useMessageList 已经给出的服务端顺序，避免因预览补齐（recentSent/lastMessageMap/内存缓存）
-    // 的异步回写导致会话在首屏/重启后反复跳动；仅把置顶会话稳定地提到前面。
+    // 按 getLastActivityTs 排序（综合 recentSentMap/lastMessageMap/内存缓存/item.lastMessage.ts），
+    // 确保显示顺序与显示时间一致，避免服务端 subscription.lastMessage.ts 滞后导致排序错位。
     const pinned: RcSubscription[] = [];
     const normal: RcSubscription[] = [];
     arr.forEach((item) => {
       if (isPinned(item.rid)) pinned.push(item);
       else normal.push(item);
     });
+    normal.sort((a, b) => getLastActivityTs(b) - getLastActivityTs(a));
     return [...pinned, ...normal];
   }, [
     list,
@@ -151,6 +152,7 @@ export function useMessageDisplayList(
     userMapRef,
     t,
     getEffectiveUnread,
+    getLastActivityTs,
   ]);
 
   const showNotifyRow = filterKey === 'all' || (filterKey === 'unread' && hasUnreadNotify);

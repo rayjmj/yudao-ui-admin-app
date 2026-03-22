@@ -1054,6 +1054,7 @@ export function useMessageList(t: (key: string) => string) {
     roomSettingsMap,
     notifyLatestTime,
     notifyUnreadCount,
+    clearNotifyUnread: () => setNotifyUnreadCount(0),
     hasUnreadNotify,
     draftMap,
     setDraftMap,
