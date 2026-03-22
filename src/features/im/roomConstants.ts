@@ -6,11 +6,11 @@ import { Dimensions } from 'react-native';
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 export const PAGE_BG = '#EDEDED';
-export const SELF_BUBBLE = '#95EC69';
-export const OTHER_BUBBLE = '#FFFFFF';
-/** 语音气泡：图二风格浅绿 */
-export const VOICE_BUBBLE_SELF = '#AEE98C';
-export const VOICE_BUBBLE_OTHER = '#E8F5E9';
+export const SELF_BUBBLE = '#409EFF';
+export const OTHER_BUBBLE = '#F4F4F5';
+/** 语音气泡 */
+export const VOICE_BUBBLE_SELF = '#6BB5FF';
+export const VOICE_BUBBLE_OTHER = '#EBEBEC';
 export const INPUT_BAR_BG = '#F7F7F8';
 export const ACTION_PANEL_BG = '#F7F7F8';
 export const AVATAR_SIZE = 40;

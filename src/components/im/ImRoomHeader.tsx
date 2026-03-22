@@ -57,7 +57,7 @@ export function ImRoomHeader({
           }
           style={s.headerBack}
         >
-          <IconIon name="ellipsis-horizontal-outline" size={22} color="#666" />
+          <IconIon name="ellipsis-horizontal" size={22} color="#333" />
         </TouchableOpacity>
       ) : type === 'd' ? (
         <TouchableOpacity
@@ -74,7 +74,7 @@ export function ImRoomHeader({
           }
           style={s.headerBack}
         >
-          <IconIon name="ellipsis-horizontal-outline" size={22} color="#666" />
+          <IconIon name="ellipsis-horizontal" size={22} color="#333" />
         </TouchableOpacity>
       ) : (
         <View style={s.headerBack} />

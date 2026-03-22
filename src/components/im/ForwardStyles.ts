@@ -259,7 +259,7 @@ export const forwardStyles = StyleSheet.create({
   sendBtnWechat: {
     height: 44,
     borderRadius: 8,
-    backgroundColor: '#07C160',
+    backgroundColor: '#409EFF',
     alignItems: 'center',
     justifyContent: 'center',
   },

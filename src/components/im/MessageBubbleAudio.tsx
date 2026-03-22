@@ -88,31 +88,34 @@ export function MessageBubbleAudio({
               onLongPress={onLongPress}
               delayLongPress={400}
             >
-              <Text style={s.audioDuration}>{durationLabel}</Text>
-              {playing ? (
-                <View style={s.audioWaveArcs}>
-                  {voicePlayFrame === 0 && <View style={[s.audioArc, s.audioArcSm]} />}
-                  {voicePlayFrame === 1 && (
-                    <>
-                      <View style={[s.audioArc, s.audioArcSm]} />
-                      <View style={[s.audioArc, s.audioArcMd]} />
-                    </>
-                  )}
-                  {voicePlayFrame === 2 && (
-                    <>
-                      <View style={[s.audioArc, s.audioArcSm]} />
-                      <View style={[s.audioArc, s.audioArcMd]} />
-                      <View style={[s.audioArc, s.audioArcLg]} />
-                    </>
-                  )}
-                </View>
-              ) : (
-                <View style={s.audioWaveArcs}>
-                  <View style={[s.audioArc, s.audioArcSm]} />
-                  <View style={[s.audioArc, s.audioArcMd]} />
-                  <View style={[s.audioArc, s.audioArcLg]} />
-                </View>
-              )}
+              <Text style={[s.audioDuration, self ? s.audioDurationSelf : s.audioDurationOther]}>{durationLabel}</Text>
+              {(() => {
+                const arcColor = self ? s.audioArcSelf : s.audioArcOther;
+                return playing ? (
+                  <View style={s.audioWaveArcs}>
+                    {voicePlayFrame === 0 && <View style={[s.audioArc, arcColor, s.audioArcSm]} />}
+                    {voicePlayFrame === 1 && (
+                      <>
+                        <View style={[s.audioArc, arcColor, s.audioArcSm]} />
+                        <View style={[s.audioArc, arcColor, s.audioArcMd]} />
+                      </>
+                    )}
+                    {voicePlayFrame === 2 && (
+                      <>
+                        <View style={[s.audioArc, arcColor, s.audioArcSm]} />
+                        <View style={[s.audioArc, arcColor, s.audioArcMd]} />
+                        <View style={[s.audioArc, arcColor, s.audioArcLg]} />
+                      </>
+                    )}
+                  </View>
+                ) : (
+                  <View style={s.audioWaveArcs}>
+                    <View style={[s.audioArc, arcColor, s.audioArcSm]} />
+                    <View style={[s.audioArc, arcColor, s.audioArcMd]} />
+                    <View style={[s.audioArc, arcColor, s.audioArcLg]} />
+                  </View>
+                );
+              })()}
             </Pressable>
             {transcription && transcription !== 'loading' && (
               <Text style={s.voiceTranscription}>{transcription}</Text>

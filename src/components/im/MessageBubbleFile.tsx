@@ -50,8 +50,8 @@ export function MessageBubbleFile({
             onLongPress={onLongPress}
             delayLongPress={400}
           >
-            <IconIon name="document-outline" size={20} color="#666" />
-            <Text style={s.fileText} numberOfLines={2}>
+            <IconIon name="document-outline" size={20} color={self ? '#FFFFFF' : '#666'} />
+            <Text style={[s.fileText, self && { color: '#FFFFFF' }]} numberOfLines={2}>
               {att.title || t('im.file')}
             </Text>
           </Pressable>

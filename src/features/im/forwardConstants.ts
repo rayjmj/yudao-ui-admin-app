@@ -2,7 +2,7 @@
  * 消息转发页常量 — 与聊天页 [roomId].tsx 保持一致，保证用户与消息相对位置一致
  */
 export const DETAIL_AVATAR_SIZE = 40;
-export const OTHER_BUBBLE = '#FFFFFF';
+export const OTHER_BUBBLE = '#F4F4F5';
 export const DETAIL_AVATAR_COLORS = [
   '#7CB342', '#5C6BC0', '#26A69A', '#EF5350', '#AB47BC', '#FFA726', '#42A5F5', '#EC407A',
 ];

@@ -185,7 +185,7 @@ export function MessageBubble(props: MessageBubbleProps) {
               collapsable={false}
               style={[s.bubble, self ? s.bubbleSelf : s.bubbleOther]}
             >
-              <Text style={s.bubbleText}>{item.msg}</Text>
+              <Text style={self ? s.bubbleTextSelf : s.bubbleTextOther}>{item.msg}</Text>
             </View>
           )}
 
@@ -255,7 +255,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             <IconIon
               name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
               size={22}
-              color={isSelected ? '#07C160' : '#999'}
+              color={isSelected ? '#409EFF' : '#999'}
             />
           </View>
         )}

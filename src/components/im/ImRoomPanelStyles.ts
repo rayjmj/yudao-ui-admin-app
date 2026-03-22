@@ -49,7 +49,7 @@ export const imRoomPanelStyles = {
     height: 36,
     paddingHorizontal: 14,
     borderRadius: 6,
-    backgroundColor: '#07C160',
+    backgroundColor: '#409EFF',
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 4,
@@ -203,7 +203,7 @@ export const imRoomPanelStyles = {
   editBtnOk: {
     paddingVertical: 10,
     paddingHorizontal: 24,
-    backgroundColor: '#07C160',
+    backgroundColor: '#409EFF',
     borderRadius: 8,
   },
   editBtnDisabled: { opacity: 0.5 },
@@ -219,7 +219,7 @@ export const imRoomPanelStyles = {
     borderTopColor: '#e0e0e0',
   },
   quotedContent: { flex: 1 },
-  quotedLabel: { fontSize: 12, color: '#07C160', marginBottom: 2 },
+  quotedLabel: { fontSize: 12, color: '#409EFF', marginBottom: 2 },
   quotedText: { fontSize: 14, color: '#333' },
   quotedClose: { padding: 8 },
 
@@ -270,7 +270,7 @@ export const imRoomPanelStyles = {
     borderRadius: 6,
     backgroundColor: '#eee',
   },
-  multiSelectBtnPrimary: { backgroundColor: '#07C160' },
+  multiSelectBtnPrimary: { backgroundColor: '#409EFF' },
   multiSelectBtnText: { fontSize: 15, color: '#333', fontWeight: '500' },
   multiSelectCount: { flex: 1, fontSize: 14, color: '#666', textAlign: 'center' as const },
   selectToHereFloating: {

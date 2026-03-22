@@ -100,7 +100,7 @@ export const imRoomPageStyles = {
     paddingVertical: 4,
     backgroundColor: INPUT_BAR_BG,
   },
-  typingText: { fontSize: 12, color: '#07C160' },
+  typingText: { fontSize: 12, color: '#409EFF' },
 
   uploadProgressWrap: {
     flexDirection: 'row' as const,
@@ -117,7 +117,7 @@ export const imRoomPageStyles = {
     borderRadius: 2,
     overflow: 'hidden' as const,
   },
-  uploadProgressFill: { height: '100%' as const, backgroundColor: '#07C160', borderRadius: 2 },
+  uploadProgressFill: { height: '100%' as const, backgroundColor: '#409EFF', borderRadius: 2 },
   uploadProgressText: { fontSize: 12, color: '#666', minWidth: 36 },
 
   timeDivider: { alignItems: 'center' as const, marginVertical: 12 },

@@ -219,11 +219,11 @@ export function ForwardInputStep({
           <IconIon
             name={isSpeechRecognizing ? 'mic' : 'mic-outline'}
             size={22}
-            color={isSpeechRecognizing ? '#07C160' : '#666'}
+            color={isSpeechRecognizing ? '#409EFF' : '#666'}
           />
         </Pressable>
         <Pressable style={s.inputIconBtn} onPress={handleEmojiToggle}>
-          <IconIon name="happy-outline" size={22} color={showEmojiPanel ? '#07C160' : '#666'} />
+          <IconIon name="happy-outline" size={22} color={showEmojiPanel ? '#409EFF' : '#666'} />
         </Pressable>
       </View>
 

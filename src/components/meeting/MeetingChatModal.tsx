@@ -186,7 +186,7 @@ export function MeetingChatModal({
               <IconIon
                 name="happy-outline"
                 size={24}
-                color={showEmojiPanel ? '#07C160' : '#888'}
+                color={showEmojiPanel ? '#409EFF' : '#888'}
               />
             </TouchableOpacity>
             <SafeTextInput
