@@ -838,6 +838,7 @@
     "unknown": "Unknown",
     "anonymous": "Anonymous",
     "noData": "No data",
+    "networkOffline": "No network connection",
     "employee": "Employee",
     "unassignedDept": "Unassigned",
     "searchByName": "Search by name",

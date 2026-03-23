@@ -838,6 +838,7 @@
     "unknown": "不明",
     "anonymous": "匿名",
     "noData": "データなし",
+    "networkOffline": "ネットワーク未接続",
     "employee": "従業員",
     "unassignedDept": "未割り当て",
     "searchByName": "名前で検索",

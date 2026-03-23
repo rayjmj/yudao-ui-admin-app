@@ -838,6 +838,7 @@
     "unknown": "未知",
     "anonymous": "匿名",
     "noData": "无数据",
+    "networkOffline": "网络未连接",
     "employee": "员工",
     "unassignedDept": "未分配部门",
     "searchByName": "搜索姓名",

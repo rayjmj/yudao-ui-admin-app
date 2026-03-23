@@ -2,13 +2,18 @@
  * Network state hook using @react-native-community/netinfo
  * Provides isOnline status and offline detection for the app
  */
-import { useEffect, useRef, useState } from 'react';
-import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import NetInfo, { type NetInfoState } from "@react-native-community/netinfo";
+import { useEffect, useRef, useState } from "react";
+
+/** 离线后每隔多久轮询一次网络状态（ms） */
+const OFFLINE_POLL_INTERVAL = 3000;
 
 export function useNetworkState() {
-  // “宁可少报也不要误报”：默认认为在线，只有明确离线才切换为 false
+  // "宁可少报也不要误报"：默认认为在线，只有明确离线才切换为 false
   const [isOnline, setIsOnline] = useState(true);
   const offlineTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isOnlineRef = useRef(true);
 
   useEffect(() => {
     const clearOfflineTimer = () => {
@@ -18,37 +23,60 @@ export function useNetworkState() {
       }
     };
 
-    const applyState = (state: NetInfoState) => {
-      // isConnected 表示设备已连接到网络（WiFi/移动数据）
-      const connected = state.isConnected;
+    const stopPoll = () => {
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
 
+    const startPoll = () => {
+      if (pollTimerRef.current) return;
+      pollTimerRef.current = setInterval(() => {
+        NetInfo.fetch()
+          .then(applyState)
+          .catch(() => {});
+      }, OFFLINE_POLL_INTERVAL);
+    };
+
+    const applyState = (state: NetInfoState) => {
+      const connected = state.isConnected;
       const definitelyOffline = connected === false;
       const definitelyOnline = connected === true;
 
       if (definitelyOnline) {
         clearOfflineTimer();
-        setIsOnline(true);
+        stopPoll();
+        if (!isOnlineRef.current) {
+          isOnlineRef.current = true;
+          setIsOnline(true);
+        }
         return;
       }
 
-      // 对“离线”做延迟确认，避免切网/弱网导致误报闪烁
       if (definitelyOffline) {
         if (offlineTimerRef.current) return;
         offlineTimerRef.current = setTimeout(() => {
           offlineTimerRef.current = null;
+          isOnlineRef.current = false;
           setIsOnline(false);
+          // 离线后启动轮询，加速检测恢复
+          startPoll();
         }, 1200);
         return;
       }
 
-      // reachable/connected 都不明确时，保持现状（不主动报离线）
+      // reachable/connected 都不明确时，保持现状
       clearOfflineTimer();
     };
 
-    NetInfo.fetch().then(applyState).catch(() => {});
+    NetInfo.fetch()
+      .then(applyState)
+      .catch(() => {});
     const unsub = NetInfo.addEventListener(applyState);
     return () => {
       clearOfflineTimer();
+      stopPoll();
       unsub();
     };
   }, []);

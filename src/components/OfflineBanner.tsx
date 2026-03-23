@@ -1,57 +1,77 @@
-import { useNetworkState } from '@/src/hooks/useNetworkState';
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNetworkState } from "@/src/hooks/useNetworkState";
+import React, { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { Animated, StyleSheet, Text } from "react-native";
 
 type OfflineBannerProps = {
-  /**
-   * - inline: 占位式（放在 Header 下方，类似微信）
-   * - overlay: 悬浮在屏幕顶端（会使用 SafeArea top）
-   */
-  mode?: 'inline' | 'overlay';
+  mode?: "inline" | "overlay";
 };
 
-export function OfflineBanner({ mode = 'inline' }: OfflineBannerProps) {
+export function OfflineBanner({ mode = "inline" }: OfflineBannerProps) {
   const { isOnline } = useNetworkState();
-  const insets = useSafeAreaInsets();
-  if (isOnline) return null;
+  const { t } = useTranslation();
+  const opacity = useRef(new Animated.Value(0)).current;
+  const wasOffline = useRef(false);
 
-  if (mode === 'overlay') {
-    return (
-      <View style={[styles.overlayBanner, { paddingTop: insets.top + 6 }]}>
-        <Text style={styles.text}>当前无网络连接</Text>
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (!isOnline) {
+      wasOffline.current = true;
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 250,
+        useNativeDriver: true,
+      }).start();
+    } else if (wasOffline.current) {
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+      wasOffline.current = false;
+    }
+  }, [isOnline, opacity]);
 
-  return (
-    <View style={styles.inlineBanner}>
-      <Text style={styles.text}>当前无网络连接</Text>
-    </View>
+  if (isOnline && !wasOffline.current) return null;
+
+  const banner = (
+    <Animated.View
+      style={[
+        mode === "overlay" ? styles.overlayBanner : styles.inlineBanner,
+        { opacity },
+      ]}
+    >
+      <Text style={styles.text}>
+        {t("common.networkOffline", "网络未连接")}
+      </Text>
+    </Animated.View>
   );
+  return banner;
 }
 
 const styles = StyleSheet.create({
   inlineBanner: {
-    backgroundColor: '#ff6b6b',
-    paddingVertical: 6,
+    backgroundColor: "#F5F5F5",
+    paddingVertical: 5,
     paddingHorizontal: 16,
-    alignItems: 'center',
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "center",
   },
   overlayBanner: {
-    backgroundColor: '#ff6b6b',
-    paddingBottom: 6,
+    backgroundColor: "#F5F5F5",
+    paddingVertical: 5,
     paddingHorizontal: 16,
-    alignItems: 'center',
-    position: 'absolute',
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "center",
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     zIndex: 1000,
   },
   text: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '500',
+    color: "#999",
+    fontSize: 12,
   },
 });
