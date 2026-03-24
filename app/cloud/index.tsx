@@ -68,7 +68,7 @@ export default function CloudScreen() {
   const fileActions = useCloudFileActions(files, modals, transfer, setTopTab);
   const shareForm = useCloudShareForm(modals, share);
   const folderOps = useCloudFolderOps(files, modals);
-  const transferDetail = useCloudTransferDetail(modals);
+  const transferDetail = useCloudTransferDetail({ modals, setTransferTasks: transfer.setTransferTasks });
 
   React.useEffect(() => {
     if (topTab === 'files') files.loadContent();
@@ -180,7 +180,10 @@ export default function CloudScreen() {
           filteredUploadTasks={transfer.filteredUploadTasks}
           setTransferTasks={transfer.setTransferTasks}
           setUploadTasks={transfer.setUploadTasks}
+          deleteTransferTasksByIds={transfer.deleteTransferTasksByIds}
+          deleteUploadTasksByIds={transfer.deleteUploadTasksByIds}
           showTransferTaskDetail={modals.showTransferTaskDetail}
+          bottomInset={insets.bottom}
         />
       )}
 

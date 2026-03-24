@@ -1,8 +1,8 @@
 /**
- * 云盘传输 Tab：下载/上传子 Tab、任务列表、搜索
+ * 云盘传输 Tab：下载/上传子 Tab、任务列表、搜索、多选删除
  */
-import React from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
 import SafeTextInput from '@/src/platform/SafeTextInput';
@@ -27,7 +27,10 @@ type CloudTransferTabProps = {
   filteredUploadTasks: UploadTask[];
   setTransferTasks: React.Dispatch<React.SetStateAction<TransferTask[]>>;
   setUploadTasks: React.Dispatch<React.SetStateAction<UploadTask[]>>;
+  deleteTransferTasksByIds: (ids: string[]) => void;
+  deleteUploadTasksByIds: (ids: string[]) => void;
   showTransferTaskDetail: (task: TransferTask) => void;
+  bottomInset?: number;
 };
 
 export function CloudTransferTab({
@@ -44,9 +47,88 @@ export function CloudTransferTab({
   filteredUploadTasks,
   setTransferTasks,
   setUploadTasks,
+  deleteTransferTasksByIds,
+  deleteUploadTasksByIds,
   showTransferTaskDetail,
+  bottomInset = 0,
 }: CloudTransferTabProps) {
   const { t } = useTranslation();
+
+  // 选择模式状态
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const toggleSelectMode = useCallback(() => {
+    setSelectMode((prev) => {
+      if (prev) setSelectedIds(new Set()); // 退出时清空选中
+      return !prev;
+    });
+  }, []);
+
+  // 切换子 tab 时退出选择模式
+  const handleSubTabChange = useCallback((tab: 'download' | 'upload') => {
+    setTransferSubTab(tab);
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, [setTransferSubTab]);
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const currentTasks = transferSubTab === 'download' ? filteredTransferTasks : filteredUploadTasks;
+
+  const handleSelectAll = useCallback(() => {
+    if (selectedIds.size === currentTasks.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(currentTasks.map((t) => t.id)));
+    }
+  }, [currentTasks, selectedIds.size]);
+
+  const handleDeleteSelected = useCallback(() => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    Alert.alert(
+      t('common.confirm'),
+      t('cloud.deleteSelected', { count: ids.length }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.confirm'),
+          style: 'destructive',
+          onPress: () => {
+            if (transferSubTab === 'download') {
+              deleteTransferTasksByIds(ids);
+            } else {
+              deleteUploadTasksByIds(ids);
+            }
+            setSelectedIds(new Set());
+            setSelectMode(false);
+          },
+        },
+      ],
+    );
+  }, [selectedIds, transferSubTab, deleteTransferTasksByIds, deleteUploadTasksByIds, t]);
+
+
+  const renderCheckbox = (id: string) => {
+    const checked = selectedIds.has(id);
+    return (
+      <Pressable
+        style={[cloudStyles.checkbox, checked && cloudStyles.checkboxChecked]}
+        onPress={() => toggleSelect(id)}
+        hitSlop={8}
+      >
+        {checked && <Text style={cloudStyles.checkboxInner}>✓</Text>}
+      </Pressable>
+    );
+  };
 
   return (
     <>
@@ -56,7 +138,7 @@ export function CloudTransferTab({
             <Pressable
               key={tab.key}
               style={[cloudStyles.spaceTab, transferSubTab === tab.key && cloudStyles.spaceTabActive]}
-              onPress={() => setTransferSubTab(tab.key)}
+              onPress={() => handleSubTabChange(tab.key)}
             >
               <Text style={[cloudStyles.spaceTabText, transferSubTab === tab.key && cloudStyles.spaceTabTextActive]}>
                 {t(tab.labelKey)}
@@ -64,14 +146,24 @@ export function CloudTransferTab({
             </Pressable>
           ))}
         </View>
-        <Pressable
-          style={({ pressed }) => [cloudStyles.searchBtn, pressed && cloudStyles.searchBtnPressed]}
-          onPress={() => (transferSearchVisible ? closeTransferSearch() : openTransferSearch())}
-          hitSlop={16}
-          accessibilityLabel={t('cloud.searchTransfer')}
-        >
-          <IconFA name="search" size={rpx(30)} color={transferSearchVisible ? '#1890ff' : Theme.textSecondary} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: rpx(16) }}>
+          {/* 管理按钮（仅有记录时显示） */}
+          {currentTasks.length > 0 && (
+            <Pressable style={cloudStyles.manageBtn} onPress={toggleSelectMode} hitSlop={8}>
+              <Text style={cloudStyles.manageBtnText}>
+                {selectMode ? t('cloud.cancelManage') : t('cloud.manage')}
+              </Text>
+            </Pressable>
+          )}
+          <Pressable
+            style={({ pressed }) => [cloudStyles.searchBtn, pressed && cloudStyles.searchBtnPressed]}
+            onPress={() => (transferSearchVisible ? closeTransferSearch() : openTransferSearch())}
+            hitSlop={16}
+            accessibilityLabel={t('cloud.searchTransfer')}
+          >
+            <IconFA name="search" size={rpx(30)} color={transferSearchVisible ? '#1890ff' : Theme.textSecondary} />
+          </Pressable>
+        </View>
       </View>
 
       {transferSearchVisible && (
@@ -131,8 +223,13 @@ export function CloudTransferTab({
                 {filteredTransferTasks.map((task: TransferTask) => {
                   const fi = getFileIcon(task.fileName);
                   return (
-                    <View key={task.id} style={cloudStyles.row}>
+                    <Pressable
+                      key={task.id}
+                      style={cloudStyles.row}
+                      onPress={selectMode ? () => toggleSelect(task.id) : undefined}
+                    >
                       <View style={cloudStyles.rowMain}>
+                        {selectMode && renderCheckbox(task.id)}
                         {task.status === 'downloading' ? (
                           <ActivityIndicator size="small" color="#1890ff" style={cloudStyles.rowIcon} />
                         ) : (
@@ -145,23 +242,22 @@ export function CloudTransferTab({
                           </Text>
                         </View>
                       </View>
-                      {task.status === 'done' ? (
-                        <Pressable style={cloudStyles.rowAction} onPress={() => showTransferTaskDetail(task)} hitSlop={12}>
-                          <Text style={cloudStyles.rowActionMore}>⋯</Text>
-                        </Pressable>
-                      ) : task.status === 'downloading' ? (
-                        <Text style={{ fontSize: rpx(22), color: '#1890ff', marginLeft: rpx(8) }}>
-                          {task.progress != null ? `${task.progress}%` : t('cloud.downloading')}
-                        </Text>
-                      ) : (
-                        <Text style={{ fontSize: rpx(22), color: '#ff4d4f', marginLeft: rpx(8) }}>{t('cloud.failed')}</Text>
+                      {!selectMode && (
+                        task.status === 'done' ? (
+                          <Pressable style={cloudStyles.rowAction} onPress={() => showTransferTaskDetail(task)} hitSlop={12}>
+                            <Text style={cloudStyles.rowActionMore}>⋯</Text>
+                          </Pressable>
+                        ) : task.status === 'downloading' ? (
+                          <Text style={{ fontSize: rpx(22), color: '#1890ff', marginLeft: rpx(8) }}>
+                            {task.progress != null ? `${task.progress}%` : t('cloud.downloading')}
+                          </Text>
+                        ) : (
+                          <Text style={{ fontSize: rpx(22), color: '#ff4d4f', marginLeft: rpx(8) }}>{t('cloud.failed')}</Text>
+                        )
                       )}
-                    </View>
+                    </Pressable>
                   );
                 })}
-                <Pressable style={cloudStyles.transferClearBtn} onPress={() => setTransferTasks([])}>
-                  <Text style={cloudStyles.transferClearText}>{t('cloud.clearRecord')}</Text>
-                </Pressable>
               </>
             )}
           </View>
@@ -181,57 +277,69 @@ export function CloudTransferTab({
               </View>
             ) : (
               <>
-                <View style={cloudStyles.transferTableHeader}>
-                  <Text style={[cloudStyles.transferColName, cloudStyles.transferHeaderText]}>{t('cloud.name')}</Text>
-                  <Text style={[cloudStyles.transferColSize, cloudStyles.transferHeaderText]}>{t('cloud.size')}</Text>
-                  <Text style={[cloudStyles.transferColTime, cloudStyles.transferHeaderText]}>{t('cloud.modifyTime')}</Text>
-                  <Text style={[cloudStyles.transferColCreator, cloudStyles.transferHeaderText]}>{t('cloud.creator')}</Text>
-                  <Text style={[cloudStyles.transferColAction, cloudStyles.transferHeaderText]}>{t('cloud.status')}</Text>
-                </View>
-                {filteredUploadTasks.map((task: UploadTask) => (
-                  <View key={task.id} style={cloudStyles.transferTableRow}>
-                    <View style={cloudStyles.transferColName}>
-                      {task.status === 'uploading' ? (
-                        <ActivityIndicator size="small" color="#1890ff" style={cloudStyles.transferRowIcon} />
-                      ) : (
-                        <IconFA
-                          name={getFileIcon(task.fileName).icon}
-                          size={rpx(32)}
-                          color={getFileIcon(task.fileName).color}
-                          style={cloudStyles.transferRowIcon}
-                        />
+                {filteredUploadTasks.map((task: UploadTask) => {
+                  const fi = getFileIcon(task.fileName);
+                  return (
+                    <Pressable
+                      key={task.id}
+                      style={cloudStyles.row}
+                      onPress={selectMode ? () => toggleSelect(task.id) : undefined}
+                    >
+                      <View style={cloudStyles.rowMain}>
+                        {selectMode && renderCheckbox(task.id)}
+                        {task.status === 'uploading' ? (
+                          <ActivityIndicator size="small" color="#1890ff" style={cloudStyles.rowIcon} />
+                        ) : (
+                          <IconFA name={fi.icon} size={rpx(40)} color={fi.color} style={cloudStyles.rowIcon} />
+                        )}
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={cloudStyles.rowName} numberOfLines={1}>{task.fileName}</Text>
+                          <Text style={cloudStyles.rowMeta}>
+                            {task.createTime ? fmtDate(task.createTime) : fmtDate(task.addTime)}{task.fileSize != null ? `  ${formatFileSize(task.fileSize)}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+                      {!selectMode && (
+                        task.status === 'uploading' ? (
+                          <Text style={{ fontSize: rpx(22), color: '#1890ff', marginLeft: rpx(8) }}>
+                            {task.progress != null ? `${task.progress}%` : t('cloud.uploading')}
+                          </Text>
+                        ) : task.status === 'done' ? (
+                          <Text style={{ fontSize: rpx(22), color: '#52c41a', marginLeft: rpx(8) }}>{t('cloud.done')}</Text>
+                        ) : (
+                          <Text style={{ fontSize: rpx(22), color: '#ff4d4f', marginLeft: rpx(8) }}>{t('cloud.failed')}</Text>
+                        )
                       )}
-                      <Text style={cloudStyles.transferRowName} numberOfLines={1}>{task.fileName}</Text>
-                    </View>
-                    <Text style={cloudStyles.transferColSize} numberOfLines={1}>
-                      {task.status === 'uploading' ? t('cloud.uploadingEllipsis') : (task.fileSize != null ? formatFileSize(task.fileSize) : '-')}
-                    </Text>
-                    <Text style={cloudStyles.transferColTime} numberOfLines={1}>
-                      {task.createTime ? fmtDate(task.createTime) : fmtDate(task.addTime)}
-                    </Text>
-                    <Text style={cloudStyles.transferColCreator} numberOfLines={1}>
-                      {task.creator || '-'}
-                    </Text>
-                    <View style={cloudStyles.transferColAction}>
-                      <Text
-                        style={{
-                          fontSize: rpx(22),
-                          color: task.status === 'uploading' ? '#1890ff' : task.status === 'done' ? '#52c41a' : '#ff4d4f',
-                        }}
-                      >
-                        {task.status === 'uploading' ? t('cloud.uploading') : task.status === 'done' ? t('cloud.done') : t('cloud.failed')}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
-                <Pressable style={cloudStyles.transferClearBtn} onPress={() => setUploadTasks([])}>
-                  <Text style={cloudStyles.transferClearText}>{t('cloud.clearUploadRecord')}</Text>
-                </Pressable>
+                    </Pressable>
+                  );
+                })}
               </>
             )}
           </View>
         )}
       </ScrollView>
+
+      {/* 选择模式底部工具栏 */}
+      {selectMode && currentTasks.length > 0 && (
+        <View style={[cloudStyles.selectToolbar, { paddingBottom: rpx(16) + bottomInset }]}>
+          <Pressable style={cloudStyles.selectToolbarBtn} onPress={handleSelectAll}>
+            <Text style={cloudStyles.selectToolbarBtnText}>
+              {selectedIds.size === currentTasks.length ? t('cloud.deselectAll') : t('cloud.selectAll')}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[cloudStyles.deleteBtn, selectedIds.size === 0 && cloudStyles.deleteBtnDisabled]}
+            onPress={handleDeleteSelected}
+            disabled={selectedIds.size === 0}
+          >
+            <Text style={cloudStyles.deleteBtnText}>
+              {selectedIds.size > 0
+                ? t('cloud.deleteSelected', { count: selectedIds.size })
+                : t('cloud.deleted')}
+            </Text>
+          </Pressable>
+        </View>
+      )}
     </>
   );
 }
