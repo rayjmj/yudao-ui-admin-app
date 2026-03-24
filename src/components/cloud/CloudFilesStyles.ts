@@ -1,30 +1,31 @@
 /**
  * 云盘文件 Tab 样式（空间切换、搜索、面包屑、文件行）
  */
-import { StyleSheet } from 'react-native';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, rpx } from "@/constants/theme";
+import { StyleSheet } from "react-native";
 
 export const cloudFilesStyles = {
   spaceTabs: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    paddingHorizontal: rpx(24),
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    paddingLeft: rpx(52),
+    paddingRight: rpx(24),
     paddingVertical: rpx(20),
     gap: rpx(24),
     borderBottomWidth: 1,
     borderBottomColor: Theme.border,
     backgroundColor: Theme.bgWhite,
   },
-  spaceTabsLeft: { flex: 1, flexDirection: 'row' as const, gap: rpx(24) },
+  spaceTabsLeft: { flex: 1, flexDirection: "row" as const, gap: rpx(24) },
   spaceTab: { paddingVertical: rpx(8), paddingHorizontal: rpx(16) },
   spaceTabActive: { backgroundColor: Theme.bgPage, borderRadius: rpx(8) },
   spaceTabText: { fontSize: rpx(26), color: Theme.textSecondary },
-  spaceTabTextActive: { color: '#1890ff' },
+  spaceTabTextActive: { color: "#1890ff" },
   searchBtn: { paddingVertical: rpx(8), paddingLeft: rpx(8) },
   searchBtnPressed: { opacity: 0.6 },
   searchBar: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
     paddingHorizontal: rpx(24),
     paddingVertical: rpx(12),
     gap: rpx(12),
@@ -43,13 +44,14 @@ export const cloudFilesStyles = {
   },
   searchClear: { paddingVertical: rpx(8), paddingHorizontal: rpx(12) },
   searchClose: { paddingVertical: rpx(8), paddingHorizontal: rpx(12) },
-  searchClearText: { fontSize: rpx(26), color: '#1890ff' },
+  searchClearText: { fontSize: rpx(26), color: "#1890ff" },
 
   breadcrumb: {
-    flexDirection: 'row' as const,
-    flexWrap: 'wrap' as const,
-    alignItems: 'center' as const,
-    paddingHorizontal: rpx(32),
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    alignItems: "center" as const,
+    paddingLeft: rpx(45),
+    paddingRight: rpx(32),
     paddingVertical: rpx(16),
     borderBottomWidth: 1,
     borderBottomColor: Theme.border,
@@ -59,17 +61,36 @@ export const cloudFilesStyles = {
   breadcrumbSep: { fontSize: rpx(24), color: Theme.textSecondary },
 
   row: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    paddingVertical: rpx(12),
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    paddingVertical: rpx(20),
     paddingHorizontal: rpx(32),
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: "#f0f0f0",
   },
-  rowMain: { flex: 1, flexDirection: 'row' as const, alignItems: 'center' as const, minWidth: 0 },
+  rowMain: {
+    flex: 1,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    minWidth: 0,
+  },
   rowAction: { paddingLeft: rpx(16), paddingVertical: rpx(8) },
   rowActionMore: { fontSize: rpx(36), color: Theme.textPlaceholder },
-  rowIcon: { marginRight: rpx(16) },
-  rowName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '400' as const },
-  rowMeta: { fontSize: rpx(22), color: Theme.textSecondary, marginLeft: rpx(8) },
+  rowIcon: { marginRight: rpx(20) },
+  rowTexts: { flex: 1, minWidth: 0 },
+  rowName: {
+    fontSize: rpx(30),
+    color: Theme.textPrimary,
+    fontWeight: "500" as const,
+    marginBottom: rpx(6),
+  },
+  rowSub: {
+    fontSize: rpx(24),
+    color: Theme.textSecondary,
+  },
+  rowMeta: {
+    fontSize: rpx(22),
+    color: Theme.textSecondary,
+    marginLeft: rpx(8),
+  },
 };

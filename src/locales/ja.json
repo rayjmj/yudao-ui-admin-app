@@ -892,6 +892,8 @@
     "download": "ダウンロード",
     "share": "共有",
     "rename": "名前変更",
+    "move": "移動",
+    "moveTodo": "移動機能は開発中です",
     "delete": "削除",
     "viewCount": "閲覧 {{n}}",
     "downloadCount": "DL {{n}}",
@@ -978,7 +980,13 @@
     "visibleAllDept": "全部門",
     "visibleSpecified": "指定ユーザー",
     "visibleSelfOnly": "自分のみ",
-    "visibleSpecifiedHint": "指定者はWebで選択するか、後から権限で設定してください。"
+    "visibleSpecifiedHint": "指定者はWebで選択するか、後から権限で設定してください。",
+    "preview": "プレビュー",
+    "previewFailed": "プレビューの読み込みに失敗しました",
+    "previewFailedHint": "ドキュメント変換サービスが一時的に利用できません。再試行するかダウンロードしてください。",
+    "convertingPreview": "ドキュメントを変換中です。お待ちください...",
+    "officePreviewHint": "オンラインプレビューができない場合は、ダウンロードして他のアプリで開いてください",
+    "more": "その他"
   },
   "login": {
     "accountLogin": "アカウントログイン",

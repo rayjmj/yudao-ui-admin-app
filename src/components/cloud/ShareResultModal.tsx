@@ -92,7 +92,7 @@ export function ShareResultModal({
             onPress={onCopyAll}
             disabled={copyFeedback === 'all'}
           >
-            <Text style={cloudStyles.shareCopyAllText}>
+            <Text style={[cloudStyles.shareCopyAllText, copyFeedback === 'all' && { color: '#fff' }]}>
               {copyFeedback === 'all' ? t('cloud.copied') : copyFeedback === 'all_fail' ? t('cloud.copyFailed') : t('cloud.copyAll')}
             </Text>
           </Pressable>

@@ -99,10 +99,22 @@ export async function deleteCloudFile(id: number): Promise<void> {
 }
 
 export async function renameCloudFile(data: { id: number; name: string }): Promise<void> {
-  await put(`${PREFIX}/rename`, data);
+  await put(`${PREFIX}/rename?id=${data.id}&name=${encodeURIComponent(data.name)}`);
 }
 
 /** 获取下载地址（代理下载，与 Web 一致） */
 export function getCloudFileDownloadUrl(id: number): string {
   return `${baseURL}/infra/cloud/file/download/${id}`;
+}
+
+/** 获取预签名下载 URL（直接访问对象存储，无需认证 headers） */
+export async function getCloudFileSignedUrl(id: number): Promise<string | null> {
+  const data = await get<string>(PREFIX + '/download-url', { id });
+  return (data as string) || null;
+}
+
+/** 获取 kkFileView 文档预览 URL */
+export async function getCloudFilePreviewUrl(id: number): Promise<string | null> {
+  const data = await get<string>(PREFIX + '/preview-url/' + id);
+  return (data as string) || null;
 }

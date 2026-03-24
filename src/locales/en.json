@@ -892,6 +892,8 @@
     "download": "Download",
     "share": "Share",
     "rename": "Rename",
+    "move": "Move",
+    "moveTodo": "Move feature coming soon",
     "delete": "Delete",
     "viewCount": "Views {{n}}",
     "downloadCount": "Downloads {{n}}",
@@ -978,7 +980,13 @@
     "visibleAllDept": "All department",
     "visibleSpecified": "Specified users",
     "visibleSelfOnly": "Only me",
-    "visibleSpecifiedHint": "Specify users on Web or in permissions later."
+    "visibleSpecifiedHint": "Specify users on Web or in permissions later.",
+    "preview": "Preview",
+    "previewFailed": "Preview failed to load",
+    "previewFailedHint": "Document conversion service is temporarily unavailable. Please retry or download to view.",
+    "convertingPreview": "Converting document, please wait...",
+    "officePreviewHint": "If online preview is unavailable, download and open with another app",
+    "more": "More"
   },
   "login": {
     "accountLogin": "Account login",

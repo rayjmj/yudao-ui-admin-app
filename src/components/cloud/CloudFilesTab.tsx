@@ -10,7 +10,7 @@ import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import { Theme, rpx } from '@/constants/theme';
 import { formatFileSize } from '@/src/services/cloud/constants';
 import { SPACE_TAB_KEYS } from '@/src/features/cloud/cloudConstants';
-import { getFileIcon } from '@/src/features/cloud/cloudUtils';
+import { getFileIcon, fmtDate } from '@/src/features/cloud/cloudUtils';
 import { cloudStyles } from './CloudStyles';
 import type { CloudFolderVO, CloudFileVO } from '@/src/services/cloud/types';
 
@@ -35,6 +35,7 @@ type CloudFilesTabProps = {
   handleBreadcrumbPress: (index: number) => void;
   showFolderActions: (f: CloudFolderVO) => void;
   showFileActions: (f: CloudFileVO) => void;
+  handleFilePress: (f: CloudFileVO) => void;
 };
 
 export function CloudFilesTab({
@@ -58,6 +59,7 @@ export function CloudFilesTab({
   handleBreadcrumbPress,
   showFolderActions,
   showFileActions,
+  handleFilePress,
 }: CloudFilesTabProps) {
   const { t } = useTranslation();
   const kw = searchKeyword.trim().toLowerCase();
@@ -159,8 +161,11 @@ export function CloudFilesTab({
           {filteredFolders.map((f) => (
             <View key={'f-' + f.id} style={cloudStyles.row}>
               <Pressable style={cloudStyles.rowMain} onPress={() => handleFolderPress(f)}>
-                <IconFA name="folder" size={rpx(40)} color="#8B7355" style={cloudStyles.rowIcon} />
-                <Text style={cloudStyles.rowName} numberOfLines={1}>{f.name}</Text>
+                <IconFA name="folder" size={rpx(72)} color="#8B7355" style={cloudStyles.rowIcon} />
+                <View style={cloudStyles.rowTexts}>
+                  <Text style={cloudStyles.rowName} numberOfLines={1}>{f.name}</Text>
+                  <Text style={cloudStyles.rowSub}>{fmtDate(f.createTime)}</Text>
+                </View>
               </Pressable>
               <Pressable style={cloudStyles.rowAction} onPress={() => showFolderActions(f)} hitSlop={12}>
                 <Text style={cloudStyles.rowActionMore}>⋯</Text>
@@ -171,10 +176,12 @@ export function CloudFilesTab({
             const fi = getFileIcon(f.name);
             return (
               <View key={'file-' + f.id} style={cloudStyles.row}>
-                <Pressable style={cloudStyles.rowMain} onPress={() => showFileActions(f)}>
-                  <IconFA name={fi.icon} size={rpx(40)} color={fi.color} style={cloudStyles.rowIcon} />
-                  <Text style={cloudStyles.rowName} numberOfLines={1}>{f.name}</Text>
-                  <Text style={cloudStyles.rowMeta}>{formatFileSize(f.size)}</Text>
+                <Pressable style={cloudStyles.rowMain} onPress={() => handleFilePress(f)}>
+                  <IconFA name={fi.icon} size={rpx(72)} color={fi.color} style={cloudStyles.rowIcon} />
+                  <View style={cloudStyles.rowTexts}>
+                    <Text style={cloudStyles.rowName} numberOfLines={1}>{f.name}</Text>
+                    <Text style={cloudStyles.rowSub}>{fmtDate(f.createTime)}    {formatFileSize(f.size)}</Text>
+                  </View>
                 </Pressable>
                 <Pressable style={cloudStyles.rowAction} onPress={() => showFileActions(f)} hitSlop={12}>
                   <Text style={cloudStyles.rowActionMore}>⋯</Text>

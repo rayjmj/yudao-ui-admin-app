@@ -25,6 +25,7 @@ import {
   CloudActionSheetModal,
   CloudPlusMenuModal,
   TransferDetailModal,
+  FilePreviewModal,
   cloudStyles,
 } from '@/src/components/cloud';
 
@@ -95,12 +96,24 @@ export default function CloudScreen() {
     <View style={cloudStyles.page}>
       <View style={[cloudStyles.safeTop, { height: insets.top }]} />
       <View style={cloudStyles.header}>
-        <Pressable onPress={() => router.back()} style={cloudStyles.headerBack} hitSlop={12}>
+        <Pressable onPress={() => {
+          if (topTab === 'files' && files.folderId != null) {
+            // 在子文件夹内 → 返回上一级目录
+            const bc = files.breadcrumb;
+            if (bc.length >= 2) {
+              files.setFolderId(bc[bc.length - 2].id);
+            } else {
+              files.setFolderId(null);
+            }
+          } else {
+            router.back();
+          }
+        }} style={cloudStyles.headerBack} hitSlop={12}>
           <Text style={cloudStyles.headerBackIcon}>{'‹'}</Text>
         </Pressable>
         <Text style={cloudStyles.headerTitle}>{t('cloud.title')}</Text>
-        <Pressable style={({ pressed }) => [cloudStyles.headerRight, pressed && cloudStyles.headerBtnPressed]} hitSlop={16} onPress={modals.openPlusMenu}>
-          <Text style={cloudStyles.headerRightIcon}>+</Text>
+        <Pressable style={({ pressed }) => [cloudStyles.headerRight, pressed && cloudStyles.headerBtnPressed]} hitSlop={16} onPress={topTab === 'files' ? modals.openPlusMenu : undefined}>
+          {topTab === 'files' ? <Text style={cloudStyles.headerRightIcon}>+</Text> : <Text style={cloudStyles.headerRightIcon}>{' '}</Text>}
         </Pressable>
       </View>
 
@@ -135,6 +148,7 @@ export default function CloudScreen() {
           handleBreadcrumbPress={files.handleBreadcrumbPress}
           showFolderActions={fileActions.showFolderActions}
           showFileActions={fileActions.showFileActions}
+          handleFilePress={fileActions.handleFilePress}
         />
       )}
 
@@ -205,6 +219,12 @@ export default function CloudScreen() {
         onOpenWithThirdParty={transferDetail.handleOpenWithThirdParty}
         onSaveToAlbum={transferDetail.handleSaveToAlbum}
         bottomInset={insets.bottom}
+      />
+
+      <FilePreviewModal
+        visible={!!modals.previewFile}
+        file={modals.previewFile}
+        onClose={modals.closeFilePreview}
       />
 
       <ShareConfigModal

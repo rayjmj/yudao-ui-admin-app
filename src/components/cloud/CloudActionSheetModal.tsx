@@ -27,7 +27,7 @@ export function CloudActionSheetModal({
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <Pressable style={cloudStyles.actionSheetOverlay} onPress={onClose}>
-        <Pressable style={[cloudStyles.actionSheetSheet, { paddingBottom: rpx(24) + bottomInset }]} onPress={(e) => e.stopPropagation()}>
+        <Pressable style={[cloudStyles.actionSheetSheet, { paddingBottom: rpx(8) + bottomInset }]} onPress={(e) => e.stopPropagation()}>
           <View style={cloudStyles.uploadHandle} />
           <View style={cloudStyles.actionSheetHeader}>
             {actionSheet.titleIcon && (
@@ -41,26 +41,28 @@ export function CloudActionSheetModal({
             <Text style={cloudStyles.actionSheetTitle} numberOfLines={2}>{actionSheet.title}</Text>
           </View>
           <View style={cloudStyles.actionSheetActions}>
-            {actionSheet.buttons.map((btn, i) => {
-              const isDestructive = btn.style === 'destructive';
-              const iconColor = isDestructive ? '#ff4d4f' : '#333';
-              return (
-                <React.Fragment key={i}>
-                  {i > 0 && <View style={cloudStyles.actionSheetDivider} />}
-                  <Pressable
-                    style={[cloudStyles.actionSheetBtn, isDestructive && cloudStyles.actionSheetBtnDestructive]}
-                    onPress={btn.onPress}
-                  >
-                    {btn.icon && (
-                      <IconFA name={btn.icon} size={rpx(36)} color={iconColor} style={cloudStyles.actionSheetBtnIcon} />
-                    )}
-                    <Text style={[cloudStyles.actionSheetBtnText, isDestructive && cloudStyles.actionSheetBtnTextDestructive]}>
-                      {btn.text}
-                    </Text>
-                  </Pressable>
-                </React.Fragment>
-              );
-            })}
+            <View style={{ alignSelf: 'center' }}>
+              {actionSheet.buttons.map((btn, i) => {
+                return (
+                  <React.Fragment key={i}>
+                    {i > 0 && <View style={cloudStyles.actionSheetDivider} />}
+                    <Pressable
+                      style={cloudStyles.actionSheetBtn}
+                      onPress={btn.onPress}
+                    >
+                      {btn.icon && (
+                        <View style={cloudStyles.actionSheetBtnIcon}>
+                          <IconFA name={btn.icon} size={rpx(34)} color="#595959" />
+                        </View>
+                      )}
+                      <Text style={cloudStyles.actionSheetBtnText}>
+                        {btn.text}
+                      </Text>
+                    </Pressable>
+                  </React.Fragment>
+                );
+              })}
+            </View>
           </View>
         </Pressable>
       </Pressable>

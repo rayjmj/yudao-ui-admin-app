@@ -892,6 +892,8 @@
     "download": "下载",
     "share": "分享",
     "rename": "重命名",
+    "move": "移动",
+    "moveTodo": "移动功能开发中",
     "delete": "删除",
     "viewCount": "浏览 {{n}}",
     "downloadCount": "下载 {{n}}",
@@ -978,7 +980,13 @@
     "visibleAllDept": "全部门可见",
     "visibleSpecified": "指定人员可见",
     "visibleSelfOnly": "仅自己可见",
-    "visibleSpecifiedHint": "指定人员：请在 Web 端选择或后续在权限设置中配置"
+    "visibleSpecifiedHint": "指定人员：请在 Web 端选择或后续在权限设置中配置",
+    "preview": "预览",
+    "previewFailed": "预览加载失败",
+    "previewFailedHint": "文档转换服务暂时不可用，请稍后重试或下载后查看",
+    "convertingPreview": "正在转换文档，请稍候...",
+    "officePreviewHint": "如无法在线预览，可下载后用其他应用打开",
+    "more": "更多"
   },
   "login": {
     "accountLogin": "账号登录",

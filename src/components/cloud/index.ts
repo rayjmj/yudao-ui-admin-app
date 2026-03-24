@@ -11,3 +11,4 @@ export { ShareResultModal } from './ShareResultModal';
 export { ShareEditModal } from './ShareEditModal';
 export { CloudActionSheetModal } from './CloudActionSheetModal';
 export { TransferDetailModal } from './TransferDetailModal';
+export { FilePreviewModal } from './FilePreviewModal';

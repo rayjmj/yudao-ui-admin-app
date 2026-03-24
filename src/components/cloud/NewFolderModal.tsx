@@ -2,7 +2,7 @@
  * 新建文件夹弹窗（含可见范围）
  */
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { Modal, View, Text, Pressable } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
@@ -39,48 +39,50 @@ export function NewFolderModal({
   const showVisibleScope = spaceType === SPACE_TYPE.DEPARTMENT && folderId == null;
 
   return (
-    <View style={cloudStyles.modalMask}>
-      <View style={cloudStyles.modal}>
-        <Text style={cloudStyles.modalTitle}>{t('cloud.newFolder')}</Text>
-        <Text style={cloudStyles.modalLabel}>{t('cloud.folderName')}</Text>
-        <SafeTextInput
-          style={cloudStyles.modalInput}
-          placeholder={t('cloud.folderNamePlaceholder')}
-          placeholderTextColor={Theme.textPlaceholder}
-          value={newFolderName}
-          onChangeText={onNameChange}
-          autoFocus={resolveAutoFocus(true)}
-        />
-        {showVisibleScope && (
-          <>
-            <Text style={cloudStyles.modalLabel}>{t('cloud.visibleScopeLabel')}</Text>
-            <View style={cloudStyles.visibleScopeRow}>
-              {[VISIBLE_SCOPE.ALL_DEPT, VISIBLE_SCOPE.SPECIFIED, VISIBLE_SCOPE.SELF_ONLY].map((s) => (
-                <Pressable
-                  key={s}
-                  style={[cloudStyles.visibleScopeBtn, visibleScope === s && cloudStyles.visibleScopeBtnActive]}
-                  onPress={() => onVisibleScopeChange(s)}
-                >
-                  <Text style={[cloudStyles.visibleScopeText, visibleScope === s && cloudStyles.visibleScopeTextActive]}>
-                    {s === VISIBLE_SCOPE.ALL_DEPT ? t('cloud.visibleAllDept') : s === VISIBLE_SCOPE.SPECIFIED ? t('cloud.visibleSpecified') : t('cloud.visibleSelfOnly')}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            {visibleScope === VISIBLE_SCOPE.SPECIFIED && (
-              <Text style={cloudStyles.modalHint}>{t('cloud.visibleSpecifiedHint')}</Text>
-            )}
-          </>
-        )}
-        <View style={cloudStyles.modalActions}>
-          <Pressable style={cloudStyles.modalBtn} onPress={onClose}>
-            <Text style={cloudStyles.modalBtnText}>{t('common.cancel')}</Text>
-          </Pressable>
-          <Pressable style={[cloudStyles.modalBtn, cloudStyles.modalBtnPrimary]} onPress={onSubmit}>
-            <Text style={[cloudStyles.modalBtnText, cloudStyles.modalBtnTextPrimary]}>{t('common.confirm')}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <Pressable style={cloudStyles.modalMask} onPress={onClose}>
+        <Pressable style={[cloudStyles.modal, cloudStyles.renameModal]} onPress={(e) => e.stopPropagation()}>
+          <Text style={cloudStyles.renameModalTitle}>{t('cloud.newFolder')}</Text>
+          <Text style={cloudStyles.renameModalLabel}>{t('cloud.folderName')}</Text>
+          <SafeTextInput
+            style={cloudStyles.renameModalInput}
+            placeholder={t('cloud.folderNamePlaceholder')}
+            placeholderTextColor={Theme.textPlaceholder}
+            value={newFolderName}
+            onChangeText={onNameChange}
+            autoFocus={resolveAutoFocus(true)}
+          />
+          {showVisibleScope && (
+            <>
+              <Text style={cloudStyles.renameModalLabel}>{t('cloud.visibleScopeLabel')}</Text>
+              <View style={cloudStyles.visibleScopeRow}>
+                {[VISIBLE_SCOPE.ALL_DEPT, VISIBLE_SCOPE.SPECIFIED, VISIBLE_SCOPE.SELF_ONLY].map((s) => (
+                  <Pressable
+                    key={s}
+                    style={[cloudStyles.visibleScopeBtn, visibleScope === s && cloudStyles.visibleScopeBtnActive]}
+                    onPress={() => onVisibleScopeChange(s)}
+                  >
+                    <Text style={[cloudStyles.visibleScopeText, visibleScope === s && cloudStyles.visibleScopeTextActive]}>
+                      {s === VISIBLE_SCOPE.ALL_DEPT ? t('cloud.visibleAllDept') : s === VISIBLE_SCOPE.SPECIFIED ? t('cloud.visibleSpecified') : t('cloud.visibleSelfOnly')}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {visibleScope === VISIBLE_SCOPE.SPECIFIED && (
+                <Text style={cloudStyles.modalHint}>{t('cloud.visibleSpecifiedHint')}</Text>
+              )}
+            </>
+          )}
+          <View style={cloudStyles.renameModalActions}>
+            <Pressable style={cloudStyles.renameModalBtnSecondary} onPress={onClose}>
+              <Text style={cloudStyles.renameModalBtnSecondaryText}>{t('common.cancel')}</Text>
+            </Pressable>
+            <Pressable style={cloudStyles.renameModalBtnPrimary} onPress={onSubmit}>
+              <Text style={cloudStyles.renameModalBtnPrimaryText}>{t('common.confirm')}</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }

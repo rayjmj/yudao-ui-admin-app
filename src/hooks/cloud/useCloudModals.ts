@@ -3,6 +3,7 @@
  */
 import { useState, useCallback } from 'react';
 import type { CloudShareVO } from '@/src/services/cloud/share';
+import type { CloudFileVO } from '@/src/services/cloud/types';
 import type { TransferTask } from '@/src/features/cloud/cloudConstants';
 
 export type ActionSheetButton = {
@@ -33,6 +34,7 @@ export function useCloudModals() {
   const [shareEditTarget, setShareEditTarget] = useState<CloudShareVO | null>(null);
   const [actionSheet, setActionSheet] = useState<ActionSheetState | null>(null);
   const [transferDetailTask, setTransferDetailTask] = useState<TransferTask | null>(null);
+  const [previewFile, setPreviewFile] = useState<CloudFileVO | null>(null);
 
   const openPlusMenu = useCallback(() => setPlusMenuVisible(true), []);
   const closePlusMenu = useCallback(() => setPlusMenuVisible(false), []);
@@ -96,6 +98,14 @@ export function useCloudModals() {
     setTransferDetailTask(null);
   }, []);
 
+  const openFilePreview = useCallback((file: CloudFileVO) => {
+    setPreviewFile(file);
+  }, []);
+
+  const closeFilePreview = useCallback(() => {
+    setPreviewFile(null);
+  }, []);
+
   return {
     plusMenuVisible,
     setPlusMenuVisible,
@@ -128,5 +138,8 @@ export function useCloudModals() {
     transferDetailTask,
     showTransferTaskDetail,
     closeTransferDetail,
+    previewFile,
+    openFilePreview,
+    closeFilePreview,
   };
 }

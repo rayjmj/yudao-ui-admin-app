@@ -6,9 +6,9 @@ import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { isUnauthorizedError } from '@/src/services/api';
 import * as CloudFolder from '@/src/services/cloud/folder';
-import { deleteCloudFile, renameCloudFile, getCloudFileDownloadUrl } from '@/src/services/cloud/file';
+import { deleteCloudFile, renameCloudFile, getCloudFileDownloadUrl, getCloudFileSignedUrl } from '@/src/services/cloud/file';
 import { downloadFileInApp } from '@/src/platform/cloudDownload';
-import { getFileIcon } from '@/src/features/cloud/cloudUtils';
+import { getFileIcon, isPreviewable } from '@/src/features/cloud/cloudUtils';
 import type { CloudFolderVO, CloudFileVO } from '@/src/services/cloud/types';
 import type { TransferTask } from '@/src/features/cloud/cloudConstants';
 import type { useCloudModals } from './useCloudModals';
@@ -30,10 +30,27 @@ export function useCloudFileActions(
     setTopTab('transfer');
     transfer.setTransferSubTab('download');
     try {
-      const url = getCloudFileDownloadUrl(f.id);
-      const { getToken, getTenantId } = await import('@/src/store/auth');
-      const token = getToken();
-      const tenantId = getTenantId();
+      // 优先使用预签名URL（直接从对象存储下载，无需认证headers）
+      let url: string;
+      let token: string | null = null;
+      let tenantId: string | number | null = null;
+      try {
+        const signedUrl = await getCloudFileSignedUrl(f.id);
+        if (signedUrl) {
+          url = signedUrl;
+        } else {
+          // fallback to proxy download
+          url = getCloudFileDownloadUrl(f.id);
+          const auth = await import('@/src/store/auth');
+          token = auth.getToken();
+          tenantId = auth.getTenantId();
+        }
+      } catch {
+        url = getCloudFileDownloadUrl(f.id);
+        const auth = await import('@/src/store/auth');
+        token = auth.getToken();
+        tenantId = auth.getTenantId();
+      }
       const result = await downloadFileInApp(url, f.name, token, (p) => {
         const pct = p.totalBytesExpectedToWrite > 0 ? Math.round((p.totalBytesWritten / p.totalBytesExpectedToWrite) * 100) : 0;
         transfer.setTransferTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, progress: pct } : t)));
@@ -84,10 +101,10 @@ export function useCloudFileActions(
       titleIcon: getFileIcon(f.name).icon,
       titleIconColor: getFileIcon(f.name).color,
       buttons: [
-        { text: t('cloud.download'), icon: 'download', onPress: () => { close(); handleDownloadFile(f); } },
-        { text: t('cloud.share'), icon: 'share-alt', onPress: () => { close(); modals.openShareConfig(1, f.id, f.name); } },
-        { text: t('cloud.rename'), icon: 'pencil', onPress: () => { close(); modals.openRenameModal('file', f.id, f.name); } },
-        { text: t('cloud.delete'), icon: 'trash-o', style: 'destructive', onPress: () => { close(); handleDeleteFile(f); } },
+        { text: t('cloud.download'), icon: 'arrow-circle-o-down', onPress: () => { close(); handleDownloadFile(f); } },
+        { text: t('cloud.share'), icon: 'external-link', onPress: () => { close(); modals.openShareConfig(1, f.id, f.name); } },
+        { text: t('cloud.rename'), icon: 'pencil-square-o', onPress: () => { close(); modals.openRenameModal('file', f.id, f.name); } },
+        { text: t('cloud.delete'), icon: 'trash-o', onPress: () => { close(); handleDeleteFile(f); } },
       ],
     });
   }, [modals, handleDownloadFile, handleDeleteFile, t]);
@@ -99,12 +116,20 @@ export function useCloudFileActions(
       titleIcon: 'folder',
       titleIconColor: '#8B7355',
       buttons: [
-        { text: t('cloud.share'), icon: 'share-alt', onPress: () => { close(); modals.openShareConfig(2, f.id, f.name); } },
-        { text: t('cloud.rename'), icon: 'pencil', onPress: () => { close(); modals.openRenameModal('folder', f.id, f.name); } },
-        { text: t('cloud.delete'), icon: 'trash-o', style: 'destructive', onPress: () => { close(); handleDeleteFolder(f); } },
+        { text: t('cloud.rename'), icon: 'pencil-square-o', onPress: () => { close(); modals.openRenameModal('folder', f.id, f.name); } },
+        { text: t('cloud.move'), icon: 'folder-open-o', onPress: () => { close(); Alert.alert(t('common.tip'), t('cloud.moveTodo')); } },
+        { text: t('cloud.delete'), icon: 'trash-o', onPress: () => { close(); handleDeleteFolder(f); } },
       ],
     });
   }, [modals, handleDeleteFolder, t]);
 
-  return { handleDownloadFile, handleDeleteFile, handleDeleteFolder, showFileActions, showFolderActions };
+  const handleFilePress = useCallback((f: CloudFileVO) => {
+    if (isPreviewable(f.name)) {
+      modals.openFilePreview(f);
+    } else {
+      showFileActions(f);
+    }
+  }, [modals, showFileActions]);
+
+  return { handleDownloadFile, handleDeleteFile, handleDeleteFolder, showFileActions, showFolderActions, handleFilePress };
 }

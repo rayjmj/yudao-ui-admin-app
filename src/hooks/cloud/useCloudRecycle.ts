@@ -1,7 +1,7 @@
 /**
  * 云盘回收站：列表加载、恢复、永久删除
  */
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -29,6 +29,13 @@ export function useCloudRecycle(spaceType: number) {
       setRecycleRefreshing(false);
     }
   }, [spaceType, t]);
+
+  // spaceType 变化时自动重新加载
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) { mounted.current = true; return; }
+    loadRecycle();
+  }, [loadRecycle]);
 
   const onRefreshRecycle = useCallback(() => {
     setRecycleRefreshing(true);

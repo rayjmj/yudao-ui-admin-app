@@ -1,7 +1,7 @@
 /**
  * 云盘文件浏览：加载内容、面包屑、文件夹导航
  */
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -39,6 +39,13 @@ export function useCloudFiles(spaceType: number, setSpaceType: (s: number) => vo
       setRefreshing(false);
     }
   }, [spaceType, folderId, t]);
+
+  // spaceType 或 folderId 变化时自动重新加载
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) { mounted.current = true; return; }
+    loadContent();
+  }, [loadContent]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
