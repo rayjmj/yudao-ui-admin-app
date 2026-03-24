@@ -13,7 +13,7 @@ import { Theme, rpx } from '@/constants/theme';
 import { post } from '@/src/services/api';
 import { getToken } from '@/src/store/auth';
 
-const SCAN_LOGIN_PREFIX = 'yudaouiadminapp://scan-login';
+const SCAN_LOGIN_PREFIX = 'yudaoapp://scan-login';
 
 function parseScanLoginTicketId(data: string): string | null {
   if (!data.startsWith(SCAN_LOGIN_PREFIX)) return null;
