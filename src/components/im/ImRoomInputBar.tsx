@@ -26,6 +26,8 @@ export interface ImRoomInputBarProps {
   setShowEmojiPanel: (v: boolean | ((prev: boolean) => boolean)) => void;
   inputRef: React.RefObject<TextInput | null>;
   t: (key: string) => string;
+  /** Extra bottom padding to absorb safe-area inset seamlessly */
+  extraPaddingBottom?: number;
 }
 
 export function ImRoomInputBar({
@@ -46,9 +48,10 @@ export function ImRoomInputBar({
   setShowEmojiPanel,
   inputRef,
   t,
+  extraPaddingBottom = 0,
 }: ImRoomInputBarProps) {
   return (
-    <View style={s.inputBar}>
+    <View style={[s.inputBar, extraPaddingBottom > 0 && { paddingBottom: 8 + extraPaddingBottom }]}>
       <Pressable style={s.inputIcon} onPress={onVoiceToggle}>
         <IconIon
           name={voiceMode ? 'keypad-outline' : 'mic-outline'}

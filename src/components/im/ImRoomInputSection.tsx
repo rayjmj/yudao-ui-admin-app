@@ -1,6 +1,5 @@
 import React from 'react';
-import { View, type TextInput } from 'react-native';
-import { INPUT_BAR_BG } from '@/src/features/im/roomConstants';
+import { type TextInput } from 'react-native';
 import { ImRoomInputBar } from './ImRoomInputBar';
 import { ImRoomActionPanel } from './ImRoomActionPanel';
 import { ImRoomEmojiPanel } from './ImRoomEmojiPanel';
@@ -132,6 +131,7 @@ export function ImRoomInputSection(props: ImRoomInputSectionProps) {
         setShowEmojiPanel={setShowEmojiPanel}
         inputRef={inputRef}
         t={t}
+        extraPaddingBottom={!showPanel && !showEmojiPanel ? insets.bottom : 0}
       />
 
       {showPanel && (
@@ -180,10 +180,6 @@ export function ImRoomInputSection(props: ImRoomInputSectionProps) {
         onLayout={setMenuRenderedHeight}
         t={t}
       />
-
-      {!showPanel && !showEmojiPanel && insets.bottom > 0 && (
-        <View style={{ height: insets.bottom, backgroundColor: INPUT_BAR_BG }} />
-      )}
 
       <EditMessageModal
         visible={!!editMsg}
