@@ -106,4 +106,8 @@ export interface ImRoomMainContentProps {
   nameMapRef: React.MutableRefObject<Record<string, string>>;
   playAudio: (url: string, msgId?: string) => Promise<void>;
   stopAudio: () => void;
+  fileSourceSheetVisible: boolean;
+  closeFileSourceSheet: () => void;
+  handleLocalFile: () => void;
+  handleOpenCloudFilePicker: () => void;
 }

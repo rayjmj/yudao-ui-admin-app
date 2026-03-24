@@ -13,6 +13,8 @@ export default function ImLayout() {
       <Stack.Screen name="search-in-room" />
       <Stack.Screen name="group-search-members" />
       <Stack.Screen name="room-detail" />
+      <Stack.Screen name="approval-picker" />
+      <Stack.Screen name="cloud-file-picker" />
     </Stack>
   );
 }

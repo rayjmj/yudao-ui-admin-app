@@ -1,7 +1,7 @@
 /**
- * IM 聊天室操作面板 Handlers（图片、相机、文件、通话/会议入口）
+ * IM 聊天室操作面板 Handlers（图片、相机、文件、通话/会议/审批入口）
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -22,6 +22,8 @@ export interface UseImRoomActionsParams {
   handleOpenCallTypeSheet: () => void;
   handleOpenGroupCallInvite: (mode: 'audio' | 'video') => void;
   handleStartMeeting: () => void;
+  router: { push: (path: any) => void };
+  roomId: string | undefined;
 }
 
 export interface UseImRoomActionsResult {
@@ -29,6 +31,10 @@ export interface UseImRoomActionsResult {
   handlePickImage: () => Promise<void>;
   handleCamera: () => Promise<void>;
   handlePickFile: () => Promise<void>;
+  fileSourceSheetVisible: boolean;
+  closeFileSourceSheet: () => void;
+  handleLocalFile: () => void;
+  handleOpenCloudFilePicker: () => void;
 }
 
 export function useImRoomActions({
@@ -45,6 +51,8 @@ export function useImRoomActions({
   handleOpenCallTypeSheet,
   handleOpenGroupCallInvite,
   handleStartMeeting,
+  router,
+  roomId,
 }: UseImRoomActionsParams): UseImRoomActionsResult {
   const handlePickImage = useCallback(async () => {
     setShowPanel(false);
@@ -130,43 +138,76 @@ export function useImRoomActions({
     t,
   ]);
 
+  const [fileSourceSheetVisible, setFileSourceSheetVisible] = useState(false);
+  const closeFileSourceSheet = useCallback(() => setFileSourceSheetVisible(false), []);
+
+  // 点击"文件"按钮：不关闭加号面板，弹出文件来源选择弹窗叠加在面板上方
   const handlePickFile = useCallback(async () => {
+    setFileSourceSheetVisible(true);
+  }, []);
+
+  // 选择本地文件：关闭弹窗+面板，然后打开文件选择器
+  const handleLocalFile = useCallback(() => {
+    setFileSourceSheetVisible(false);
     setShowPanel(false);
-    const rid = await ensureRoomId();
-    if (!rid) {
-      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
-      return;
-    }
-    try {
-      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
-      if (result.canceled || !result.assets?.[0]) return;
-      const a = result.assets[0];
-      setSending(true);
-      setUploadProgress(0);
-      const msg = await uploadFile(
-        rid,
-        a.uri,
-        a.name || 'file',
-        a.mimeType || 'application/octet-stream',
-        undefined,
-        onUploadProgress
-      );
-      appendUploaded(msg, rid);
-    } catch {
-      Alert.alert(t('common.tip'), t('im.fileUploadFailed'));
-    } finally {
-      setSending(false);
-      setUploadProgress(0);
-    }
+    // 延迟打开 DocumentPicker，避免 iOS 上 Modal 动画冲突
+    setTimeout(async () => {
+      const rid = await ensureRoomId();
+      if (!rid) {
+        Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
+        return;
+      }
+      try {
+        const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+        if (result.canceled || !result.assets?.[0]) return;
+        const a = result.assets[0];
+        setSending(true);
+        setUploadProgress(0);
+        const msg = await uploadFile(
+          rid,
+          a.uri,
+          a.name || 'file',
+          a.mimeType || 'application/octet-stream',
+          undefined,
+          onUploadProgress
+        );
+        appendUploaded(msg, rid);
+      } catch {
+        Alert.alert(t('common.tip'), t('im.fileUploadFailed'));
+      } finally {
+        setSending(false);
+        setUploadProgress(0);
+      }
+    }, 300);
   }, [
-    ensureRoomId,
     setShowPanel,
+    ensureRoomId,
     setSending,
     setUploadProgress,
     appendUploaded,
     onUploadProgress,
     t,
   ]);
+
+  // 选择云盘文件：关闭弹窗+面板，跳转云盘选择页
+  const handleOpenCloudFilePicker = useCallback(() => {
+    setFileSourceSheetVisible(false);
+    setShowPanel(false);
+    if (!roomId) {
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
+      return;
+    }
+    router.push({ pathname: '/im/cloud-file-picker', params: { roomId } });
+  }, [setShowPanel, roomId, router, t]);
+
+  const handleOpenApprovalPicker = useCallback(() => {
+    setShowPanel(false);
+    if (!roomId) {
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
+      return;
+    }
+    router.push({ pathname: '/im/approval-picker', params: { roomId } });
+  }, [setShowPanel, roomId, router, t]);
 
   const actionItems = useMemo(
     (): { icon: string; label: string; onPress: () => void }[] => [
@@ -182,6 +223,7 @@ export function useImRoomActions({
       ...(canStartMeeting
         ? [{ icon: 'calendar-outline' as const, label: t('im.startMeeting'), onPress: handleStartMeeting }]
         : []),
+      { icon: 'document-text-outline', label: t('im.approval'), onPress: handleOpenApprovalPicker },
     ],
     [
       t,
@@ -193,6 +235,7 @@ export function useImRoomActions({
       canStartMeeting,
       handleOpenCallTypeSheet,
       handleStartMeeting,
+      handleOpenApprovalPicker,
     ]
   );
 
@@ -201,5 +244,9 @@ export function useImRoomActions({
     handlePickImage,
     handleCamera,
     handlePickFile,
+    fileSourceSheetVisible,
+    closeFileSourceSheet,
+    handleLocalFile,
+    handleOpenCloudFilePicker,
   };
 }

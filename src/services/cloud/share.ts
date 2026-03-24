@@ -47,6 +47,7 @@ export interface CloudShareVO {
   downloadCount: number;
   maxDownloadCount: number | null;
   status: number; // 1-正常 2-已过期 3-已取消
+  spaceType?: number; // 1-个人 2-部门 3-企业
   creatorId: number;
   creatorName?: string;
   createTime: string;
@@ -61,6 +62,7 @@ export interface CloudSharePageResult {
 export async function getCloudSharePage(params: {
   pageNo?: number;
   pageSize?: number;
+  spaceType?: number;
 }): Promise<CloudSharePageResult> {
   const data = await get<CloudSharePageResult>(`${PREFIX}/page`, params as any);
   return data ?? { list: [], total: 0 };

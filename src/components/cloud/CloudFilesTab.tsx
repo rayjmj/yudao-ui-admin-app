@@ -100,29 +100,31 @@ export function CloudFilesTab({
 
       {searchVisible && (
         <View style={cloudStyles.searchBar}>
-          <SafeTextInput
-            style={cloudStyles.searchInput}
-            placeholder={t('cloud.searchPlaceholder')}
-            placeholderTextColor={Theme.textPlaceholder}
-            value={searchKeyword}
-            onChangeText={onSearchChange}
-            autoFocus={resolveAutoFocus(true)}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={closeSearch}
-            onBlur={handleSearchBlur}
-          />
-          {searchKeyword.length > 0 && (
-            <Pressable
-              onPressIn={() => { skipCloseOnBlurRef.current = true; }}
-              onPress={() => onSearchChange('')}
-              style={cloudStyles.searchClear}
-              hitSlop={8}
-            >
-              <Text style={cloudStyles.searchClearText}>{t('cloud.clear')}</Text>
-            </Pressable>
-          )}
+          <View style={cloudStyles.searchInputWrap}>
+            <SafeTextInput
+              style={cloudStyles.searchInput}
+              placeholder={t('cloud.searchPlaceholder')}
+              placeholderTextColor={Theme.textPlaceholder}
+              value={searchKeyword}
+              onChangeText={onSearchChange}
+              autoFocus={resolveAutoFocus(true)}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={closeSearch}
+              onBlur={handleSearchBlur}
+            />
+            {searchKeyword.length > 0 && (
+              <Pressable
+                onPressIn={() => { skipCloseOnBlurRef.current = true; }}
+                onPress={() => onSearchChange('')}
+                style={cloudStyles.searchClearIcon}
+                hitSlop={8}
+              >
+                <IconFA name="times-circle" size={rpx(28)} color={Theme.textPlaceholder} />
+              </Pressable>
+            )}
+          </View>
           <Pressable onPress={closeSearch} style={cloudStyles.searchClose} hitSlop={8}>
             <Text style={cloudStyles.searchClearText}>{t('common.close')}</Text>
           </Pressable>
@@ -161,10 +163,11 @@ export function CloudFilesTab({
           {filteredFolders.map((f) => (
             <View key={'f-' + f.id} style={cloudStyles.row}>
               <Pressable style={cloudStyles.rowMain} onPress={() => handleFolderPress(f)}>
-                <IconFA name="folder" size={rpx(72)} color="#8B7355" style={cloudStyles.rowIcon} />
+                <View style={[cloudStyles.rowIconWrap, { backgroundColor: '#fff3e6' }]}>
+                  <IconFA name="folder" size={rpx(40)} color="#fa8c16" />
+                </View>
                 <View style={cloudStyles.rowTexts}>
                   <Text style={cloudStyles.rowName} numberOfLines={1}>{f.name}</Text>
-                  <Text style={cloudStyles.rowSub}>{fmtDate(f.createTime)}</Text>
                 </View>
               </Pressable>
               <Pressable style={cloudStyles.rowAction} onPress={() => showFolderActions(f)} hitSlop={12}>
@@ -177,10 +180,12 @@ export function CloudFilesTab({
             return (
               <View key={'file-' + f.id} style={cloudStyles.row}>
                 <Pressable style={cloudStyles.rowMain} onPress={() => handleFilePress(f)}>
-                  <IconFA name={fi.icon} size={rpx(72)} color={fi.color} style={cloudStyles.rowIcon} />
+                  <View style={[cloudStyles.rowIconWrap, { backgroundColor: fi.color + '1A' }]}>
+                    <IconFA name={fi.icon} size={rpx(40)} color={fi.color} />
+                  </View>
                   <View style={cloudStyles.rowTexts}>
                     <Text style={cloudStyles.rowName} numberOfLines={1}>{f.name}</Text>
-                    <Text style={cloudStyles.rowSub}>{fmtDate(f.createTime)}    {formatFileSize(f.size)}</Text>
+                    <Text style={cloudStyles.rowSub}>{fmtDate(f.createTime)}  {formatFileSize(f.size)}</Text>
                   </View>
                 </Pressable>
                 <Pressable style={cloudStyles.rowAction} onPress={() => showFileActions(f)} hitSlop={12}>

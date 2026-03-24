@@ -350,6 +350,20 @@ export function useImRoomHistory({
     return () => sub.remove();
   }, [effectiveRoomId, type]);
 
+  // 从选择器页面（审批/云盘文件）发送自定义消息后，立即刷新聊天记录
+  useEffect(() => {
+    if (!effectiveRoomId || effectiveRoomId === 'new') return;
+    const sub = DeviceEventEmitter.addListener(
+      'ImCustomMessageSent',
+      (e: { conversationId?: string }) => {
+        if (e?.conversationId === effectiveRoomId) {
+          loadHistory();
+        }
+      }
+    );
+    return () => sub.remove();
+  }, [effectiveRoomId, loadHistory]);
+
   const loadMoreHistory = useCallback(async () => {
     if (!effectiveRoomId || effectiveRoomId === 'new' || loadingMore || !hasMoreHistory || messages.length === 0) return;
     const oldestTs = messages[messages.length - 1]?.ts;

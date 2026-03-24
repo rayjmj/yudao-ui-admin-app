@@ -37,10 +37,11 @@ export default function CloudScreen() {
 
   const [topTab, setTopTab] = useState<TopTab>('files');
   const [spaceType, setSpaceType] = useState<number>(SPACE_TYPE.PERSONAL);
+  const [shareSpaceType, setShareSpaceType] = useState<number>(SPACE_TYPE.PERSONAL);
 
   const files = useCloudFiles(spaceType, setSpaceType);
   const transfer = useCloudTransfer();
-  const share = useCloudShare();
+  const share = useCloudShare(shareSpaceType);
   const recycle = useCloudRecycle(spaceType);
   const modals = useCloudModals();
 
@@ -154,6 +155,8 @@ export default function CloudScreen() {
 
       {topTab === 'shares' && (
         <CloudSharesTab
+          spaceType={shareSpaceType}
+          setSpaceType={setShareSpaceType}
           shares={share.shares}
           sharesLoading={share.sharesLoading}
           sharesRefreshing={share.sharesRefreshing}

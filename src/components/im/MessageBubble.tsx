@@ -12,6 +12,7 @@ import { MessageBubbleImage } from './MessageBubbleImage';
 import { MessageBubbleAudio } from './MessageBubbleAudio';
 import { MessageBubbleFile } from './MessageBubbleFile';
 import type { RcMessage } from '@/src/services/im/rocketChat';
+import type { CloudFileVO } from '@/src/services/cloud/types';
 
 export interface MessageBubbleProps {
   item: RcMessage;
@@ -44,6 +45,7 @@ export interface MessageBubbleProps {
   setPreviewUrl: (url: string | null) => void;
   playAudio: (url: string, msgId?: string) => void;
   stopAudio: () => void;
+  onCloudFilePreview?: (file: CloudFileVO) => void;
 }
 
 export function MessageBubble(props: MessageBubbleProps) {
@@ -78,6 +80,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     setPreviewUrl,
     playAudio,
     stopAudio,
+    onCloudFilePreview,
   } = props;
 
   const showTime = needTimeDivider(messages, index);
@@ -95,6 +98,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         router={router}
         onReEdit={onReEdit}
         onJoinGroupCall={onJoinGroupCall}
+        onCloudFilePreview={onCloudFilePreview}
       />
     );
   }

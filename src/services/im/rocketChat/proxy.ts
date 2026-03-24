@@ -16,7 +16,8 @@ export async function rcProxy<T>(
     });
     const data = (res?.data ?? res) as T;
     return data ?? null;
-  } catch {
+  } catch (e) {
+    console.warn('[rcProxy] error', path, e);
     return null;
   }
 }

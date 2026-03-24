@@ -10,7 +10,7 @@ import { resolveAutoFocus } from '@/src/platform/useAutoFocus';
 import { Theme, rpx } from '@/constants/theme';
 import { formatFileSize } from '@/src/services/cloud/constants';
 import { TRANSFER_SUB_TAB_KEYS, type TransferTask, type UploadTask } from '@/src/features/cloud/cloudConstants';
-import { fmtDate, getFileIcon } from '@/src/features/cloud/cloudUtils';
+import { getFileIcon, fmtDate } from '@/src/features/cloud/cloudUtils';
 import { cloudStyles } from './CloudStyles';
 
 type CloudTransferTabProps = {
@@ -168,29 +168,31 @@ export function CloudTransferTab({
 
       {transferSearchVisible && (
         <View style={cloudStyles.searchBar}>
-          <SafeTextInput
-            style={cloudStyles.searchInput}
-            placeholder={t('cloud.searchFileName')}
-            placeholderTextColor={Theme.textPlaceholder}
-            value={transferSearchKeyword}
-            onChangeText={onTransferSearchChange}
-            autoFocus={resolveAutoFocus(true)}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={closeTransferSearch}
-            onBlur={handleTransferSearchBlur}
-          />
-          {transferSearchKeyword.length > 0 && (
-            <Pressable
-              onPressIn={() => { skipCloseOnBlurRef.current = true; }}
-              onPress={() => onTransferSearchChange('')}
-              style={cloudStyles.searchClear}
-              hitSlop={8}
-            >
-              <Text style={cloudStyles.searchClearText}>{t('cloud.clear')}</Text>
-            </Pressable>
-          )}
+          <View style={cloudStyles.searchInputWrap}>
+            <SafeTextInput
+              style={cloudStyles.searchInput}
+              placeholder={t('cloud.searchFileName')}
+              placeholderTextColor={Theme.textPlaceholder}
+              value={transferSearchKeyword}
+              onChangeText={onTransferSearchChange}
+              autoFocus={resolveAutoFocus(true)}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={closeTransferSearch}
+              onBlur={handleTransferSearchBlur}
+            />
+            {transferSearchKeyword.length > 0 && (
+              <Pressable
+                onPressIn={() => { skipCloseOnBlurRef.current = true; }}
+                onPress={() => onTransferSearchChange('')}
+                style={cloudStyles.searchClearIcon}
+                hitSlop={8}
+              >
+                <IconFA name="times-circle" size={rpx(28)} color={Theme.textPlaceholder} />
+              </Pressable>
+            )}
+          </View>
           <Pressable onPress={closeTransferSearch} style={cloudStyles.searchClose} hitSlop={8}>
             <Text style={cloudStyles.searchClearText}>{t('common.close')}</Text>
           </Pressable>
@@ -231,14 +233,18 @@ export function CloudTransferTab({
                       <View style={cloudStyles.rowMain}>
                         {selectMode && renderCheckbox(task.id)}
                         {task.status === 'downloading' ? (
-                          <ActivityIndicator size="small" color="#1890ff" style={cloudStyles.rowIcon} />
+                          <View style={[cloudStyles.rowIconWrap, { backgroundColor: '#e6f4ff' }]}>
+                            <ActivityIndicator size="small" color="#1890ff" />
+                          </View>
                         ) : (
-                          <IconFA name={fi.icon} size={rpx(40)} color={fi.color} style={cloudStyles.rowIcon} />
+                          <View style={[cloudStyles.rowIconWrap, { backgroundColor: fi.color + '1A' }]}>
+                            <IconFA name={fi.icon} size={rpx(40)} color={fi.color} />
+                          </View>
                         )}
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={cloudStyles.rowName} numberOfLines={1}>{task.fileName}</Text>
-                          <Text style={cloudStyles.rowMeta}>
-                            {fmtDate(task.addTime)}{task.fileSize != null ? `  ${formatFileSize(task.fileSize)}` : ''}
+                          <Text style={cloudStyles.rowSub}>
+                            {fmtDate(task.addTime)}  {task.fileSize != null ? formatFileSize(task.fileSize) : ''}
                           </Text>
                         </View>
                       </View>
@@ -288,14 +294,18 @@ export function CloudTransferTab({
                       <View style={cloudStyles.rowMain}>
                         {selectMode && renderCheckbox(task.id)}
                         {task.status === 'uploading' ? (
-                          <ActivityIndicator size="small" color="#1890ff" style={cloudStyles.rowIcon} />
+                          <View style={[cloudStyles.rowIconWrap, { backgroundColor: '#e6f4ff' }]}>
+                            <ActivityIndicator size="small" color="#1890ff" />
+                          </View>
                         ) : (
-                          <IconFA name={fi.icon} size={rpx(40)} color={fi.color} style={cloudStyles.rowIcon} />
+                          <View style={[cloudStyles.rowIconWrap, { backgroundColor: fi.color + '1A' }]}>
+                            <IconFA name={fi.icon} size={rpx(40)} color={fi.color} />
+                          </View>
                         )}
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={cloudStyles.rowName} numberOfLines={1}>{task.fileName}</Text>
-                          <Text style={cloudStyles.rowMeta}>
-                            {task.createTime ? fmtDate(task.createTime) : fmtDate(task.addTime)}{task.fileSize != null ? `  ${formatFileSize(task.fileSize)}` : ''}
+                          <Text style={cloudStyles.rowSub}>
+                            {fmtDate(task.addTime)}  {task.fileSize != null ? formatFileSize(task.fileSize) : ''}
                           </Text>
                         </View>
                       </View>

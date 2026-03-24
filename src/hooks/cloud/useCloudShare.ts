@@ -1,7 +1,7 @@
 /**
  * 云盘分享：创建/编辑、复制链接、密码、有效期
  */
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { isUnauthorizedError } from '@/src/services/api';
@@ -13,7 +13,7 @@ import type { CloudShareVO } from '@/src/services/cloud/share';
 export type SharePasswordMode = 'none' | 'random' | 'custom';
 export type ShareExpireKey = 'forever' | '7' | '30';
 
-export function useCloudShare() {
+export function useCloudShare(spaceType: number) {
   const { t } = useTranslation();
   const [shares, setShares] = useState<CloudShareVO[]>([]);
   const [sharesLoading, setSharesLoading] = useState(false);
@@ -24,7 +24,7 @@ export function useCloudShare() {
   const loadSharesData = useCallback(async () => {
     setSharesLoading(true);
     try {
-      const data = await CloudShare.getCloudSharePage({ pageNo: 1, pageSize: 100 });
+      const data = await CloudShare.getCloudSharePage({ pageNo: 1, pageSize: 100, spaceType });
       setShares(data.list || []);
     } catch (e) {
       if (isUnauthorizedError(e)) return;
@@ -34,7 +34,14 @@ export function useCloudShare() {
       setSharesLoading(false);
       setSharesRefreshing(false);
     }
-  }, [t]);
+  }, [spaceType, t]);
+
+  // spaceType 变化时自动重新加载
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) { mounted.current = true; return; }
+    loadSharesData();
+  }, [loadSharesData]);
 
   const onRefreshShares = useCallback(() => {
     setSharesRefreshing(true);

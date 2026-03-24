@@ -91,6 +91,8 @@ const previewMap: Record<string, string> = {
   call_ended: '[通话结束]',
   call_missed: '[未接来电]',
   meeting_invite: '[会议邀请]',
+  approval_share: '[审批]',
+  cloud_file_share: '[云盘文件]',
 };
 
 function getLocalizedPreview(type: string): string {
@@ -101,6 +103,8 @@ function getLocalizedPreview(type: string): string {
     call_ended: 'im.callEnded',
     call_missed: 'im.callMissed',
     meeting_invite: 'im.meetingInviteTitle',
+    approval_share: 'im.approvalShare',
+    cloud_file_share: 'im.cloudFileShare',
   };
   const key = keyMap[type];
   return key ? i18n.t(key) : previewMap[type] || '';
@@ -114,10 +118,13 @@ export async function sendCustomMessage(
 ): Promise<RcMessage | null> {
   const videoCallLabel = i18n.t('im.videoCallMsg', { defaultValue: '[视频通话]' });
   const preview = text || getLocalizedPreview(type) || (extra?.mode === 'video' ? videoCallLabel : getLocalizedPreview(type)) || `[${type}]`;
-  const res = await rcProxy<SendMessageRes>('/chat.sendMessage', {
-    method: 'POST',
-    body: { message: { rid: roomId, msg: preview, t: type, extra } },
-  });
+  const doSend = () =>
+    rcProxy<SendMessageRes>('/chat.sendMessage', {
+      method: 'POST',
+      body: { message: { rid: roomId, msg: preview, t: type, extra } },
+    });
+  let res = await doSend();
+  if (!res?.message) res = await doSend();
   const msg = res?.message ?? null;
   if (msg) notifyMessageSent(roomId, preview, msg.ts).catch(() => {});
   return msg;

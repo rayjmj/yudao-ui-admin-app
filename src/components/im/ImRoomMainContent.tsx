@@ -20,9 +20,12 @@ import { ImRoomUploadProgress } from '@/src/components/im/ImRoomUploadProgress';
 import { ImRoomMultiSelectBar } from '@/src/components/im/ImRoomMultiSelectBar';
 import { ImRoomQuotedBar } from '@/src/components/im/ImRoomQuotedBar';
 import { ImRoomInputSection } from '@/src/components/im/ImRoomInputSection';
+import { FileSourceSheet } from '@/src/components/im/FileSourceSheet';
+import { FilePreviewModal } from '@/src/components/cloud/FilePreviewModal';
 import { imRoomStyles as s } from '@/src/components/im/ImRoomStyles';
 import type { ImRoomMainContentProps } from '@/src/components/im/ImRoomMainContentTypes';
 import type { RcMessage } from '@/src/services/im/rocketChat';
+import type { CloudFileVO } from '@/src/services/cloud/types';
 import { getRoomMessagesMemory, setRoomMessagesMemory } from '@/src/services/im/imCache';
 import { clearRecentSent } from '@/src/utils/imRecentSent';
 import { markConversationNeedsListResort } from '@/src/utils/imPendingListResort';
@@ -132,10 +135,18 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
     nameMapRef,
     playAudio,
     stopAudio,
+    fileSourceSheetVisible,
+    closeFileSourceSheet,
+    handleLocalFile,
+    handleOpenCloudFilePicker,
   } = props;
 
   const { width: winW, height: winH } = useWindowDimensions();
   const hasText = input.trim().length > 0;
+  const [cloudPreviewFile, setCloudPreviewFile] = React.useState<CloudFileVO | null>(null);
+  const handleCloudFilePreview = React.useCallback((file: CloudFileVO) => {
+    setCloudPreviewFile(file);
+  }, []);
 
   const renderMessage = React.useCallback(
     ({ item, index }: { item: RcMessage; index: number }) => (
@@ -170,6 +181,7 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
         setPreviewUrl={setPreviewUrl}
         playAudio={playAudio}
         stopAudio={stopAudio}
+        onCloudFilePreview={handleCloudFilePreview}
       />
     ),
     [
@@ -196,6 +208,7 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
       handleToggleSelect,
       setPreviewUrl,
       playAudio,
+      handleCloudFilePreview,
     ]
   );
 
@@ -393,6 +406,20 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
           />
         )}
       </KeyboardAvoidingView>
+
+      <FileSourceSheet
+        visible={fileSourceSheetVisible}
+        onClose={closeFileSourceSheet}
+        onLocalFile={handleLocalFile}
+        onCloudFile={handleOpenCloudFilePicker}
+        bottomInset={insets.bottom}
+      />
+
+      <FilePreviewModal
+        visible={!!cloudPreviewFile}
+        file={cloudPreviewFile}
+        onClose={() => setCloudPreviewFile(null)}
+      />
     </View>
   );
 }

@@ -63,7 +63,9 @@ export function directUploadCloudFileWithProgress(params: {
       ensureAuthorized({ status: xhr.status } as Response)
         .then(() => {
           if (xhr.status < 200 || xhr.status >= 300) {
-            reject(new Error(`上传失败 HTTP ${xhr.status}`));
+            let detail = '';
+            try { detail = xhr.responseText?.slice(0, 200) || ''; } catch { /* ignore */ }
+            reject(new Error(`上传失败 HTTP ${xhr.status}${detail ? ': ' + detail : ''}`));
             return;
           }
           let json: any;

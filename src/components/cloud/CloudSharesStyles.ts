@@ -21,7 +21,14 @@ export const cloudSharesStyles = {
     alignItems: 'center' as const,
     marginBottom: rpx(10),
   },
-  shareCardIcon: { marginRight: rpx(12) },
+  shareCardIconWrap: {
+    width: rpx(64),
+    height: rpx(64),
+    borderRadius: rpx(12),
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    marginRight: rpx(12),
+  },
   shareCardName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500' },
   shareCardMeta: {},
   shareCardMetaLine: {
