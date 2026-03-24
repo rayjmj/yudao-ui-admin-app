@@ -232,13 +232,9 @@ export default function RoomDetailScreen() {
             <Text style={styles.rowLabel}>{t('im.muteNotifications')}</Text>
             <Switch value={mute} onValueChange={onMuteChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
           </View>
-          <View style={[styles.row, styles.rowBorder]}>
+          <View style={styles.row}>
             <Text style={styles.rowLabel}>{t('im.pinChat')}</Text>
             <Switch value={pin} onValueChange={onPinChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
-          </View>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>{t('im.remind')}</Text>
-            <Switch value={remind} onValueChange={onRemindChange} trackColor={{ false: '#e0e0e0', true: '#95EC69' }} thumbColor="#fff" />
           </View>
         </View>
 
