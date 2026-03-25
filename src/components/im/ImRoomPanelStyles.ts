@@ -1,7 +1,7 @@
 /**
  * IM 聊天室面板样式（输入栏、操作面板、表情、通话选择、长按菜单、编辑弹窗、引用栏、群通话横幅、多选栏）
  */
-import { StyleSheet, Platform } from 'react-native';
+import { StyleSheet } from 'react-native';
 import {
   INPUT_BAR_BG,
   ACTION_PANEL_BG,
@@ -18,7 +18,6 @@ export const imRoomPanelStyles = {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#D9D9D9',
     zIndex: 10,
-    ...(Platform.OS === 'android' ? { elevation: 4 } : {}),
   },
   inputIcon: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
   textInput: {

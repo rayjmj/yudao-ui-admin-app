@@ -719,7 +719,18 @@
     "cloudFilePersonalShareConfirm": "Personal files are private. Create internal share link?",
     "cloudFileDeptShareConfirm": "Department files are only visible to department members. Create internal share link?",
     "cloudFileCreateShareAndSend": "Share & Send",
-    "cloudFileSourceTitle": "Select file source"
+    "cloudFileSourceTitle": "Select file source",
+    "selectLocalFile": "Select local file",
+    "searchLocalFile": "Search file name",
+    "storagePermissionRequired": "Storage permission is required to browse files",
+    "noLocalFiles": "No files",
+    "fileTab": {
+      "recent": "Recent",
+      "document": "Docs",
+      "image": "Images",
+      "video": "Videos",
+      "audio": "Audio"
+    }
   },
   "message": {
     "filterAll": "All",

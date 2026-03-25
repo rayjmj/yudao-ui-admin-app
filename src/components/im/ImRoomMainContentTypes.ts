@@ -110,4 +110,7 @@ export interface ImRoomMainContentProps {
   closeFileSourceSheet: () => void;
   handleLocalFile: () => void;
   handleOpenCloudFilePicker: () => void;
+  androidFilePickerVisible: boolean;
+  closeAndroidFilePicker: () => void;
+  handleAndroidFileSelected: (file: { uri: string; name: string; mimeType: string }) => void;
 }

@@ -44,12 +44,57 @@ declare module 'expo-document-picker' {
 }
 
 declare module 'expo-media-library' {
+  export type MediaTypeValue = 'audio' | 'photo' | 'video' | 'unknown' | 'pairedVideo';
+  export type SortByKey = 'default' | 'mediaType' | 'width' | 'height' | 'creationTime' | 'modificationTime' | 'duration';
+  export type SortByValue = [SortByKey, boolean] | SortByKey;
+  export type Asset = {
+    id: string;
+    filename: string;
+    uri: string;
+    mediaType: MediaTypeValue;
+    width: number;
+    height: number;
+    creationTime: number;
+    modificationTime: number;
+    duration: number;
+    albumId?: string;
+  };
+  export type AssetsOptions = {
+    first?: number;
+    after?: string;
+    album?: string;
+    sortBy?: SortByValue[] | SortByValue;
+    mediaType?: MediaTypeValue[] | MediaTypeValue;
+    createdAfter?: Date | number;
+    createdBefore?: Date | number;
+  };
+  export type PagedInfo<T> = {
+    assets: T[];
+    endCursor: string;
+    hasNextPage: boolean;
+    totalCount: number;
+  };
   export function requestPermissionsAsync(): Promise<{ status: string; granted: boolean }>;
   export function getPermissionsAsync(): Promise<{ status: string; granted: boolean }>;
-  export function createAssetAsync(localUri: string): Promise<{ id: string; uri: string; filename: string }>;
-  export function saveToLibraryAsync(localUri: string): Promise<unknown>;
-  export function getAssetsAsync(): Promise<{ assets: unknown[]; endCursor: string; hasNextPage: boolean; totalCount: number }>;
+  export function createAssetAsync(localUri: string): Promise<Asset>;
+  export function saveToLibraryAsync(localUri: string): Promise<void>;
+  export function getAssetsAsync(options?: AssetsOptions): Promise<PagedInfo<Asset>>;
   export function getAlbumsAsync(): Promise<unknown[]>;
+  export const MediaType: {
+    audio: 'audio';
+    photo: 'photo';
+    video: 'video';
+    unknown: 'unknown';
+  };
+  export const SortBy: {
+    default: 'default';
+    mediaType: 'mediaType';
+    width: 'width';
+    height: 'height';
+    creationTime: 'creationTime';
+    modificationTime: 'modificationTime';
+    duration: 'duration';
+  };
 }
 
 declare module 'expo-location' {

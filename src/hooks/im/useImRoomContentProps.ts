@@ -296,7 +296,7 @@ export function useImRoomContentProps({
     router,
   });
 
-  const { actionItems, fileSourceSheetVisible, closeFileSourceSheet, handleLocalFile, handleOpenCloudFilePicker } = useImRoomActions({
+  const { actionItems, fileSourceSheetVisible, closeFileSourceSheet, handleLocalFile, handleOpenCloudFilePicker, androidFilePickerVisible, closeAndroidFilePicker, handleAndroidFileSelected } = useImRoomActions({
     ensureRoomId,
     setShowPanel,
     setSending,
@@ -384,6 +384,7 @@ export function useImRoomContentProps({
     handleEditConfirm, sending, endedCallIds, getRcFileUrl, getRcImageSource, handleReEdit, handleJoinGroupCall, handleMsgLongPress,
     handleToggleSelect, playingUrl, voiceDurationMap, voicePlayFrame, readReceiptMap, msgMeasureRef, nameMapRef, playAudio, stopAudio,
     fileSourceSheetVisible, closeFileSourceSheet, handleLocalFile, handleOpenCloudFilePicker,
+    androidFilePickerVisible, closeAndroidFilePicker, handleAndroidFileSelected,
   });
   return { invalid: false, ...contentProps };
 }

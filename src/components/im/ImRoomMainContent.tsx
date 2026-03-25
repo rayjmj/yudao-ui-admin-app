@@ -21,6 +21,7 @@ import { ImRoomMultiSelectBar } from '@/src/components/im/ImRoomMultiSelectBar';
 import { ImRoomQuotedBar } from '@/src/components/im/ImRoomQuotedBar';
 import { ImRoomInputSection } from '@/src/components/im/ImRoomInputSection';
 import { FileSourceSheet } from '@/src/components/im/FileSourceSheet';
+import { AndroidFilePicker } from '@/src/components/im/AndroidFilePicker';
 import { FilePreviewModal } from '@/src/components/cloud/FilePreviewModal';
 import { imRoomStyles as s } from '@/src/components/im/ImRoomStyles';
 import type { ImRoomMainContentProps } from '@/src/components/im/ImRoomMainContentTypes';
@@ -139,6 +140,9 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
     closeFileSourceSheet,
     handleLocalFile,
     handleOpenCloudFilePicker,
+    androidFilePickerVisible,
+    closeAndroidFilePicker,
+    handleAndroidFileSelected,
   } = props;
 
   const { width: winW, height: winH } = useWindowDimensions();
@@ -414,6 +418,16 @@ export function ImRoomMainContent(props: ImRoomMainContentProps) {
         onCloudFile={handleOpenCloudFilePicker}
         bottomInset={insets.bottom}
       />
+
+      {Platform.OS === 'android' && (
+        <AndroidFilePicker
+          visible={androidFilePickerVisible}
+          onClose={closeAndroidFilePicker}
+          onSelect={handleAndroidFileSelected}
+          t={t}
+          bottomInset={insets.bottom}
+        />
+      )}
 
       <FilePreviewModal
         visible={!!cloudPreviewFile}

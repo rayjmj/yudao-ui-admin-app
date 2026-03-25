@@ -43,7 +43,7 @@ async function saveToLibraryAsync(localUri) {
   return createAssetAsync(localUri);
 }
 
-async function getAssetsAsync() {
+async function getAssetsAsync(_options) {
   return { assets: [], endCursor: '', hasNextPage: false, totalCount: 0 };
 }
 

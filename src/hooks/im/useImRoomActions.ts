@@ -2,7 +2,7 @@
  * IM 聊天室操作面板 Handlers（图片、相机、文件、通话/会议/审批入口）
  */
 import { useCallback, useMemo, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { uploadFile } from '@/src/services/im/rocketChat';
@@ -35,6 +35,9 @@ export interface UseImRoomActionsResult {
   closeFileSourceSheet: () => void;
   handleLocalFile: () => void;
   handleOpenCloudFilePicker: () => void;
+  androidFilePickerVisible: boolean;
+  closeAndroidFilePicker: () => void;
+  handleAndroidFileSelected: (file: { uri: string; name: string; mimeType: string }) => void;
 }
 
 export function useImRoomActions({
@@ -141,16 +144,25 @@ export function useImRoomActions({
   const [fileSourceSheetVisible, setFileSourceSheetVisible] = useState(false);
   const closeFileSourceSheet = useCallback(() => setFileSourceSheetVisible(false), []);
 
+  // Android 自定义文件选择器状态
+  const [androidFilePickerVisible, setAndroidFilePickerVisible] = useState(false);
+  const closeAndroidFilePicker = useCallback(() => setAndroidFilePickerVisible(false), []);
+
   // 点击"文件"按钮：不关闭加号面板，弹出文件来源选择弹窗叠加在面板上方
   const handlePickFile = useCallback(async () => {
     setFileSourceSheetVisible(true);
   }, []);
 
-  // 选择本地文件：关闭弹窗+面板，然后打开文件选择器
+  // 选择本地文件：Android 显示自定义文件选择器，iOS 使用系统 DocumentPicker
   const handleLocalFile = useCallback(() => {
     setFileSourceSheetVisible(false);
     setShowPanel(false);
-    // 延迟打开 DocumentPicker，避免 iOS 上 Modal 动画冲突
+    if (Platform.OS === 'android') {
+      // Android：显示自定义底部弹窗文件选择器
+      setAndroidFilePickerVisible(true);
+      return;
+    }
+    // iOS：使用系统 DocumentPicker
     setTimeout(async () => {
       const rid = await ensureRoomId();
       if (!rid) {
@@ -181,6 +193,41 @@ export function useImRoomActions({
     }, 300);
   }, [
     setShowPanel,
+    ensureRoomId,
+    setSending,
+    setUploadProgress,
+    appendUploaded,
+    onUploadProgress,
+    t,
+  ]);
+
+  // Android 自定义文件选择器选中文件后的处理
+  const handleAndroidFileSelected = useCallback(async (file: { uri: string; name: string; mimeType: string }) => {
+    setAndroidFilePickerVisible(false);
+    const rid = await ensureRoomId();
+    if (!rid) {
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
+      return;
+    }
+    setSending(true);
+    setUploadProgress(0);
+    try {
+      const msg = await uploadFile(
+        rid,
+        file.uri,
+        file.name || 'file',
+        file.mimeType || 'application/octet-stream',
+        undefined,
+        onUploadProgress
+      );
+      appendUploaded(msg, rid);
+    } catch {
+      Alert.alert(t('common.tip'), t('im.fileUploadFailed'));
+    } finally {
+      setSending(false);
+      setUploadProgress(0);
+    }
+  }, [
     ensureRoomId,
     setSending,
     setUploadProgress,
@@ -248,5 +295,8 @@ export function useImRoomActions({
     closeFileSourceSheet,
     handleLocalFile,
     handleOpenCloudFilePicker,
+    androidFilePickerVisible,
+    closeAndroidFilePicker,
+    handleAndroidFileSelected,
   };
 }

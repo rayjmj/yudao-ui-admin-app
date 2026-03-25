@@ -719,7 +719,18 @@
     "cloudFilePersonalShareConfirm": "个人文件默认仅自己可见，是否创建内部分享链接？",
     "cloudFileDeptShareConfirm": "部门文件仅部门内成员可见，是否创建内部分享链接？",
     "cloudFileCreateShareAndSend": "创建并发送",
-    "cloudFileSourceTitle": "选择文件来源"
+    "cloudFileSourceTitle": "选择文件来源",
+    "selectLocalFile": "选择本地文件",
+    "searchLocalFile": "搜索文件名",
+    "storagePermissionRequired": "需要存储权限才能浏览文件",
+    "noLocalFiles": "暂无文件",
+    "fileTab": {
+      "recent": "最近",
+      "document": "文档",
+      "image": "图片",
+      "video": "视频",
+      "audio": "音频"
+    }
   },
   "message": {
     "filterAll": "全部",

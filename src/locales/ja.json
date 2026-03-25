@@ -719,7 +719,18 @@
     "cloudFilePersonalShareConfirm": "個人ファイルは非公開です。内部共有リンクを作成しますか？",
     "cloudFileDeptShareConfirm": "部門ファイルは部門メンバーのみ閲覧可能です。内部共有リンクを作成しますか？",
     "cloudFileCreateShareAndSend": "共有して送信",
-    "cloudFileSourceTitle": "ファイルソースを選択"
+    "cloudFileSourceTitle": "ファイルソースを選択",
+    "selectLocalFile": "ローカルファイルを選択",
+    "searchLocalFile": "ファイル名を検索",
+    "storagePermissionRequired": "ファイルを閲覧するにはストレージ権限が必要です",
+    "noLocalFiles": "ファイルがありません",
+    "fileTab": {
+      "recent": "最近",
+      "document": "文書",
+      "image": "画像",
+      "video": "動画",
+      "audio": "音声"
+    }
   },
   "message": {
     "filterAll": "すべて",

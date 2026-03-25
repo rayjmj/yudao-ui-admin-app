@@ -45,6 +45,7 @@ export const cloudFilesStyles = {
     flex: 1,
     height: rpx(64),
     paddingHorizontal: rpx(20),
+    paddingVertical: 0,
     fontSize: rpx(28),
     color: Theme.textPrimary,
   },
