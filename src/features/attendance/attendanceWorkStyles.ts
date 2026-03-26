@@ -4,7 +4,9 @@
 import { Platform, StyleSheet } from 'react-native';
 import { COLORS } from './attendanceConstants';
 
-const BTN_SIZE = 120;
+const BTN_SIZE = 150;
+const BTN_RING_SIZE = BTN_SIZE + 20;
+const BTN_GLOW_SIZE = BTN_SIZE + 40;
 
 const cardShadow = Platform.select({
   ios: {
@@ -109,8 +111,33 @@ export const attendanceWorkStyles = StyleSheet.create({
   rangeTextIn: { color: COLORS.GREEN },
   rangeTextOut: { color: COLORS.RED },
 
-  btnArea: { alignItems: 'center', paddingVertical: 30 },
+  btnArea: { alignItems: 'center', paddingVertical: 24 },
   bigBtn: { alignItems: 'center', justifyContent: 'center' },
+  /* 最外层光晕圆 */
+  bigBtnGlow: {
+    width: BTN_GLOW_SIZE,
+    height: BTN_GLOW_SIZE,
+    borderRadius: BTN_GLOW_SIZE / 2,
+    backgroundColor: 'rgba(30,111,255,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bigBtnGlowDone: {
+    backgroundColor: 'rgba(0,180,42,0.06)',
+  },
+  /* 中间光环 */
+  bigBtnRing: {
+    width: BTN_RING_SIZE,
+    height: BTN_RING_SIZE,
+    borderRadius: BTN_RING_SIZE / 2,
+    backgroundColor: 'rgba(30,111,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bigBtnRingDone: {
+    backgroundColor: 'rgba(0,180,42,0.12)',
+  },
+  /* 主按钮圆 */
   bigBtnOuter: {
     width: BTN_SIZE,
     height: BTN_SIZE,
@@ -120,24 +147,35 @@ export const attendanceWorkStyles = StyleSheet.create({
     justifyContent: 'center',
     ...Platform.select({
       ios: {
-        shadowColor: COLORS.BLUE,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.35,
-        shadowRadius: 12,
+        shadowColor: '#1E6FFF',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.45,
+        shadowRadius: 20,
       },
-      android: { elevation: 8 },
+      android: { elevation: 12 },
       default: {},
     }),
   },
   bigBtnOuterDone: { backgroundColor: COLORS.GREEN },
-  bigBtnLabel: { fontSize: 15, color: '#fff', fontWeight: '500', marginBottom: 2 },
+  bigBtnLabel: {
+    fontSize: 16,
+    color: '#fff',
+    fontWeight: '600',
+    marginBottom: 4,
+    letterSpacing: 1,
+  },
   bigBtnTime: {
-    fontSize: 26,
-    fontWeight: '700',
+    fontSize: 30,
+    fontWeight: '800',
     color: '#fff',
     fontVariant: ['tabular-nums'],
+    letterSpacing: 1,
   },
-  bigBtnHint: { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
+  bigBtnHint: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.80)',
+    marginTop: 4,
+  },
 
   shiftCard: {
     flexDirection: 'row',

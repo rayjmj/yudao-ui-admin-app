@@ -9,10 +9,12 @@
 #include "WebViewPackage.h"
 #include "DateTimePickerPackage.h"
 #include "RNImagePickerPackage.h"
+#include "DocumentPickerPackage.h"
 #include "MeetingPackage.h"
 #include "HarmonyAudioPackage.h"
 #include "HarmonyRdbPackage.h"
 #include "LocalDbPackage.h"
+#include "MediaLibraryPackage.h"
 
 using namespace rnoh;
 
@@ -24,9 +26,11 @@ std::vector<std::shared_ptr<Package>> PackageProvider::getPackages(Package::Cont
     std::make_shared<WebViewPackage>(ctx),
     std::make_shared<DateTimePickerPackage>(ctx),
     std::make_shared<RNImagePickerPackage>(ctx),
+    std::make_shared<DocumentPickerPackage>(ctx),
     std::make_shared<MeetingPackage>(ctx),
     std::make_shared<HarmonyAudioPackage>(ctx),
     std::make_shared<HarmonyRdbPackage>(ctx),
     std::make_shared<LocalDbPackage>(ctx),
+    std::make_shared<MediaLibraryPackage>(ctx),
   };
 }

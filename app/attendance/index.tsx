@@ -6,7 +6,7 @@
  * 外出：地图 + 地点 + 备注 + 拍照 + 大圆按钮 + 外出记录
  */
 import React from 'react';
-import { View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppRouter } from '@/src/platform/useAppRouter';
@@ -89,7 +89,7 @@ export default function CheckInScreen() {
         tabOutsideLabel={t('attendance.tabOutside')}
       />
 
-      {topTab === 'work' ? (
+      <View style={topTab === 'work' ? styles.tabVisible : styles.tabHidden}>
         <WorkContent
           shift={list.shift}
           checkInRec={list.checkInRec}
@@ -114,7 +114,8 @@ export default function CheckInScreen() {
           onWorkCheckIn={list.handleWorkCheckIn}
           onRelocate={list.refreshLocation}
         />
-      ) : (
+      </View>
+      <View style={topTab === 'outside' ? styles.tabVisible : styles.tabHidden}>
         <OutsideContent
           outsideRecords={list.outsideRecords}
           outsideCount={list.outsideCount}
@@ -137,7 +138,7 @@ export default function CheckInScreen() {
           onOutsideCheckIn={list.handleOutsideCheckIn}
           onRelocate={list.refreshLocation}
         />
-      )}
+      </View>
 
       <PhotoSheet
         visible={list.showPhotoSheet}
@@ -151,3 +152,8 @@ export default function CheckInScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  tabVisible: { flex: 1 },
+  tabHidden: { flex: 0, height: 0, overflow: 'hidden' },
+});

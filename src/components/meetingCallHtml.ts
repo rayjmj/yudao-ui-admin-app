@@ -209,7 +209,6 @@ html,body{width:100%;height:100%;background:#111;color:#fff;font-family:system-u
     <div class="audio-center" id="audio-center" style="display:${md === 'video' ? 'none' : 'flex'}">
       <div class="ring-wrap"><div class="avatar-lg" id="avatar-lg"></div></div>
       <span class="callee-name" id="callee-name">${displayName}</span>
-      <span class="duration" id="duration" style="display:none"></span>
       <span class="sub-status" id="sub-status">${conn}</span>
     </div>
     <div id="videos" style="display:${md === 'video' ? 'grid' : 'none'};flex:1;min-height:0;width:100%"></div>
@@ -250,7 +249,6 @@ html,body{width:100%;height:100%;background:#111;color:#fff;font-family:system-u
   var topDuration=document.getElementById('top-duration');
   var subStatus=document.getElementById('sub-status');
   var topSub=document.getElementById('top-sub');
-  var durationEl=document.getElementById('duration');
   var videosEl=document.getElementById('videos');
   var micEl=document.getElementById('mic');
   var micCircle=document.getElementById('mic-circle');
@@ -294,7 +292,6 @@ html,body{width:100%;height:100%;background:#111;color:#fff;font-family:system-u
     var sec=Math.floor((Date.now()-startTime)/1000);
     var text=fmtDur(sec);
     if(topDuration){topDuration.textContent=text;topDuration.style.display='';}
-    if(durationEl){durationEl.textContent=text;durationEl.style.display='';}
     if(subStatus)subStatus.style.display='none';
   }
   function hashColor(s){

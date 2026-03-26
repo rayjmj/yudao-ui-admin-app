@@ -112,11 +112,11 @@ export function getCloudFileDownloadUrl(id: number): string {
 /** 获取预签名下载 URL（直接访问对象存储，无需认证 headers） */
 export async function getCloudFileSignedUrl(id: number): Promise<string | null> {
   const data = await get<string>(PREFIX + '/download-url', { id });
-  return (data as string) || null;
+  return (typeof data === 'string' && data) ? data : null;
 }
 
 /** 获取 kkFileView 文档预览 URL */
 export async function getCloudFilePreviewUrl(id: number): Promise<string | null> {
   const data = await get<string>(PREFIX + '/preview-url/' + id);
-  return (data as string) || null;
+  return (typeof data === 'string' && data) ? data : null;
 }

@@ -1,29 +1,55 @@
 /**
  * expo-document-picker shim for HarmonyOS RNOH builds.
- * 使用 @react-native-oh-tpl/react-native-document-picker 提供文件选择能力。
+ *
+ * 直接通过 TurboModuleRegistry 调用自定义的 RNDocumentPicker 原生模块，
+ * 不经过 @react-native-oh-tpl/react-native-document-picker 的 JS 层，
+ * 避免 JS 侧 invariant / 类型转换等兼容性问题。
  */
-const DocumentPicker = require('@react-native-oh-tpl/react-native-document-picker');
+var TurboModuleRegistry = require('react-native').TurboModuleRegistry;
 
-async function getDocumentAsync(options = {}) {
+var NativeDocPicker = null;
+try {
+  NativeDocPicker = TurboModuleRegistry.get('RNDocumentPicker');
+} catch (_) {
+  // TurboModule not available
+}
+
+var CANCELED_MSG = 'DOCUMENT_PICKER_CANCELED';
+
+async function getDocumentAsync(options) {
+  options = options || {};
+  if (!NativeDocPicker) {
+    return { canceled: true, assets: null };
+  }
+
+  var copyTo = options.copyToCacheDirectory !== false ? 'cachesDirectory' : undefined;
+
   try {
-    const copyToCacheDirectory = options.copyToCacheDirectory !== false;
-    const res = await DocumentPicker.pickSingle({
-      copyTo: copyToCacheDirectory ? 'cachesDirectory' : undefined,
-      type: options.type,
+    var results = await NativeDocPicker.pick({
+      type: options.type || [],
+      copyTo: copyTo || '',
+      allowMultiSelection: false,
     });
-    if (!res || !res.uri) return { canceled: true, assets: null };
-    const uri = res.fileCopyUri || res.uri;
+
+    if (!results || !results.length) {
+      return { canceled: true, assets: null };
+    }
+
+    var r = results[0];
+    if (!r || !r.uri) return { canceled: true, assets: null };
+
+    var uri = r.fileCopyUri || r.uri;
     return {
       canceled: false,
       assets: [{
-        uri,
-        name: res.name || 'file',
-        mimeType: res.type || 'application/octet-stream',
-        size: res.size,
+        uri: uri,
+        name: r.name || 'file',
+        mimeType: r.type || 'application/octet-stream',
+        size: r.size || 0,
       }],
     };
   } catch (e) {
-    if (DocumentPicker.isCancel && DocumentPicker.isCancel(e)) {
+    if (e && e.message && e.message.indexOf(CANCELED_MSG) >= 0) {
       return { canceled: true, assets: null };
     }
     throw e;
@@ -31,5 +57,5 @@ async function getDocumentAsync(options = {}) {
 }
 
 module.exports = {
-  getDocumentAsync,
+  getDocumentAsync: getDocumentAsync,
 };

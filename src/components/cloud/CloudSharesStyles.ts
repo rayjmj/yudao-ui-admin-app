@@ -1,25 +1,26 @@
 /**
  * 云盘分享/回收站 Tab 样式（分享卡片、回收站行）
  */
-import { StyleSheet, Platform } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Theme, rpx } from '@/constants/theme';
 
 export const cloudSharesStyles = {
-  shareListContent: { paddingHorizontal: rpx(24), paddingTop: rpx(16), paddingBottom: rpx(32) },
-  shareListWrap: { gap: rpx(16) },
+  shareListContent: { paddingBottom: rpx(32) },
+  shareListWrap: {},
   shareCard: {
     flexDirection: 'row' as const,
     alignItems: 'flex-start' as const,
     backgroundColor: Theme.bgWhite,
-    borderRadius: rpx(16),
-    padding: rpx(24),
-    ...Platform.select({ ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4 }, android: { elevation: 2 } }),
+    paddingVertical: rpx(16),
+    paddingHorizontal: rpx(32),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
   },
   shareCardLeft: { flex: 1, minWidth: 0, marginRight: rpx(20) },
   shareCardTop: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    marginBottom: rpx(10),
+    marginBottom: rpx(6),
   },
   shareCardIconWrap: {
     width: rpx(64),
@@ -34,8 +35,7 @@ export const cloudSharesStyles = {
   shareCardMetaLine: {
     fontSize: rpx(24),
     color: Theme.textSecondary,
-    lineHeight: rpx(36),
-    marginBottom: rpx(4),
+    lineHeight: rpx(34),
   },
   shareCardRight: { alignItems: 'flex-end' as const, flexShrink: 0 },
   shareCardBadge: {
@@ -44,7 +44,7 @@ export const cloudSharesStyles = {
     borderRadius: rpx(20),
     minWidth: rpx(64),
     alignItems: 'center',
-    marginBottom: rpx(10),
+    marginBottom: rpx(6),
   },
   shareCardBadgeText: { fontSize: rpx(22), color: '#fff', fontWeight: '500' },
   shareCardActions: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: rpx(16) },

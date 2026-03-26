@@ -62,6 +62,8 @@ import ImRoomDetailScreen from '../../app/im/room-detail';
 import ImForwardScreen from '../../app/im/forward';
 import ImSearchInRoomScreen from '../../app/im/search-in-room';
 import ImGroupSearchMembersScreen from '../../app/im/group-search-members';
+import ImCloudFilePickerScreen from '../../app/im/cloud-file-picker';
+import ImApprovalPickerScreen from '../../app/im/approval-picker';
 import AddGroupMembersScreen from '../../app/im/group/add-members/[roomId]';
 import GroupCreateScreen from '../../app/group/create';
 import { HarmonyCallWebViewScreen } from '../../src/components/HarmonyCallWebView';
@@ -162,6 +164,8 @@ export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
       <Stack.Screen name="im-forward" component={ImForwardScreen} />
       <Stack.Screen name="im-search-in-room" component={ImSearchInRoomScreen} />
       <Stack.Screen name="im-group-search-members" component={ImGroupSearchMembersScreen} />
+      <Stack.Screen name="im-cloud-file-picker" component={ImCloudFilePickerScreen} />
+      <Stack.Screen name="im-approval-picker" component={ImApprovalPickerScreen} />
       <Stack.Screen name="notify" component={NotifyListScreen} options={{ headerShown: true, header: () => <CustomHeader title="工作通知" /> }} />
       <Stack.Screen name="notify-detail" component={NotifyDetailScreen} options={{ headerShown: true, header: () => <CustomHeader title="通知详情" /> }} />
       <Stack.Screen name="meeting" component={MeetingRoomListScreen} />

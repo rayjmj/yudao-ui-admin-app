@@ -1033,7 +1033,11 @@
     "previewFailedHint": "Document conversion service is temporarily unavailable. Please retry or download to view.",
     "convertingPreview": "Converting document, please wait...",
     "officePreviewHint": "If online preview is unavailable, download and open with another app",
-    "more": "More"
+    "more": "More",
+    "downloadExists": "File Already Downloaded",
+    "downloadExistsHint": "This file has already been downloaded. Download again?",
+    "viewDownloaded": "View Downloaded",
+    "redownload": "Download Again"
   },
   "login": {
     "accountLogin": "Account login",
@@ -1052,7 +1056,7 @@
     "enterMobile": "Enter phone number",
     "enterCode": "Enter code",
     "agreeFirst": "Please read and agree to the Terms of Service and Privacy Policy to continue",
-    "agreeAndContinue": "Agree & Continue",
+    "agreeAndContinue": "Agree",
     "disagree": "Disagree",
     "and": " and ",
     "logoChar": "Y",

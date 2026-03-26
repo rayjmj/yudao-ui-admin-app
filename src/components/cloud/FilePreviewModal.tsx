@@ -163,14 +163,16 @@ function ImagePreview({
 
   const imageSource = imageUrl ? { uri: imageUrl } : undefined;
 
+  const s = getStyles();
+
   return (
-    <View style={styles.contentFill}>
+    <View style={s.contentFill}>
       {error ? (
-        <View style={styles.centerWrap}>
+        <View style={s.centerWrap}>
           <IconFA name="exclamation-circle" size={rpx(80)} color="rgba(255,255,255,0.4)" />
-          <Text style={styles.errorText}>{t('cloud.previewFailed')}</Text>
-          <Pressable onPress={handleRetry} style={styles.retryBtn}>
-            <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
+          <Text style={s.errorText}>{t('cloud.previewFailed')}</Text>
+          <Pressable onPress={handleRetry} style={s.retryBtn}>
+            <Text style={s.retryBtnText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -181,7 +183,7 @@ function ImagePreview({
           showsVerticalScrollIndicator={false}
           centerContent
           bouncesZoom
-          contentContainerStyle={styles.scrollImageContent}
+          contentContainerStyle={s.scrollImageContent}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -212,7 +214,7 @@ function ImagePreview({
         </ScrollView>
       )}
       {loading && !error && (
-        <View style={styles.loadingOverlay}>
+        <View style={s.loadingOverlay}>
           <ActivityIndicator size="large" color="#fff" />
         </View>
       )}
@@ -237,8 +239,8 @@ function DocPreview({ file }: { file: CloudFileVO }) {
       .then((url) => {
         if (cancelled) return;
         if (url) {
-          // 默认使用 PDF 模式（分页 + 自带缩放/搜索工具栏）
-          setPreviewUrl(url + '&officePreviewType=pdf');
+          const sep = url.includes('?') ? '&' : '?';
+          setPreviewUrl(url + sep + 'officePreviewType=pdf');
           setStatus('ready');
         } else {
           setStatus('error');
@@ -254,46 +256,52 @@ function DocPreview({ file }: { file: CloudFileVO }) {
     setStatus('loading');
     getCloudFilePreviewUrl(file.id)
       .then((url) => {
-        if (url) { setPreviewUrl(url + '&officePreviewType=pdf'); setStatus('ready'); }
+        if (url) {
+          const sep = url.includes('?') ? '&' : '?';
+          setPreviewUrl(url + sep + 'officePreviewType=pdf');
+          setStatus('ready');
+        }
         else setStatus('error');
       })
       .catch(() => setStatus('error'));
   }, [file.id]);
 
+  const s = getStyles();
+
   if (status === 'loading') {
     return (
-      <View style={styles.docLoadingWrap}>
-        <View style={[styles.docIconWrap, { backgroundColor: fi.color + '18' }]}>
+      <View style={s.docLoadingWrap}>
+        <View style={[s.docIconWrap, { backgroundColor: fi.color + '18' }]}>
           <IconFA name={fi.icon} size={rpx(60)} color={fi.color} />
         </View>
-        <Text style={styles.docLoadingName} numberOfLines={2}>{file.name}</Text>
+        <Text style={s.docLoadingName} numberOfLines={2}>{file.name}</Text>
         {file.size > 0 && (
-          <Text style={styles.docLoadingSize}>{formatFileSize(file.size)}</Text>
+          <Text style={s.docLoadingSize}>{formatFileSize(file.size)}</Text>
         )}
         <ActivityIndicator size="small" color={Theme.primary} style={{ marginTop: rpx(24) }} />
-        <Text style={styles.docLoadingHint}>{t('cloud.convertingPreview')}</Text>
+        <Text style={s.docLoadingHint}>{t('cloud.convertingPreview')}</Text>
       </View>
     );
   }
 
   if (status === 'error' || !previewUrl) {
     return (
-      <View style={styles.centerWrap}>
+      <View style={s.centerWrap}>
         <IconFA name="exclamation-circle" size={rpx(80)} color="rgba(0,0,0,0.25)" />
-        <Text style={styles.docErrorText}>{t('cloud.previewFailed')}</Text>
-        <Text style={styles.docErrorHint}>{t('cloud.previewFailedHint')}</Text>
-        <Pressable onPress={handleRetry} style={styles.docRetryBtn}>
-          <Text style={styles.docRetryBtnText}>{t('common.retry')}</Text>
+        <Text style={s.docErrorText}>{t('cloud.previewFailed')}</Text>
+        <Text style={s.docErrorHint}>{t('cloud.previewFailedHint')}</Text>
+        <Pressable onPress={handleRetry} style={s.docRetryBtn}>
+          <Text style={s.docRetryBtnText}>{t('common.retry')}</Text>
         </Pressable>
       </View>
     );
   }
 
   return (
-    <View style={styles.contentFill}>
+    <View style={s.contentFill}>
       <WebView
         source={{ uri: previewUrl }}
-        style={styles.webview}
+        style={s.webview}
         originWhitelist={['*']}
         mixedContentMode="compatibility"
         allowsInlineMediaPlayback
@@ -301,10 +309,11 @@ function DocPreview({ file }: { file: CloudFileVO }) {
         scalesPageToFit
         startInLoadingState
         renderLoading={() => (
-          <View style={styles.webviewLoading}>
+          <View style={s.webviewLoading}>
             <ActivityIndicator size="large" color={Theme.primary} />
           </View>
         )}
+        onHttpError={() => setStatus('error')}
         onError={() => setStatus('error')}
       />
     </View>
@@ -329,40 +338,41 @@ export function FilePreviewModal({ visible, file, onClose }: FilePreviewModalPro
 
   const previewType = getPreviewType(file.name);
   const isImage = previewType === 'image';
+  const s = getStyles();
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[styles.overlay, !isImage && styles.overlayLight]}>
+      <View style={[s.overlay, !isImage && s.overlayLight]}>
         {isImage && <StatusBar barStyle="light-content" />}
         {!isImage && <StatusBar barStyle="dark-content" />}
 
         {/* ---- Header ---- */}
         {chromeVisible && (
           <View style={[
-            styles.header,
+            s.header,
             { paddingTop: insets.top + rpx(4) },
-            !isImage && styles.headerLight,
+            !isImage && s.headerLight,
           ]}>
-            <Pressable onPress={onClose} style={styles.headerBtn} hitSlop={12}>
+            <Pressable onPress={onClose} style={s.headerBtn} hitSlop={12}>
               <IconFA
                 name={isImage ? 'times' : 'angle-left'}
                 size={isImage ? rpx(36) : rpx(44)}
                 color={isImage ? '#fff' : '#333'}
               />
             </Pressable>
-            <View style={styles.headerCenter}>
+            <View style={s.headerCenter}>
               <Text
-                style={[styles.headerTitle, !isImage && styles.headerTitleDark]}
+                style={[s.headerTitle, !isImage && s.headerTitleDark]}
                 numberOfLines={1}
               >
                 {file.name}
               </Text>
               {!isImage && file.size > 0 && (
-                <Text style={styles.headerSubtitle}>{formatFileSize(file.size)}</Text>
+                <Text style={s.headerSubtitle}>{formatFileSize(file.size)}</Text>
               )}
             </View>
             {/* 占位，保持标题居中 */}
-            <View style={styles.headerBtn} />
+            <View style={s.headerBtn} />
           </View>
         )}
 
@@ -386,7 +396,11 @@ export function FilePreviewModal({ visible, file, onClose }: FilePreviewModalPro
  * ================================================================ */
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
-const styles = StyleSheet.create({
+/** Lazy-init styles to avoid calling rpx() at module top level (crashes on Harmony RNOH) */
+let _styles: ReturnType<typeof StyleSheet.create> | null = null;
+function getStyles() {
+  if (_styles) return _styles;
+  _styles = StyleSheet.create({
   /* --- overlay --- */
   overlay: {
     flex: 1,
@@ -542,4 +556,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-});
+  });
+  return _styles;
+}

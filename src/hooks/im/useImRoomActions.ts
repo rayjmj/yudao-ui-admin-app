@@ -153,7 +153,36 @@ export function useImRoomActions({
     setFileSourceSheetVisible(true);
   }, []);
 
-  // 选择本地文件：Android 显示自定义文件选择器，iOS 使用系统 DocumentPicker
+  // 选择本地文件：Android 显示自定义文件选择器，iOS/鸿蒙 使用系统 DocumentPicker
+  const pickFileViaDocumentPicker = useCallback(async () => {
+    const rid = await ensureRoomId();
+    if (!rid) {
+      Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
+      return;
+    }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.[0]) return;
+      const a = result.assets[0];
+      setSending(true);
+      setUploadProgress(0);
+      const msg = await uploadFile(
+        rid,
+        a.uri,
+        a.name || 'file',
+        a.mimeType || 'application/octet-stream',
+        undefined,
+        onUploadProgress
+      );
+      appendUploaded(msg, rid);
+    } catch {
+      Alert.alert(t('common.tip'), t('im.fileUploadFailed'));
+    } finally {
+      setSending(false);
+      setUploadProgress(0);
+    }
+  }, [ensureRoomId, setSending, setUploadProgress, appendUploaded, onUploadProgress, t]);
+
   const handleLocalFile = useCallback(() => {
     setFileSourceSheetVisible(false);
     setShowPanel(false);
@@ -162,43 +191,16 @@ export function useImRoomActions({
       setAndroidFilePickerVisible(true);
       return;
     }
-    // iOS：使用系统 DocumentPicker
-    setTimeout(async () => {
-      const rid = await ensureRoomId();
-      if (!rid) {
-        Alert.alert(t('common.tip'), t('im.imNotReadySendFirst'));
-        return;
-      }
-      try {
-        const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
-        if (result.canceled || !result.assets?.[0]) return;
-        const a = result.assets[0];
-        setSending(true);
-        setUploadProgress(0);
-        const msg = await uploadFile(
-          rid,
-          a.uri,
-          a.name || 'file',
-          a.mimeType || 'application/octet-stream',
-          undefined,
-          onUploadProgress
-        );
-        appendUploaded(msg, rid);
-      } catch {
-        Alert.alert(t('common.tip'), t('im.fileUploadFailed'));
-      } finally {
-        setSending(false);
-        setUploadProgress(0);
-      }
-    }, 300);
+    if (Platform.OS === 'ios') {
+      // iOS：等 ActionSheet 动画完成后再打开系统 DocumentPicker，避免冲突
+      setTimeout(() => pickFileViaDocumentPicker(), 300);
+      return;
+    }
+    // 鸿蒙等其他平台：直接使用系统 DocumentPicker（无 iOS ActionSheet 动画冲突）
+    pickFileViaDocumentPicker();
   }, [
     setShowPanel,
-    ensureRoomId,
-    setSending,
-    setUploadProgress,
-    appendUploaded,
-    onUploadProgress,
-    t,
+    pickFileViaDocumentPicker,
   ]);
 
   // Android 自定义文件选择器选中文件后的处理

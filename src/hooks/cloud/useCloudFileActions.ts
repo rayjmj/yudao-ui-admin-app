@@ -6,7 +6,7 @@ import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { isUnauthorizedError } from '@/src/services/api';
 import * as CloudFolder from '@/src/services/cloud/folder';
-import { deleteCloudFile, renameCloudFile, getCloudFileDownloadUrl, getCloudFileSignedUrl } from '@/src/services/cloud/file';
+import { deleteCloudFile, getCloudFileDownloadUrl, getCloudFileSignedUrl } from '@/src/services/cloud/file';
 import { downloadFileInApp } from '@/src/platform/cloudDownload';
 import { getFileIcon, isPreviewable } from '@/src/features/cloud/cloudUtils';
 import type { CloudFolderVO, CloudFileVO } from '@/src/services/cloud/types';
@@ -23,7 +23,7 @@ export function useCloudFileActions(
 ) {
   const { t } = useTranslation();
 
-  const handleDownloadFile = useCallback(async (f: CloudFileVO) => {
+  const doDownload = useCallback(async (f: CloudFileVO) => {
     const taskId = `dl-${f.id}-${++transfer.transferTaskIdRef.current}`;
     const newTask: TransferTask = { id: taskId, type: 'download', fileId: f.id, fileName: f.name, fileSize: f.size, status: 'downloading', progress: 0, addTime: Date.now(), creator: f.userName };
     transfer.setTransferTasks((prev) => [newTask, ...prev].slice(0, 50));
@@ -63,6 +63,30 @@ export function useCloudFileActions(
       Alert.alert(t('common.tip'), t('cloud.downloadFailedNetwork'));
     }
   }, [transfer, setTopTab, t]);
+
+  const handleDownloadFile = useCallback(async (f: CloudFileVO) => {
+    // 重复下载校验：检查是否已有相同 fileId 的任务
+    const existing = transfer.transferTasks.find((tt) => tt.fileId === f.id);
+    if (existing) {
+      if (existing.status === 'downloading' || existing.status === 'pending') {
+        // 正在下载中，直接跳到传输列表
+        setTopTab('transfer');
+        transfer.setTransferSubTab('download');
+        return;
+      }
+      if (existing.status === 'done') {
+        // 已下载完成，询问用户
+        return new Promise<void>((resolve) => {
+          Alert.alert(t('cloud.downloadExists'), t('cloud.downloadExistsHint'), [
+            { text: t('cloud.viewDownloaded'), onPress: () => { setTopTab('transfer'); transfer.setTransferSubTab('download'); resolve(); } },
+            { text: t('cloud.redownload'), onPress: () => { doDownload(f); resolve(); } },
+            { text: t('common.cancel'), style: 'cancel', onPress: () => resolve() },
+          ]);
+        });
+      }
+    }
+    doDownload(f);
+  }, [transfer, setTopTab, t, doDownload]);
 
   const handleDeleteFile = useCallback((f: CloudFileVO) => {
     Alert.alert(t('cloud.delete'), t('cloud.deleteConfirm', { name: f.name }), [

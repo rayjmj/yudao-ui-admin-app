@@ -32,40 +32,63 @@ export function TransferDetailModal({
   bottomInset,
 }: TransferDetailModalProps) {
   const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
+  // 每个按钮独立的 busy / progress 状态
+  const [openBusy, setOpenBusy] = useState(false);
+  const [openProgress, setOpenProgress] = useState<number | null>(null);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveProgress, setSaveProgress] = useState<number | null>(null);
 
   // 弹窗每次打开时重置状态
   useEffect(() => {
     if (visible) {
-      setBusy(false);
-      setProgress(null);
+      setOpenBusy(false);
+      setOpenProgress(null);
+      setSaveBusy(false);
+      setSaveProgress(null);
     }
   }, [visible]);
 
-  const onProgress = useCallback((pct: number) => setProgress(pct), []);
+  const onOpenProgress = useCallback((pct: number) => setOpenProgress(pct), []);
+  const onSaveProgress = useCallback((pct: number) => setSaveProgress(pct), []);
 
   if (!task) return null;
 
-  const doAction = async (action: (task: TransferTask, onProgress: (pct: number) => void) => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    setProgress(null);
+  const anyBusy = openBusy || saveBusy;
+
+  const handleOpen = async () => {
+    if (anyBusy) return;
+    setOpenBusy(true);
+    setOpenProgress(null);
     try {
-      await action(task, onProgress);
+      await onOpenWithThirdParty(task, onOpenProgress);
     } catch {
       // hook 内部已处理错误提示
     }
-    // 不在这里重置 busy/progress，弹窗关闭后 useEffect 会重置
+    // 不在这里重置，弹窗关闭后 useEffect 会重置
   };
 
-  const progressText = progress != null && progress < 100
-    ? `${t('cloud.downloadingFile')} ${progress}%`
-    : busy ? t('cloud.preparing') : null;
+  const handleSave = async () => {
+    if (anyBusy) return;
+    setSaveBusy(true);
+    setSaveProgress(null);
+    try {
+      await onSaveToAlbum(task, onSaveProgress);
+    } catch {
+      // hook 内部已处理错误提示
+    }
+  };
+
+  const openProgressText = openProgress != null && openProgress < 100
+    ? `${t('cloud.downloadingFile')} ${openProgress}%`
+    : openBusy ? t('cloud.preparing') : null;
+
+  const saveProgressText = saveProgress != null && saveProgress < 100
+    ? `${t('cloud.downloadingFile')} ${saveProgress}%`
+    : saveBusy ? t('cloud.preparing') : null;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={busy ? undefined : onClose}>
-      <Pressable style={cloudStyles.actionSheetOverlay} onPress={busy ? undefined : onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={anyBusy ? undefined : onClose}>
+      <Pressable style={cloudStyles.actionSheetOverlay} onPress={anyBusy ? undefined : onClose}>
         <Pressable style={[cloudStyles.actionSheetSheet, { paddingBottom: rpx(24) + bottomInset }]} onPress={(e) => e.stopPropagation()}>
           <View style={cloudStyles.uploadHandle} />
           <View style={cloudStyles.transferDetailInfo}>
@@ -93,17 +116,17 @@ export function TransferDetailModal({
 
           <View style={cloudStyles.actionSheetDivider} />
           <Pressable
-            style={[cloudStyles.transferDetailActionBtn, busy && { opacity: 0.5 }]}
-            onPress={() => doAction(onOpenWithThirdParty)}
-            disabled={busy}
+            style={[cloudStyles.transferDetailActionBtn, openBusy && { opacity: 0.5 }]}
+            onPress={handleOpen}
+            disabled={anyBusy}
           >
-            {busy && progressText ? (
+            {openBusy && openProgressText ? (
               <ActivityIndicator size="small" color="#1890ff" style={cloudStyles.actionSheetBtnIcon} />
             ) : (
               <IconFA name="external-link" size={rpx(36)} color="#333" style={cloudStyles.actionSheetBtnIcon} />
             )}
             <Text style={cloudStyles.actionSheetBtnText}>
-              {progressText ?? t('cloud.openWithThirdParty')}
+              {openProgressText ?? t('cloud.openWithThirdParty')}
             </Text>
           </Pressable>
 
@@ -111,17 +134,17 @@ export function TransferDetailModal({
             <>
               <View style={cloudStyles.actionSheetDivider} />
               <Pressable
-                style={[cloudStyles.transferDetailActionBtn, busy && { opacity: 0.5 }]}
-                onPress={() => doAction(onSaveToAlbum)}
-                disabled={busy}
+                style={[cloudStyles.transferDetailActionBtn, saveBusy && { opacity: 0.5 }]}
+                onPress={handleSave}
+                disabled={anyBusy}
               >
-                {busy && progressText ? (
+                {saveBusy && saveProgressText ? (
                   <ActivityIndicator size="small" color="#1890ff" style={cloudStyles.actionSheetBtnIcon} />
                 ) : (
                   <IconFA name="picture-o" size={rpx(36)} color="#333" style={cloudStyles.actionSheetBtnIcon} />
                 )}
                 <Text style={cloudStyles.actionSheetBtnText}>
-                  {progressText ?? t('cloud.saveToAlbum')}
+                  {saveProgressText ?? t('cloud.saveToAlbum')}
                 </Text>
               </Pressable>
             </>

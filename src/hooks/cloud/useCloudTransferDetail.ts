@@ -70,15 +70,10 @@ export function useCloudTransferDetail({ modals, setTransferTasks }: TransferDet
       return;
     }
     try {
-      let localPath: string;
-      if ((Platform as any).OS === 'harmony') {
-        localPath = getCloudFileDownloadUrl(task.fileId);
-      } else {
-        localPath = await ensureLocalFile(task, onProgress);
-        // 缓存路径（不影响当前操作，后台静默写入）
-        if (localPath !== task.localPath) {
-          cacheLocalPath(task.id, localPath);
-        }
+      // 统一流程：先确保文件在本地，再分享本地文件
+      const localPath = await ensureLocalFile(task, onProgress);
+      if (localPath !== task.localPath) {
+        cacheLocalPath(task.id, localPath);
       }
       // 先关弹窗，再弹分享面板（保证视图控制器切换完成）
       modals.closeTransferDetail();
@@ -98,24 +93,18 @@ export function useCloudTransferDetail({ modals, setTransferTasks }: TransferDet
       return;
     }
     try {
-      let localPath: string;
-      if ((Platform as any).OS === 'harmony') {
-        const url = getCloudFileDownloadUrl(task.fileId);
-        const { getToken, getTenantId } = await import('@/src/store/auth');
-        const { downloadFileInApp } = await import('@/src/platform/cloudDownload');
-        const result = await downloadFileInApp(url, task.fileName, getToken(), undefined, getTenantId());
-        if (!result.ok) throw new Error(result.error);
-        localPath = result.localUri;
-      } else {
-        localPath = await ensureLocalFile(task, onProgress);
-        if (localPath !== task.localPath) {
-          cacheLocalPath(task.id, localPath);
-        }
+      // 统一流程：JS 端下载到沙箱 → 原生保存到相册
+      // 鸿蒙原生 @ohos.net.http 可能无法访问开发机 IP，所以统一走 RN 网络层下载
+      const localPath = await ensureLocalFile(task, onProgress);
+      if (localPath !== task.localPath) {
+        cacheLocalPath(task.id, localPath);
       }
       const MediaLibrary = await import('expo-media-library');
-      const { status } = await MediaLibrary.requestPermissionsAsync();
-      if (status !== 'granted') {
-        throw new Error(t('cloud.albumPermissionDenied'));
+      if ((Platform as any).OS !== 'harmony') {
+        const { status } = await MediaLibrary.requestPermissionsAsync();
+        if (status !== 'granted') {
+          throw new Error(t('cloud.albumPermissionDenied'));
+        }
       }
       await MediaLibrary.createAssetAsync(localPath);
       modals.closeTransferDetail();

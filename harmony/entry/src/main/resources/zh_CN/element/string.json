@@ -15,6 +15,7 @@
     { "name": "meeting_tap_to_expand", "value": "点击展开" },
     { "name": "meeting_in_progress_title", "value": "会议进行中" },
     { "name": "meeting_end_call", "value": "结束通话" },
-    { "name": "float_window_reason", "value": "会议或通话时以小窗形式显示，方便您在使用其他应用时继续参与" }
+    { "name": "float_window_reason", "value": "会议或通话时以小窗形式显示，方便您在使用其他应用时继续参与" },
+    { "name": "write_imagevideo_reason", "value": "保存图片或视频到系统相册" }
   ]
 }

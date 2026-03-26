@@ -82,11 +82,21 @@ export function useCloudTransfer() {
           getTransferRecordMyPage({ pageNo: 1, pageSize: 50, type: 2 }),
         ]);
         if (cancelled) return;
+
+        // 从本地缓存读取 localPath（后端不存客户端本地路径）
+        const { dlKey } = getCacheKeys();
+        const cachedDl = await loadCache<TransferTask>(dlKey);
+        const localPathMap = new Map<number, string>();
+        for (const t of cachedDl) {
+          if (t.localPath && t.fileId) localPathMap.set(t.fileId, t.localPath);
+        }
+
         dlList = (dlRes?.list || []).map((r: any) => ({
           id: `db-dl-${r.id}`, dbId: r.id, type: 'download' as const,
           fileId: r.fileId || 0, fileName: r.fileName, fileSize: r.fileSize,
           status: r.status === 3 ? ('failed' as const) : ('done' as const),
           error: r.errorMsg, addTime: new Date(r.createTime).getTime(),
+          localPath: localPathMap.get(r.fileId || 0),
         }));
         ulList = (ulRes?.list || []).map((r: any) => ({
           id: `db-ul-${r.id}`, dbId: r.id,

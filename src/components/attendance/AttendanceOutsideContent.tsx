@@ -149,17 +149,21 @@ export function OutsideContent({
             onPress={onOutsideCheckIn}
             disabled={checking}
           >
-            <View style={attendanceStyles.bigBtnOuter}>
-              {checking ? (
-                <ActivityIndicator size="large" color="#fff" />
-              ) : (
-                <>
-                  <Text style={attendanceStyles.bigBtnLabel}>
-                    {t('attendance.outsideNth', { n: outsideCount + 1 })}
-                  </Text>
-                  <Text style={attendanceStyles.bigBtnTime}>{currentTime}</Text>
-                </>
-              )}
+            <View style={attendanceStyles.bigBtnGlow}>
+              <View style={attendanceStyles.bigBtnRing}>
+                <View style={attendanceStyles.bigBtnOuter}>
+                  {checking ? (
+                    <ActivityIndicator size="large" color="#fff" />
+                  ) : (
+                    <>
+                      <Text style={attendanceStyles.bigBtnLabel}>
+                        {t('attendance.outsideNth', { n: outsideCount + 1 })}
+                      </Text>
+                      <Text style={attendanceStyles.bigBtnTime}>{currentTime}</Text>
+                    </>
+                  )}
+                </View>
+              </View>
             </View>
           </Pressable>
         </Animated.View>

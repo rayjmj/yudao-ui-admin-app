@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 import { Theme, rpx } from '@/constants/theme';
 
 export const cloudTransferStyles = {
-  transferSection: { paddingHorizontal: rpx(32), paddingTop: rpx(24) },
+  transferSection: {},
   transferSectionEmpty: { flex: 1 },
   transferHint: { fontSize: rpx(24), color: Theme.textPlaceholder, marginTop: rpx(12) },
   transferClearBtn: { margin: rpx(32), paddingVertical: rpx(16), alignItems: 'center' as const },

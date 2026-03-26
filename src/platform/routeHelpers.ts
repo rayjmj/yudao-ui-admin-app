@@ -119,6 +119,14 @@ export function executeHarmonyPush(
     navigation.navigate('im-group-search-members', merged);
     return;
   }
+  if (path === '/im/cloud-file-picker') {
+    navigation.navigate('im-cloud-file-picker', merged);
+    return;
+  }
+  if (path === '/im/approval-picker') {
+    navigation.navigate('im-approval-picker', merged);
+    return;
+  }
   if (path === '/group/create') {
     navigation.navigate('group-create', merged);
     return;

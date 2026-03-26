@@ -70,9 +70,8 @@ export async function downloadFileInApp(
 export async function shareDownloadedFile(localUri: string): Promise<void> {
   try {
     if ((Platform.OS as string) === 'harmony') {
-      // 鸿蒙端：localUri 可能不是真实文件路径（shim 限制），
-      // 尝试通过 Share 分享 URL；若 Share 不可用则静默忽略
-      await Share.share({ message: localUri }).catch(() => {});
+      // 鸿蒙端：分享本地文件路径
+      await Share.share({ url: localUri }).catch(() => {});
     } else {
       await Share.share(
         Platform.OS === 'ios'

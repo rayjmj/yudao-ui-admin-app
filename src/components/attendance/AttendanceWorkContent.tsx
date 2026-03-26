@@ -107,18 +107,22 @@ export function WorkContent({
             onPress={onWorkCheckIn}
             disabled={isDone || checking}
           >
-            <View style={[attendanceStyles.bigBtnOuter, isDone && attendanceStyles.bigBtnOuterDone]}>
-              {checking ? (
-                <ActivityIndicator size="large" color="#fff" />
-              ) : (
-                <>
-                  <Text style={attendanceStyles.bigBtnLabel}>{actionLabel}</Text>
-                  <Text style={attendanceStyles.bigBtnTime}>{currentTime}</Text>
-                  {!!hintText && (
-                    <Text style={attendanceStyles.bigBtnHint}>{hintText}</Text>
+            <View style={[attendanceStyles.bigBtnGlow, isDone && attendanceStyles.bigBtnGlowDone]}>
+              <View style={[attendanceStyles.bigBtnRing, isDone && attendanceStyles.bigBtnRingDone]}>
+                <View style={[attendanceStyles.bigBtnOuter, isDone && attendanceStyles.bigBtnOuterDone]}>
+                  {checking ? (
+                    <ActivityIndicator size="large" color="#fff" />
+                  ) : (
+                    <>
+                      <Text style={attendanceStyles.bigBtnLabel}>{actionLabel}</Text>
+                      <Text style={attendanceStyles.bigBtnTime}>{currentTime}</Text>
+                      {!!hintText && (
+                        <Text style={attendanceStyles.bigBtnHint}>{hintText}</Text>
+                      )}
+                    </>
                   )}
-                </>
-              )}
+                </View>
+              </View>
             </View>
           </Pressable>
         </Animated.View>

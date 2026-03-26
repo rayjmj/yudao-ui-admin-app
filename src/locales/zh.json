@@ -1033,7 +1033,11 @@
     "previewFailedHint": "文档转换服务暂时不可用，请稍后重试或下载后查看",
     "convertingPreview": "正在转换文档，请稍候...",
     "officePreviewHint": "如无法在线预览，可下载后用其他应用打开",
-    "more": "更多"
+    "more": "更多",
+    "downloadExists": "文件已下载",
+    "downloadExistsHint": "该文件已存在下载记录，是否重新下载？",
+    "viewDownloaded": "查看已下载",
+    "redownload": "重新下载"
   },
   "login": {
     "accountLogin": "账号登录",

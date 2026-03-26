@@ -1033,7 +1033,11 @@
     "previewFailedHint": "ドキュメント変換サービスが一時的に利用できません。再試行するかダウンロードしてください。",
     "convertingPreview": "ドキュメントを変換中です。お待ちください...",
     "officePreviewHint": "オンラインプレビューができない場合は、ダウンロードして他のアプリで開いてください",
-    "more": "その他"
+    "more": "その他",
+    "downloadExists": "ダウンロード済み",
+    "downloadExistsHint": "このファイルは既にダウンロードされています。再ダウンロードしますか？",
+    "viewDownloaded": "ダウンロード済みを表示",
+    "redownload": "再ダウンロード"
   },
   "login": {
     "accountLogin": "アカウントログイン",
