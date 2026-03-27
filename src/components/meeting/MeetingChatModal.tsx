@@ -89,7 +89,7 @@ export function MeetingChatModal({
             </Pressable>
           </View>
           <FlatList
-            ref={chatListRef}
+            ref={chatListRef as React.RefObject<FlatList>}
             data={chatMessages}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={MeetingStyles.chatListContent}

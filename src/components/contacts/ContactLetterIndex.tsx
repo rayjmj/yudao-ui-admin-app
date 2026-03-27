@@ -30,7 +30,7 @@ export function ContactLetterIndex({
       onResponderMove={onLetterIndexTouch}
       onResponderRelease={onLetterIndexRelease}
     >
-      <View ref={letterBlockRef} onLayout={onLetterBlockLayout} style={contactsStyles.letterBlock}>
+      <View ref={letterBlockRef as React.RefObject<View>} onLayout={onLetterBlockLayout} style={contactsStyles.letterBlock}>
         {LETTERS.map((letter) => {
           const hasLetter = letterToSectionIdx[letter] !== undefined;
           const isActive = activeLetter === letter;

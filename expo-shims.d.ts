@@ -189,3 +189,116 @@ declare module '@fortawesome/fontawesome-svg-core' {
     icon: [number, number, string[], string, string | string[]];
   }
 }
+
+declare module 'expo-audio' {
+  export function useAudioPlayer(source: { uri: string }): {
+    play(): void;
+    pause(): void;
+    replace(source: { uri: string }): void;
+    seekTo(positionMs: number): void;
+    volume: number;
+  };
+  export function useAudioPlayerStatus(player: ReturnType<typeof useAudioPlayer>): {
+    isLoaded: boolean;
+    isPlaying: boolean;
+    didJustFinish: boolean;
+    currentTime: number;
+    duration: number;
+    positionMillis: number;
+    durationMillis: number;
+  };
+  export function useAudioRecorder(preset: unknown): {
+    record(): void;
+    stop(): void;
+    getUri(): string | null;
+    uri: string | null;
+  };
+  export function useAudioRecorderState(recorder: ReturnType<typeof useAudioRecorder>, interval?: number): {
+    isRecording: boolean;
+    durationMillis: number;
+  };
+  export const RecordingPresets: Record<string, unknown>;
+  export function setAudioModeAsync(mode: Record<string, unknown>): Promise<void>;
+  export function requestRecordingPermissionsAsync(): Promise<{ status: string; granted: boolean }>;
+}
+
+declare module 'expo-router' {
+  export function useRouter(): {
+    push(href: string | { pathname: string; params?: Record<string, unknown> }): void;
+    replace(href: string | { pathname: string; params?: Record<string, unknown> }): void;
+    back(): void;
+    canGoBack(): boolean;
+    navigate(href: string | { pathname: string; params?: Record<string, unknown> }): void;
+  };
+  export function useLocalSearchParams<T = Record<string, string>>(): T;
+  export const router: ReturnType<typeof useRouter>;
+  export function Link(props: unknown): unknown;
+  export function Stack(props: unknown): unknown;
+}
+
+declare module 'expo-linking' {
+  export function openURL(url: string): Promise<void>;
+  export function createURL(path: string, params?: Record<string, unknown>): string;
+  export function canOpenURL(url: string): Promise<boolean>;
+  export function getInitialURL(): Promise<string | null>;
+  export function addEventListener(type: string, handler: (event: { url: string }) => void): { remove(): void };
+}
+
+declare module 'expo-notifications' {
+  export type NotificationContent = {
+    title?: string | null;
+    body?: string | null;
+    data?: Record<string, unknown>;
+  };
+  export type Notification = {
+    request: { content: NotificationContent; identifier: string };
+    date: number;
+  };
+  export type NotificationResponse = {
+    notification: Notification;
+    actionIdentifier: string;
+  };
+  export function getPermissionsAsync(): Promise<{ status: string; granted: boolean }>;
+  export function requestPermissionsAsync(): Promise<{ status: string; granted: boolean }>;
+  export function getExpoPushTokenAsync(options?: { projectId?: string }): Promise<{ data: string }>;
+  export function setNotificationHandler(handler: {
+    handleNotification: (notification: Notification) => Promise<{ shouldShowAlert: boolean; shouldPlaySound: boolean; shouldSetBadge: boolean }>;
+  }): void;
+  export function addNotificationResponseReceivedListener(
+    handler: (response: NotificationResponse) => void
+  ): { remove(): void };
+  export function addNotificationReceivedListener(
+    handler: (notification: Notification) => void
+  ): { remove(): void };
+}
+
+declare module 'expo-sqlite' {
+  export interface SQLiteDatabase {
+    execAsync(sql: string): Promise<void>;
+    runAsync(sql: string, params?: unknown[]): Promise<{ lastInsertRowId: number; changes: number }>;
+    getFirstAsync<T = unknown>(sql: string, params?: unknown[]): Promise<T | null>;
+    getAllAsync<T = unknown>(sql: string, params?: unknown[]): Promise<T[]>;
+    closeAsync(): Promise<void>;
+    withTransactionAsync(fn: () => Promise<void>): Promise<void>;
+  }
+  export function openDatabaseAsync(name: string): Promise<SQLiteDatabase>;
+}
+
+declare module 'expo-file-system' {
+  export const documentDirectory: string | null;
+  export const cacheDirectory: string | null;
+  export function getInfoAsync(uri: string): Promise<{ exists: boolean; size?: number; isDirectory?: boolean; uri?: string }>;
+  export function downloadAsync(uri: string, fileUri: string, options?: Record<string, unknown>): Promise<{ uri: string; status: number; headers: Record<string, string> }>;
+  export function makeDirectoryAsync(uri: string, options?: { intermediates?: boolean }): Promise<void>;
+  export function createDownloadResumable(
+    uri: string,
+    fileUri: string,
+    options?: Record<string, unknown>,
+    callback?: (progress: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => void,
+    resumeData?: string
+  ): { downloadAsync(): Promise<{ uri: string } | undefined>; pauseAsync(): Promise<unknown>; resumeAsync(): Promise<{ uri: string } | undefined> };
+}
+
+declare module 'expo-file-system/legacy' {
+  export * from 'expo-file-system';
+}

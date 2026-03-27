@@ -72,7 +72,7 @@ export function ImRoomInputBar({
         </Pressable>
       ) : (
         <SafeTextInput
-          ref={inputRef}
+          ref={inputRef as React.RefObject<TextInput>}
           style={s.textInput}
           placeholder={t('im.inputPlaceholder')}
           placeholderTextColor="#bbb"

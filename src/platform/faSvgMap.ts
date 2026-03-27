@@ -2,7 +2,7 @@
  * FontAwesome 4 图标名 → FontAwesome 6 SVG 映射，供鸿蒙端使用 react-native-svg 渲染。
  * 与 iOS/Android 的 @expo/vector-icons FontAwesome 视觉一致。
  */
-// eslint-disable-next-line import/no-unresolved
+/* eslint-disable import/no-unresolved */
 import {
   faChartBar,
   faClipboard,
@@ -37,7 +37,6 @@ import {
   faLink,
   faImage,
 } from '@fortawesome/free-solid-svg-icons';
-// eslint-disable-next-line import/no-unresolved
 import {
   faComment,
   faUser,
@@ -53,7 +52,6 @@ import {
   faChartBar as faChartBarO,
   faSquare as faSquareO,
 } from '@fortawesome/free-regular-svg-icons';
-// eslint-disable-next-line import/no-unresolved
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 
 export const FA_SVG_MAP: Record<string, IconDefinition> = {

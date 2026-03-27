@@ -86,7 +86,7 @@ export function ImRoomMessageList<T extends RcMessage>({
         </TouchableOpacity>
       )}
       <FlatList
-        ref={flatListRef}
+        ref={flatListRef as React.RefObject<FlatList>}
         style={s.flatList}
         inverted
         data={messages}

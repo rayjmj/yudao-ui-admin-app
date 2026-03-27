@@ -206,7 +206,7 @@ export function ForwardInputStep({
           </Pressable>
         )}
         <SafeTextInput
-          ref={extraInputRef}
+          ref={extraInputRef as React.RefObject<TextInput>}
           style={s.sendMessageInput}
           placeholder={t('im.sendMessagePlaceholder')}
           placeholderTextColor={Theme.textPlaceholder}
