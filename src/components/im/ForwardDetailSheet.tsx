@@ -2,10 +2,9 @@
  * 转发页：消息预览弹窗 — 详情列表
  */
 import React from 'react';
-import { View, Text, ScrollView, Image, Pressable } from 'react-native';
+import { View, Text, ScrollView, Image, Pressable , useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { IconIon } from '@/src/platform/IconIon';
-import { useWindowDimensions } from 'react-native';
 import { forwardStyles as s } from './ForwardStyles';
 import { DETAIL_AVATAR_COLORS } from '@/src/features/im/forwardConstants';
 import type { ForwardPayload } from '@/src/utils/imForwardPayload';

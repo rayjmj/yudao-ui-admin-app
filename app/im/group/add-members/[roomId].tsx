@@ -76,7 +76,7 @@ export default function AddGroupMembersScreen() {
         loadPostsMap(),
       ]);
       setPostMap(posts);
-      const rawMembers = (membersRes?.members as Array<{ username?: string; name?: string }>) ?? [];
+      const rawMembers = (membersRes?.members as { username?: string; name?: string }[]) ?? [];
       const ids = new Set<number>();
       rawMembers.forEach((m) => {
         const u = m.username || m.name || '';

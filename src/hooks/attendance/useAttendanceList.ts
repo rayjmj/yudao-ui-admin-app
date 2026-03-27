@@ -17,8 +17,7 @@ import {
   haversineDistance,
   type LocationInfo,
 } from '@/src/services/attendance/location';
-import { nowHHMMSS } from '@/src/features/attendance/attendanceUtils';
-import { isCoordString } from '@/src/features/attendance/attendanceUtils';
+import { nowHHMMSS , isCoordString } from '@/src/features/attendance/attendanceUtils';
 
 export function useAttendanceList() {
   const { t } = useTranslation();

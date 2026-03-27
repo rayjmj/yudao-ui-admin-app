@@ -53,7 +53,7 @@ export function syncHydrateLastMsgMapFromMemory(
       let text = customMsgPreview(fm.t as string | undefined, t);
       if (!text) text = ((fm.msg ?? fm.message ?? fm.text ?? '') as string).trim();
       if (!text) {
-        const atts = fm.attachments as Array<Record<string, unknown>> | undefined;
+        const atts = fm.attachments as Record<string, unknown>[] | undefined;
         if (Array.isArray(atts) && atts.length > 0) {
           const a = atts[0];
           if (a?.image_url || a?.image_type) text = t('im.imageLabel');
@@ -83,7 +83,7 @@ export async function getEffectiveLastMessagePreview(
     let text = customMsgPreview(fm.t as string | undefined, t);
     if (!text) text = ((fm.msg ?? fm.message ?? fm.text ?? '') as string).trim();
     if (!text) {
-      const atts = fm.attachments as Array<Record<string, unknown>> | undefined;
+      const atts = fm.attachments as Record<string, unknown>[] | undefined;
       if (Array.isArray(atts) && atts.length > 0) {
         const a = atts[0];
         if (a?.image_url || a?.image_type) text = t('im.imageLabel');

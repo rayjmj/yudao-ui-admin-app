@@ -2,14 +2,13 @@
  * 汇报详情 — 内容展示 + 接收人已读状态 + 评论区
  */
 import React from 'react';
-import { View, Text, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { View, Text, ScrollView, KeyboardAvoidingView, Platform, Alert , ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { ReportStackHeader } from '@/components/ReportStackHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { ReportTheme } from '@/constants/theme';
-import { ActivityIndicator } from 'react-native';
 import { useReportDetail } from '@/src/hooks/report/useReportDetail';
 import { ReportDetailHeader } from '@/src/components/report/ReportDetailHeader';
 import { ReportDetailContent } from '@/src/components/report/ReportDetailContent';

@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { ACCENT } from '@/src/features/contacts';
-import { contactsStyles } from '@/src/features/contacts';
+import { ACCENT , contactsStyles } from '@/src/features/contacts';
 
 export function ContactsLoadingView() {
   return (

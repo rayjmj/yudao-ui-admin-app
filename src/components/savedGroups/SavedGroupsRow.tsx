@@ -7,7 +7,7 @@ import { savedGroupsStyles } from '@/src/features/savedGroups/savedGroupsStyles'
 
 interface SavedGroupsRowProps {
   displayName: string;
-  avatarList?: Array<{ uri?: string; letter: string }>;
+  avatarList?: { uri?: string; letter: string }[];
   onPress: () => void;
 }
 

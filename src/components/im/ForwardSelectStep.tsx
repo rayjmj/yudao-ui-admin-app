@@ -7,11 +7,10 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconFA } from '@/src/platform/IconFA';
 import SafeTextInput from '@/src/platform/SafeTextInput';
-import { Theme } from '@/constants/theme';
+import { Theme , rpx } from '@/constants/theme';
 import { forwardStyles as s } from './ForwardStyles';
 import { getPostName } from '@/src/features/im/forwardUtils';
 import type { SystemUserVO } from '@/src/services/systemUser';
-import { rpx } from '@/constants/theme';
 
 export interface ForwardSelectStepProps {
   filtered: SystemUserVO[];

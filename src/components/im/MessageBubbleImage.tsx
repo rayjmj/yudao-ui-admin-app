@@ -8,7 +8,7 @@ import type { RcMessage } from '@/src/services/im/rocketChat';
 
 export type MessageBubbleImageProps = {
   item: RcMessage;
-  imageAtts: Array<{ image_url?: string }>;
+  imageAtts: { image_url?: string }[];
   hasText: boolean;
   getRcImageSource: (path?: string) => { uri: string } | undefined;
   getRcFileUrl: (path?: string) => string;

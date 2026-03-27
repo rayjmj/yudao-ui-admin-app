@@ -3,9 +3,8 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getErrorMessage } from '@/src/utils/logger';
-import { View, Text, Pressable, StyleSheet, FlatList, Alert } from 'react-native';
+import { View, Text, Pressable, StyleSheet, FlatList, Alert , Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Platform } from 'react-native';
 import { Snackbar } from 'react-native-paper';
 import { IconIon } from '@/src/platform/IconIon';
 import { saveToMyCloud } from '@/src/platform/meetingChatFile';

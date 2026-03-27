@@ -74,7 +74,7 @@ export interface UseImRoomMessageActionsResult {
     e?: { nativeEvent?: { pageX?: number; pageY?: number; locationX?: number; locationY?: number } }
   ) => void;
   viewableIndicesRef: React.MutableRefObject<Set<number>>;
-  onViewableItemsChanged: (info: { viewableItems: Array<{ index: number | null }> }) => void;
+  onViewableItemsChanged: (info: { viewableItems: { index: number | null }[] }) => void;
   viewabilityConfigRef: React.MutableRefObject<{ itemVisiblePercentThreshold: number }>;
 }
 
@@ -209,7 +209,7 @@ export function useImRoomMessageActions({
   trimSelectionRef.current = trimSelectionToVisibleRange;
 
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: Array<{ index: number | null }> }) => {
+    ({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
       viewableIndicesRef.current = new Set(
         viewableItems.map((v) => v.index).filter((i): i is number => i != null)
       );

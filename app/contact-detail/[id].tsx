@@ -7,8 +7,7 @@
 import React from 'react';
 import { View, Text, Image, ScrollView, ActivityIndicator, Pressable } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { rpx } from '@/constants/theme';
-import { Theme } from '@/constants/theme';
+import { rpx , Theme } from '@/constants/theme';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Text } from 'react-native';
-import { LETTERS } from '@/src/features/contacts';
-import { contactsStyles } from '@/src/features/contacts';
+import { LETTERS , contactsStyles } from '@/src/features/contacts';
 
 type ContactLetterIndexProps = {
   letterBlockRef: React.RefObject<View | null>;

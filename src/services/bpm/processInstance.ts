@@ -80,7 +80,7 @@ export type ApprovalDetailActivityNode = {
   endTime?: string;
   /** 候选人策略，35=发起人自选，参见 BpmTaskCandidateStrategyEnum */
   candidateStrategy?: number;
-  tasks?: Array<{ id: number; assigneeUser?: { nickname: string }; status: number; reason?: string }>;
+  tasks?: { id: number; assigneeUser?: { nickname: string }; status: number; reason?: string }[];
 };
 
 export type ApprovalDetail = {
@@ -113,7 +113,7 @@ export type ApprovalDetail = {
      */
     buttonsSetting?:
       | Record<string, { enabled?: boolean; label?: string; displayName?: string; enable?: boolean }>
-      | Array<{ key: string; enabled?: boolean; label?: string }>;
+      | { key: string; enabled?: boolean; label?: string }[];
   };
 };
 

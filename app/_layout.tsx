@@ -2,6 +2,43 @@ import '@/src/suppressKeepAwakeError';
 
 import { LogBox, Platform, View } from 'react-native';
 import * as Sentry from '@sentry/react-native';
+import { initI18n, getSavedLocale } from '@/src/i18n';
+import i18n from 'i18next';
+import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { PaperProvider } from 'react-native-paper';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@/src/services/queryClient';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect, useState } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
+import 'react-native-reanimated';
+
+import { useColorScheme } from '@/components/useColorScheme';
+import { clearRcTokenCache } from '@/src/services/im/rocketChat';
+import { clearImCache } from '@/src/services/im/imCache';
+import { localDb } from '@/src/services/localDb';
+import { warmupMemoryCache } from '@/src/services/im/syncService';
+import { initAuthFromStorage, isLoggedIn, subscribeAuth, earlyAuthPromise } from '@/src/store/auth';
+import { clearUserProfile, initUserProfileFromStorage } from '@/src/store/userProfile';
+import {
+  addAliyunNotificationOpenListener,
+  addNotificationResponseListener,
+} from '@/src/utils/notificationSetup';
+import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/utils/initPermissions';
+import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
+import { MeetingProvider } from '@/src/contexts/MeetingContext';
+import { IncomingCallProvider } from '@/src/contexts/IncomingCallContext';
+import { MeetingFloatingOverlay } from '@/src/components/MeetingFloatingOverlay';
+import { MeetingConflictOverlay } from '@/src/components/MeetingConflictOverlay';
+import { SessionKickedListener } from '@/src/components/SessionKickedListener';
+import { startSessionMonitor, stopSessionMonitor } from '@/src/utils/sessionMonitor';
+import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
+import { HarmonyWebViewPreloader } from '@/src/components/HarmonyWebViewPreloader';
+import { ErrorBoundary as AppErrorBoundary } from '@/src/components/ErrorBoundary';
+import { logger } from '@/src/utils/logger';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 // Initialize Sentry for crash reporting (no-op if DSN not configured)
 const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN || '';
@@ -38,45 +75,8 @@ if ((Platform.OS as string) !== 'harmony') {
     // 未安装 @livekit/react-native 或开发环境未 link 时忽略
   }
 }
-import { initI18n, getSavedLocale } from '@/src/i18n';
-import i18n from 'i18next';
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { PaperProvider } from 'react-native-paper';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient } from '@/src/services/queryClient';
 
 initI18n();
-import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
-import 'react-native-reanimated';
-
-import { useColorScheme } from '@/components/useColorScheme';
-import { clearRcTokenCache } from '@/src/services/im/rocketChat';
-import { clearImCache } from '@/src/services/im/imCache';
-import { localDb } from '@/src/services/localDb';
-import { warmupMemoryCache } from '@/src/services/im/syncService';
-import { initAuthFromStorage, isLoggedIn, subscribeAuth, earlyAuthPromise } from '@/src/store/auth';
-import { clearUserProfile, initUserProfileFromStorage } from '@/src/store/userProfile';
-import {
-  addAliyunNotificationOpenListener,
-  addNotificationResponseListener,
-} from '@/src/utils/notificationSetup';
-import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/utils/initPermissions';
-import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
-import { MeetingProvider } from '@/src/contexts/MeetingContext';
-import { IncomingCallProvider } from '@/src/contexts/IncomingCallContext';
-import { MeetingFloatingOverlay } from '@/src/components/MeetingFloatingOverlay';
-import { MeetingConflictOverlay } from '@/src/components/MeetingConflictOverlay';
-import { SessionKickedListener } from '@/src/components/SessionKickedListener';
-import { startSessionMonitor, stopSessionMonitor } from '@/src/utils/sessionMonitor';
-import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
-import { HarmonyWebViewPreloader } from '@/src/components/HarmonyWebViewPreloader';
-import { ErrorBoundary as AppErrorBoundary } from '@/src/components/ErrorBoundary';
-import { logger } from '@/src/utils/logger';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 initI18n();
 

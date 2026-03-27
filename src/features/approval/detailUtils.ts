@@ -80,7 +80,7 @@ function isBackendButtonsFormat(buttonsSetting: Record<string, unknown>): boolea
 export function buildMoreOperationItems(
   buttonsSetting: NonNullable<ApprovalDetail['todoTask']>['buttonsSetting'],
   getLabel: (labelKey: string) => string
-): Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> {
+): { key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }[] {
   const defaultLabel = (key: keyof typeof MORE_OPERATION_DEFAULTS) =>
     getLabel(MORE_OPERATION_DEFAULTS[key].labelKey);
   if (!buttonsSetting) {
@@ -101,7 +101,7 @@ export function buildMoreOperationItems(
       .filter((x): x is NonNullable<typeof x> => x != null);
   }
   if (isBackendButtonsFormat(buttonsSetting as Record<string, unknown>)) {
-    const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> = [];
+    const out: { key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }[] = [];
     for (const idStr of Object.keys(buttonsSetting).sort((a, b) => Number(a) - Number(b))) {
       const id = Number(idStr);
       const appKey = BACKEND_BUTTON_ID_TO_APP_KEY[id];
@@ -124,7 +124,7 @@ export function buildMoreOperationItems(
           icon: MORE_OPERATION_DEFAULTS[key].icon,
         }));
   }
-  const out: Array<{ key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }> = [];
+  const out: { key: keyof typeof MORE_OPERATION_DEFAULTS; label: string; icon: string }[] = [];
   for (const key of MORE_OPERATION_ORDER) {
     const conf = buttonsSetting[key] as { enabled?: boolean; label?: string } | undefined;
     if (conf && conf.enabled === false) continue;
@@ -166,8 +166,8 @@ function formatFormValue(val: unknown): string {
 export function getDisplayFormItems(
   formVariables: Record<string, unknown>,
   getLabel: (i18nKey: string) => string
-): Array<{ label: string; value: string; key: string }> {
-  const items: Array<{ label: string; value: string; key: string }> = [];
+): { label: string; value: string; key: string }[] {
+  const items: { label: string; value: string; key: string }[] = [];
   const seen = new Set<string>();
   for (const key of FORM_FIELD_ORDER) {
     if (seen.has(key)) continue;

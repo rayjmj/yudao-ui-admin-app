@@ -16,7 +16,7 @@ export interface MessageListItemProps {
   preview: { text: string; isDraft: boolean };
   displayName: string;
   avatarUri?: string;
-  groupAvatarSlots?: Array<{ uri?: string; letter: string }>;
+  groupAvatarSlots?: { uri?: string; letter: string }[];
   timeStr: string;
   isPinned?: boolean;
   isMuted?: boolean;
@@ -27,8 +27,8 @@ export interface MessageListItemProps {
 }
 
 function slotsEqual(
-  a: Array<{ uri?: string; letter: string }> | undefined,
-  b: Array<{ uri?: string; letter: string }> | undefined
+  a: { uri?: string; letter: string }[] | undefined,
+  b: { uri?: string; letter: string }[] | undefined
 ): boolean {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;

@@ -18,7 +18,7 @@ export function useSavedGroupsList() {
   const [list, setList] = useState<RcSubscription[]>([]);
   const [groupDisplayNames, setGroupDisplayNames] = useState<Record<string, string>>({});
   const [groupAvatarListMap, setGroupAvatarListMap] = useState<
-    Record<string, Array<{ uri?: string; letter: string }>>
+    Record<string, { uri?: string; letter: string }[]>
   >({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -89,8 +89,8 @@ export function useSavedGroupsList() {
     loadingAvatarRidsRef.current.add(rid);
     getGroupMembers(rid, roomType)
       .then((res) => {
-        const members = (res?.members as Array<{ username?: string; name?: string }>) ?? [];
-        const avatarList: Array<{ uri?: string; letter: string }> = [];
+        const members = (res?.members as { username?: string; name?: string }[]) ?? [];
+        const avatarList: { uri?: string; letter: string }[] = [];
         for (let i = 0; i < Math.min(9, members.length); i++) {
           const m = members[i];
           const username = m?.username ?? m?.name ?? '';
@@ -121,7 +121,7 @@ export function useSavedGroupsList() {
   loadGroupAvatarLazyRef.current = loadGroupAvatarLazy;
 
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: Array<{ item: RcSubscription }> }) => {
+    ({ viewableItems }: { viewableItems: { item: RcSubscription }[] }) => {
       viewableItems.forEach(({ item }) => {
         if (item.rid && (item.t === 'p' || item.t === 'c')) {
           loadGroupAvatarLazyRef.current(item.rid, item.t as 'p' | 'c');

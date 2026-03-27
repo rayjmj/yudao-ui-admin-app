@@ -69,7 +69,7 @@ export default function GroupSearchMembersScreen() {
     setLoading(true);
     getGroupMembers(roomId)
       .then((res) => {
-        const raw = (res?.members as Array<{ _id?: string; username?: string; name?: string }>) ?? [];
+        const raw = (res?.members as { _id?: string; username?: string; name?: string }[]) ?? [];
         setMembers(raw.map((m) => ({ _id: m._id ?? '', username: m.username, name: m.name })));
       })
       .catch(() => setMembers([]))

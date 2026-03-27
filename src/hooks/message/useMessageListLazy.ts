@@ -22,7 +22,7 @@ import { getDeletedMsgIds } from '@/src/utils/imDeletedMessages';
 
 type LastMsgMap = Record<string, { msg: string; ts?: string }>;
 type DraftMap = Record<string, string>;
-type AvatarList = Array<{ uri?: string; letter: string }>;
+type AvatarList = { uri?: string; letter: string }[];
 
 export function useMessageListLazy(opts: {
   t: (key: string) => string;
@@ -72,7 +72,7 @@ export function useMessageListLazy(opts: {
               let text = customMsgPreview(fm.t as string | undefined, t);
               if (!text) text = ((fm.msg ?? fm.message ?? fm.text ?? '') as string).trim();
               if (!text) {
-                const atts = fm.attachments as Array<Record<string, unknown>> | undefined;
+                const atts = fm.attachments as Record<string, unknown>[] | undefined;
                 if (Array.isArray(atts) && atts.length > 0) {
                   const a = atts[0];
                   if (a?.image_url || a?.image_type) text = t('im.imageLabel');
@@ -124,7 +124,7 @@ export function useMessageListLazy(opts: {
       loadingAvatarRidsRef.current.add(rid);
       getGroupMembers(rid, roomType)
         .then((res) => {
-          const members = (res?.members as Array<{ username?: string; name?: string }>) ?? [];
+          const members = (res?.members as { username?: string; name?: string }[]) ?? [];
           const avatarList: AvatarList = [];
           for (let i = 0; i < Math.min(9, members.length); i++) {
             const m = members[i];
@@ -159,7 +159,7 @@ export function useMessageListLazy(opts: {
   );
 
   const onViewableItemsChangedRef = useRef(
-    ({ viewableItems }: { viewableItems: Array<{ item: RcSubscription }> }) => {
+    ({ viewableItems }: { viewableItems: { item: RcSubscription }[] }) => {
       viewableItems.forEach(({ item }) => {
         if ((item.t === 'p' || item.t === 'c') && item.rid) {
           loadGroupAvatarLazy(item.rid, item.t as 'p' | 'c');
@@ -172,7 +172,7 @@ export function useMessageListLazy(opts: {
   onViewableItemsChangedRef.current = ({
     viewableItems,
   }: {
-    viewableItems: Array<{ item: RcSubscription }>;
+    viewableItems: { item: RcSubscription }[];
   }) => {
     viewableItems.forEach(({ item }) => {
       if ((item.t === 'p' || item.t === 'c') && item.rid) {
@@ -184,7 +184,7 @@ export function useMessageListLazy(opts: {
   };
 
   const onViewableItemsChanged = useCallback(
-    (info: { viewableItems: Array<{ item: RcSubscription }> }) => {
+    (info: { viewableItems: { item: RcSubscription }[] }) => {
       onViewableItemsChangedRef.current(info);
     },
     []

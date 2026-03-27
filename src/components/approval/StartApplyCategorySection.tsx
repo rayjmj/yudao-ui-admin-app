@@ -5,8 +5,7 @@ import { useAppRouter } from '@/src/platform/useAppRouter';
 import type { ProcessDefinitionItem } from '@/src/services/bpm/definition';
 import { getDefinitionStyle } from '@/src/features/approval/approvalConstants';
 import type { GroupedDefinition } from '@/src/hooks/approval';
-import { rpx } from '@/constants/theme';
-import { Theme, ApprovalTheme } from '@/constants/theme';
+import { rpx , Theme, ApprovalTheme } from '@/constants/theme';
 
 type Props = {
   grouped: GroupedDefinition[];

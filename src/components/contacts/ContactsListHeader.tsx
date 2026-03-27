@@ -2,8 +2,7 @@ import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { IconFA } from '@/src/platform/IconFA';
 import { rpx } from '@/constants/theme';
-import { ACCENT } from '@/src/features/contacts';
-import { contactsStyles } from '@/src/features/contacts';
+import { ACCENT , contactsStyles } from '@/src/features/contacts';
 
 type ContactsListHeaderProps = {
   t: (key: string) => string;

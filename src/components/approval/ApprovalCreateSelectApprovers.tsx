@@ -2,8 +2,7 @@ import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
-import { rpx } from '@/constants/theme';
-import { Theme } from '@/constants/theme';
+import { rpx , Theme } from '@/constants/theme';
 import type { ApprovalDetailActivityNode } from '@/src/services/bpm/processInstance';
 import { approvalCreateStyles as styles } from '@/src/features/approval/createStyles';
 

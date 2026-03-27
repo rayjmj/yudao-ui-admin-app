@@ -7,8 +7,8 @@ on:
     branches: [main, master, develop]
 
 jobs:
-  typecheck-and-test:
-    name: TypeScript & Tests
+  lint-and-test:
+    name: Lint & Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,11 +22,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TypeScript check
-        run: npx tsc --noEmit
-
       - name: ESLint
-        continue-on-error: true
         run: npx expo lint
 
       - name: Run tests

@@ -4,11 +4,11 @@
  */
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 let navigationRef: NavigationContainerRefWithCurrent<any> | null = null;
 
 export function setHarmonyNavigationRef(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   ref: NavigationContainerRefWithCurrent<any> | null
 ): void {
   navigationRef = ref;
@@ -34,7 +34,7 @@ export function navigateFromNotificationExtras(extras: Record<string, unknown>):
   const announcementId = extras?.announcementId as string | undefined;
   const newsId = extras?.newsId as string | undefined;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   const go = (screen: string, params?: object) => (nav as any).navigate(screen, params);
 
   if (rid) {

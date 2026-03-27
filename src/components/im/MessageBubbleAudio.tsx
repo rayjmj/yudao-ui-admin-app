@@ -8,7 +8,7 @@ import type { RcMessage } from '@/src/services/im/rocketChat';
 
 export type MessageBubbleAudioProps = {
   item: RcMessage;
-  audioAtts: Array<{ audio_url?: string; description?: string }>;
+  audioAtts: { audio_url?: string; description?: string }[];
   hasText: boolean;
   imageAttsLength: number;
   self: boolean;

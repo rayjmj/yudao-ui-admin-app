@@ -32,14 +32,7 @@ import {
   getRoomMessagesMemory,
 } from '@/src/services/im/imCache';
 import { prefetchRoomHistories } from '@/src/services/im/prefetchRoomHistories';
-import { customMsgPreview } from '@/src/features/message/messageUtils';
-import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
-import {
-  IM_HIDDEN_RIDS_KEY,
-  MIN_LOAD_INTERVAL_MS,
-  LOAD_RETRY_DELAYS_MS,
-} from '@/src/features/message/messageConstants';
-import {
+import { customMsgPreview ,
   isSubscriptionSame,
   isLastMessageMapEqual,
   isRoomSettingsMapEqual,
@@ -52,6 +45,12 @@ import {
   normalizeRoomSettings,
   sortSubscriptionsByLastActivity,
 } from '@/src/features/message/messageUtils';
+import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
+import {
+  IM_HIDDEN_RIDS_KEY,
+  MIN_LOAD_INTERVAL_MS,
+  LOAD_RETRY_DELAYS_MS,
+} from '@/src/features/message/messageConstants';
 import {
   loadNotifyData,
   getEffectiveLastMessagePreview,
@@ -119,7 +118,7 @@ function supplementEmptyPreviews(
           let text = customMsgPreview(fm.t as string | undefined, t);
           if (!text) text = ((fm.msg ?? fm.message ?? fm.text ?? '') as string).trim();
           if (!text) {
-            const atts = fm.attachments as Array<Record<string, unknown>> | undefined;
+            const atts = fm.attachments as Record<string, unknown>[] | undefined;
             if (Array.isArray(atts) && atts.length > 0) {
               const a = atts[0];
               if (a?.image_url || a?.image_type) text = t('im.imageLabel');
@@ -210,7 +209,7 @@ function refreshPreviewsFromMemory(
       let text = customMsgPreview(fm.t as string | undefined, t);
       if (!text) text = ((fm.msg ?? fm.message ?? fm.text ?? '') as string).trim();
       if (!text) {
-        const atts = fm.attachments as Array<Record<string, unknown>> | undefined;
+        const atts = fm.attachments as Record<string, unknown>[] | undefined;
         if (Array.isArray(atts) && atts.length > 0) {
           const a = atts[0];
           if (a?.image_url || a?.image_type) text = t('im.imageLabel');
@@ -278,7 +277,7 @@ export function useMessageList(t: (key: string) => string) {
   const [groupDisplayNames, setGroupDisplayNames] = useState<Record<string, string>>({});
   const [lastMessageMap, setLastMessageMap] = useState<Record<string, LastMsgEntry>>({});
   const [groupAvatarListMap, setGroupAvatarListMap] = useState<
-    Record<string, Array<{ uri?: string; letter: string }>>
+    Record<string, { uri?: string; letter: string }[]>
   >({});
   const [roomSettingsMap, setRoomSettingsMap] = useState<
     Record<string, { mute?: boolean; pin?: boolean }>

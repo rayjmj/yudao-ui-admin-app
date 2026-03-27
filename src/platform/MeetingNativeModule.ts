@@ -129,7 +129,7 @@ export const MeetingNative = {
     }
     return new Promise((resolve, reject) => {
       try {
-        HarmonyModule.openMeeting(params as Record<string, Object>, (err) => {
+        HarmonyModule.openMeeting(params as Record<string, object>, (err) => {
           if (err) reject(new Error(err));
           else resolve();
         });

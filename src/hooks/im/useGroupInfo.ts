@@ -68,7 +68,7 @@ export function useGroupInfo(roomId: string | undefined, initialName?: string) {
         getGroupAnnouncement(roomId),
       ]);
       if (namesRes[roomId]) setDisplayName(namesRes[roomId]);
-      const rawMembers = (membersRes?.members as Array<{ _id?: string; username?: string; name?: string }>) ?? [];
+      const rawMembers = (membersRes?.members as { _id?: string; username?: string; name?: string }[]) ?? [];
       setMembers(rawMembers.map((m) => ({ _id: m._id ?? '', username: m.username, name: m.name })));
       const creatorId = groupInfo?.createdByUserId;
       if (creatorId != null && token?.userId != null) {

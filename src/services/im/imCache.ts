@@ -91,12 +91,12 @@ export async function setCachedLastMsg(map: Record<string, { msg: string; ts?: s
   await setCached('last_msg', map);
 }
 
-export async function getCachedGroupAvatars(): Promise<Record<string, Array<{ uri?: string; letter: string }>> | null> {
-  return getCached<Record<string, Array<{ uri?: string; letter: string }>>>('group_avatars');
+export async function getCachedGroupAvatars(): Promise<Record<string, { uri?: string; letter: string }[]> | null> {
+  return getCached<Record<string, { uri?: string; letter: string }[]>>('group_avatars');
 }
 
 export async function setCachedGroupAvatars(
-  map: Record<string, Array<{ uri?: string; letter: string }>>
+  map: Record<string, { uri?: string; letter: string }[]>
 ): Promise<void> {
   await setCached('group_avatars', map);
 }

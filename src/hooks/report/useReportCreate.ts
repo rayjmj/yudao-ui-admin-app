@@ -3,9 +3,8 @@
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { getErrorMessage } from '@/src/utils/logger';
-import { Alert } from 'react-native';
+import { Alert , Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppLocalSearchParams } from '@/src/platform/useLocalSearchParams';
 import { useAppRouter } from '@/src/platform/useAppRouter';

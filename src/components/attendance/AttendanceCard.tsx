@@ -2,8 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import type { AttendanceRecord } from '@/src/services/attendance/record';
 import { STATUS_KEYS, STATUS_STYLE, TYPE_KEYS, COLORS } from '@/src/features/attendance/attendanceConstants';
-import { timeHHMM, getOutsideRoundLabels } from '@/src/features/attendance/attendanceUtils';
-import { isCoordString } from '@/src/features/attendance/attendanceUtils';
+import { timeHHMM, getOutsideRoundLabels , isCoordString } from '@/src/features/attendance/attendanceUtils';
 import { attendanceStyles } from '@/src/features/attendance/attendanceStyles';
 
 type TimelineRowProps = {

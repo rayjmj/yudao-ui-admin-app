@@ -10,9 +10,9 @@
 import { Platform } from 'react-native';
 import { replaceHarmonyIP } from '../config/harmonyDevConfig';
 // iOS/Android：使用 expo-audio，避免 Web 的 Audio API
-// eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-explicit-any
+ 
 const expoAudio: any = (Platform.OS === 'ios' || Platform.OS === 'android') ? require('expo-audio') : null;
-// eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-explicit-any
+ 
 const FileSystem: any = (Platform.OS === 'ios' || Platform.OS === 'android') ? require('expo-file-system/legacy') : null;
 
 // ============================================================================

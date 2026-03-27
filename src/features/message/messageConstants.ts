@@ -2,10 +2,10 @@
  * 消息 Tab 常量
  */
 import { Easing } from 'react-native';
+import { rpx } from '@/constants/theme';
 
 export const MIN_LOAD_INTERVAL_MS = 15000;
 export const LOAD_RETRY_DELAYS_MS = [600, 1600];
-import { rpx } from '@/constants/theme';
 
 export const IM_HIDDEN_RIDS_KEY = 'im_hidden_rids';
 

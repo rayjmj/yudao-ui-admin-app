@@ -9,7 +9,7 @@ import type { RcMessage } from '@/src/services/im/rocketChat';
 
 export type MessageBubbleFileProps = {
   item: RcMessage;
-  fileAtts: Array<{ title_link?: string; title?: string }>;
+  fileAtts: { title_link?: string; title?: string }[];
   hasText: boolean;
   imageAttsLength: number;
   audioAttsLength: number;

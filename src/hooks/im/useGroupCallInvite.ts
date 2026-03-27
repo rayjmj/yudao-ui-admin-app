@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getGroupMembers } from '@/src/services/im/rocketChat';
+import { getGroupMembers , sendCustomMessage } from '@/src/services/im/rocketChat';
 import { getSimpleUserList, type SystemUserVO } from '@/src/services/systemUser';
 import { startGroupCall } from '@/src/services/meeting/online';
-import { sendCustomMessage } from '@/src/services/im/rocketChat';
 import { config } from '@/src/config';
 import type { MemberItem } from '@/src/features/im/groupCallInviteConstants';
 
@@ -27,11 +26,11 @@ export function useGroupCallInvite(roomId: string) {
         userMapRef.current = umap;
 
         const rawMembers =
-          (membersRes?.members as Array<{
+          (membersRes?.members as {
             _id?: string;
             username?: string;
             name?: string;
-          }>) ?? [];
+          }[]) ?? [];
 
         const items: MemberItem[] = rawMembers.map((m) => {
           const rcUsername = m.username || '';

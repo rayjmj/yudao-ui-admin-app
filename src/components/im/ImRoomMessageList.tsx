@@ -29,7 +29,7 @@ export interface ImRoomMessageListProps<T = RcMessage> {
   flatListRef: React.RefObject<FlatList<T> | null>;
   onEndReachedCalledRef: React.MutableRefObject<boolean>;
   viewabilityConfigRef: React.MutableRefObject<object>;
-  onViewableItemsChanged: (info: { viewableItems: Array<{ index: number | null }> }) => void;
+  onViewableItemsChanged: (info: { viewableItems: { index: number | null }[] }) => void;
   trimSelectionToVisibleRange: () => void;
   showPanel: boolean;
   showEmojiPanel: boolean;
@@ -61,7 +61,7 @@ export function ImRoomMessageList<T extends RcMessage>({
 }: ImRoomMessageListProps<T>) {
   const onViewableItemsChangedRef = useRef(onViewableItemsChanged);
   onViewableItemsChangedRef.current = onViewableItemsChanged;
-  const stableOnViewableItemsChanged = useCallback((info: { viewableItems: Array<{ index?: number | null }> }) => {
+  const stableOnViewableItemsChanged = useCallback((info: { viewableItems: { index?: number | null }[] }) => {
     onViewableItemsChangedRef.current({
       viewableItems: info.viewableItems.map((v) => ({ index: v.index ?? null })),
     });

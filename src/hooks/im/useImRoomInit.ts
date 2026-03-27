@@ -151,7 +151,7 @@ export function useImRoomInit(params: UseImRoomInitParams) {
     if (type !== 'p' || !roomId) return;
     Promise.all([getGroupMembers(roomId), getSimpleUserList()])
       .then(([res, users]) => {
-        const list = (res?.members as Array<{ username?: string; name?: string }>) ?? [];
+        const list = (res?.members as { username?: string; name?: string }[]) ?? [];
         const nm: Record<string, string> = {};
         users.forEach((u) => {
           nm['yu_' + u.id] = u.nickname || u.username || String(u.id);

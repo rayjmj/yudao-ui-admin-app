@@ -1,8 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { IconFA } from '@/src/platform/IconFA';
-import { Theme } from '@/constants/theme';
-import { rpx } from '@/constants/theme';
+import { Theme , rpx } from '@/constants/theme';
 import { contactDetailStyles as styles } from '@/src/features/contacts/contactDetailStyles';
 
 export function ContactDetailInfoRow({

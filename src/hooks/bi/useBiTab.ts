@@ -3,8 +3,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getErrorMessage } from '@/src/utils/logger';
-import { Animated, Platform } from 'react-native';
-import { DevSettings, Linking } from 'react-native';
+import { Animated, Platform , DevSettings, Linking } from 'react-native';
 import {
   type DataEaseEntryItem,
   getDataEaseEmbedToken,

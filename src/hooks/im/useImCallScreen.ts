@@ -3,9 +3,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter , useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useLocalSearchParams } from 'expo-router';
 import { useMeetingParamsOverride } from '@/src/contexts/MeetingParamsOverrideContext';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useScreenAwake } from '@/src/hooks/meeting/useScreenAwake';

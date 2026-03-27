@@ -25,6 +25,8 @@ import { leaveGroupCall } from '@/src/services/meeting/online';
 import { sendCustomMessage, type RcMessage } from '@/src/services/im/rocketChat';
 import { saveRecentSent } from '@/src/utils/imRecentSent';
 
+import { HarmonyMeetingOverlayScreen } from '@/src/components/HarmonyMeetingOverlayScreen';
+
 const isHarmony = (Platform.OS as string) === 'harmony';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -68,8 +70,6 @@ function loadCallScreen() {
   }
   return CallScreen;
 }
-
-import { HarmonyMeetingOverlayScreen } from '@/src/components/HarmonyMeetingOverlayScreen';
 
 const ANIM_DURATION = 250;
 

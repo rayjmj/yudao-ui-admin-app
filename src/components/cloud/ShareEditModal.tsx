@@ -2,12 +2,11 @@
  * 编辑分享弹窗
  */
 import React from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, Text, ScrollView, Pressable , Dimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { Theme, rpx } from '@/constants/theme';
-import { Dimensions } from 'react-native';
 import { getFileIcon } from '@/src/features/cloud/cloudUtils';
 import { cloudStyles } from './CloudStyles';
 import type { CloudShareVO } from '@/src/services/cloud/share';

@@ -233,7 +233,7 @@ export function extractLastMessagePreview(
   const text = typeof raw === 'string' ? raw.trim() : String(raw ?? '').trim();
   if (text) return text;
 
-  const atts = lm.attachments as Array<Record<string, unknown> | undefined> | undefined;
+  const atts = lm.attachments as (Record<string, unknown> | undefined)[] | undefined;
   if (Array.isArray(atts) && atts.length > 0) {
     const hasImg = atts.some((a) => a && (a.image_url || a.image_type));
     const hasAud = atts.some((a) => a && (a.audio_url || a.audio_type));

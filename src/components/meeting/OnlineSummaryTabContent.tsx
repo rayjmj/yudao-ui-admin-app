@@ -1,7 +1,6 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Pressable } from 'react-native';
+import { View, Text, TouchableOpacity, Pressable , Share } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
-import { Share } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { IconIon } from '@/src/platform/IconIon';
 import { Theme } from '@/constants/theme';

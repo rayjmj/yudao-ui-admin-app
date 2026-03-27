@@ -26,7 +26,7 @@ export interface ImRoomMainContentProps {
   flatListRef: React.RefObject<FlatList | null>;
   onEndReachedCalledRef: React.MutableRefObject<boolean>;
   viewabilityConfigRef: React.MutableRefObject<{ itemVisiblePercentThreshold: number }>;
-  onViewableItemsChanged: (info: { viewableItems: Array<{ index: number | null }> }) => void;
+  onViewableItemsChanged: (info: { viewableItems: { index: number | null }[] }) => void;
   trimSelectionToVisibleRange: () => void;
   showPanel: boolean;
   showEmojiPanel: boolean;

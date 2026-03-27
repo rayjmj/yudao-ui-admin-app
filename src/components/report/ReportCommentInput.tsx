@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Pressable, Text, ActivityIndicator } from 'react-native';
-import { Theme } from '@/constants/theme';
-import { rpx } from '@/constants/theme';
+import { Theme , rpx } from '@/constants/theme';
 import SafeTextInput from '@/src/platform/SafeTextInput';
 import { reportDetailStyles } from '@/src/features/report/detailStyles';
 

@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Theme, rpx } from '@/constants/theme';
+import { Theme, rpx , ApprovalTheme } from '@/constants/theme';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApprovalApplicantFilter } from '@/src/contexts/ApprovalApplicantFilterContext';
@@ -16,7 +16,6 @@ import {
 import { useUserSelectData } from '@/src/hooks/userSelect';
 import { UserSelectSearchBar, UserSelectDeptList } from '@/src/components/userSelect';
 import type { SystemUserVO } from '@/src/services/systemUser';
-import { ApprovalTheme } from '@/constants/theme';
 
 const styles = createUserSelectStyles(ApprovalTheme.primary, ApprovalTheme.bgPage);
 

@@ -17,7 +17,8 @@
     "harmony:start": "bash scripts/install-harmony-deps.sh --metro-only",
     "harmony:diagnose": "bash scripts/harmony-diagnose-metro.sh",
     "harmony:setup-ip": "bash scripts/get-local-ip.sh",
-    "harmony:clean": "bash scripts/clean-harmony.sh"
+    "harmony:clean": "bash scripts/clean-harmony.sh",
+    "prepare": "husky"
   },
   "dependencies": {
     "react": "18.2.0",
@@ -65,9 +66,14 @@
     "@types/node": "^20.14.0",
     "@types/react": "^18.2.0",
     "babel-plugin-module-resolver": "^5.0.2",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0"
   },
   "engines": {
     "node": ">=18"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": "eslint"
   }
 }

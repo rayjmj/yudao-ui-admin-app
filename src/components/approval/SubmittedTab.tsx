@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { View, FlatList, Pressable, Text, ActivityIndicator } from 'react-native';
+import { View, FlatList, Pressable, Text, ActivityIndicator , RefreshControl } from 'react-native';
 import { Theme } from '@/constants/theme';
 import { IconFA } from '@/src/platform/IconFA';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import SafeTextInput from '@/src/platform/SafeTextInput';
-import { RefreshControl } from 'react-native';
 import type { SubmittedListItem } from '@/src/hooks/approval/useSubmittedList';
 import { useSubmittedList } from '@/src/hooks/approval/useSubmittedList';
 import { SubmittedFilterBar } from '@/src/components/approval/SubmittedFilterBar';

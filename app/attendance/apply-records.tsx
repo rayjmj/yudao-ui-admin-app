@@ -49,7 +49,7 @@ function summaryText(item: ProcessInstanceMyItem): string {
   const s = item.summary;
   if (!s) return '';
   if (Array.isArray(s)) {
-    return (s as Array<{ key?: string; value?: string }>)
+    return (s as { key?: string; value?: string }[])
       .map((x) => `${x.key ?? ''}: ${x.value ?? ''}`)
       .join(' ');
   }

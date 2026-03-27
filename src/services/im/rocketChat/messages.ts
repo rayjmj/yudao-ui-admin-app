@@ -5,6 +5,8 @@ import { get, post } from '@/src/services/api';
 import { rcProxy } from './proxy';
 import type { RcMessage, ReadReceiptItem } from './types';
 
+import i18n from 'i18next';
+
 interface HistoryRes {
   success?: boolean;
   messages?: RcMessage[];
@@ -81,8 +83,6 @@ export async function sendMessage(roomId: string, text: string): Promise<RcMessa
   if (msg) notifyMessageSent(roomId, text, msg.ts).catch(() => {});
   return msg;
 }
-
-import i18n from 'i18next';
 
 const previewMap: Record<string, string> = {
   group_call_started: '[群通话]',

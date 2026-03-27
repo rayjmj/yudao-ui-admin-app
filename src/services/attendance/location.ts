@@ -197,7 +197,7 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
   // 3. expo 兜底（expo-location 由 shim 提供，返回设备语言）
   if (!address) {
     try {
-      const [geocode] = await (Location as { reverseGeocodeAsync(opts: { latitude: number; longitude: number }): Promise<Array<{ city?: string; region?: string; district?: string; street?: string; streetNumber?: string; name?: string; country?: string }>> }).reverseGeocodeAsync({ latitude, longitude });
+      const [geocode] = await (Location as { reverseGeocodeAsync(opts: { latitude: number; longitude: number }): Promise<{ city?: string; region?: string; district?: string; street?: string; streetNumber?: string; name?: string; country?: string }[]> }).reverseGeocodeAsync({ latitude, longitude });
       if (geocode) {
         const parts = [
           (geocode as any).country,

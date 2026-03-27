@@ -16,7 +16,7 @@ export class KickedOutError extends Error {
 }
 
 let isRefreshing = false;
-const waitQueue: Array<(ok: boolean) => void> = [];
+const waitQueue: ((ok: boolean) => void)[] = [];
 
 async function performRefreshOnce(): Promise<boolean> {
   const rt = getRefreshToken();

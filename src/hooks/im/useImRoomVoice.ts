@@ -10,7 +10,7 @@ import type { RcMessage } from '@/src/services/im/rocketChat';
 import { useVoicePlayer } from './useVoicePlayer';
 
 // 为兼容部分开发环境缺少 expo-audio 类型声明，这里使用 require + any 方式引入
-// eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-explicit-any
+ 
 const expoAudio: any = require('expo-audio');
 
 const {

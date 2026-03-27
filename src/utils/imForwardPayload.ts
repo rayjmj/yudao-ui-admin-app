@@ -4,14 +4,14 @@
 import type { RcMessage } from '@/src/services/im/rocketChat';
 
 export interface ForwardPayload {
-  messages: Array<{
+  messages: {
     msg: string;
     attachments?: RcMessage['attachments'];
     /** 发送者信息，用于详情展示 */
     u?: { _id?: string; username?: string; name?: string };
     /** 头像 URL，有则展示，无则用首字 */
     avatar?: string;
-  }>;
+  }[];
 }
 
 let pendingPayload: ForwardPayload | null = null;
