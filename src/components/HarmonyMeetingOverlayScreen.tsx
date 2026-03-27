@@ -31,6 +31,33 @@ function toWsUrl(url: string): string {
   return s;
 }
 
+function buildStrings() {
+  return {
+    connecting: i18n.t('im.connecting'),
+    mic: i18n.t('im.micTitle'),
+    speaker: i18n.t('im.speakerTitle'),
+    camera: i18n.t('im.cameraTitle'),
+    minimize: i18n.t('im.minimize'),
+    hangup: i18n.t('im.endCall'),
+    sdkLoadFailed: i18n.t('im.sdkLoadFailed'),
+    self: i18n.t('im.self'),
+    waitingCamera: i18n.t('im.waitingCamera'),
+    disconnectReconnecting: i18n.t('im.disconnectReconnecting'),
+    reconnecting: i18n.t('im.reconnecting'),
+    connected: i18n.t('im.connected'),
+    connectFailed: i18n.t('im.connectFailed'),
+    mute: i18n.t('im.mute'),
+    unmute: i18n.t('im.unmute'),
+    speakerOn: i18n.t('im.speakerOn'),
+    speakerOff: i18n.t('im.speakerOff'),
+    cameraOn: i18n.t('im.cameraOn'),
+    cameraOff: i18n.t('im.cameraOff'),
+    flipCamera: i18n.t('im.flipCamera'),
+    endCall: i18n.t('im.endCall'),
+    participantCount: i18n.t('im.participantCount'),
+  };
+}
+
 export function HarmonyMeetingOverlayScreen() {
   const override = useMeetingParamsOverride();
   const meetingCtx = useMeetingContextOptional();
@@ -107,42 +134,13 @@ export function HarmonyMeetingOverlayScreen() {
     [onMinimize, onEnd, meetingCtx]
   );
 
-  if (!params) {
-    return (
-      <View style={styles.placeholder}>
-        <Text style={styles.placeholderText}>{i18n.t('im.connecting')}</Text>
-      </View>
-    );
-  }
+  const roomName = params?.roomName ?? '';
+  const token = params?.token ?? '';
+  const serverUrl = toWsUrl(params?.serverUrl ?? '');
+  const mode = (params?.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+  const paramsTitle = params?.title;
+  const paramsOtherName = params?.otherName;
 
-  const roomName = params.roomName ?? '';
-  const token = params.token ?? '';
-  const serverUrl = toWsUrl(params.serverUrl ?? '');
-  const mode = (params.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
-  const strings = {
-    connecting: i18n.t('im.connecting'),
-    mic: i18n.t('im.micTitle'),
-    speaker: i18n.t('im.speakerTitle'),
-    camera: i18n.t('im.cameraTitle'),
-    minimize: i18n.t('im.minimize'),
-    hangup: i18n.t('im.endCall'),
-    sdkLoadFailed: i18n.t('im.sdkLoadFailed'),
-    self: i18n.t('im.self'),
-    waitingCamera: i18n.t('im.waitingCamera'),
-    disconnectReconnecting: i18n.t('im.disconnectReconnecting'),
-    reconnecting: i18n.t('im.reconnecting'),
-    connected: i18n.t('im.connected'),
-    connectFailed: i18n.t('im.connectFailed'),
-    mute: i18n.t('im.mute'),
-    unmute: i18n.t('im.unmute'),
-    speakerOn: i18n.t('im.speakerOn'),
-    speakerOff: i18n.t('im.speakerOff'),
-    cameraOn: i18n.t('im.cameraOn'),
-    cameraOff: i18n.t('im.cameraOff'),
-    flipCamera: i18n.t('im.flipCamera'),
-    endCall: i18n.t('im.endCall'),
-    participantCount: i18n.t('im.participantCount'),
-  };
   const webViewSource = useMemo(
     () => ({
       html: getMeetingCallHtml(
@@ -150,14 +148,14 @@ export function HarmonyMeetingOverlayScreen() {
         token,
         serverUrl,
         mode,
-        params.title,
+        paramsTitle,
         true,
-        strings,
-        params.otherName,
+        buildStrings(),
+        paramsOtherName,
         insets.top
       ),
     }),
-    [roomName, token, serverUrl, mode, params.title, params.otherName, insets.top]
+    [roomName, token, serverUrl, mode, paramsTitle, paramsOtherName, insets.top]
   );
 
   const handleLoadEnd = useCallback(() => {
@@ -190,6 +188,14 @@ export function HarmonyMeetingOverlayScreen() {
     const interval = setInterval(syncDurationToH5, 3000);
     return () => clearInterval(interval);
   }, [minimized, meetingStartTimeMs, syncDurationToH5]);
+
+  if (!params) {
+    return (
+      <View style={styles.placeholder}>
+        <Text style={styles.placeholderText}>{i18n.t('im.connecting')}</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root} collapsable={false}>
