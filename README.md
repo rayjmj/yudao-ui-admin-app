@@ -1,325 +1,422 @@
-# 芋道 App（React Native）
+# 芋道 App（React Native 多端企业办公应用）
 
-基于 **Expo + React Native** 的移动端 App，风格参考企业微信，可与 [yudao-cloud](https://github.com/YunaiV/ruoyi-vue-pro) 后端对接。支持 **iOS**、**Android** 与 **HarmonyOS（鸿蒙）** 三端，业务页面（`app/`）与 `src/` 共享，鸿蒙端通过平台抽象层（`src/platform/`）与独立入口（`entry-harmony.js` + React Navigation）复用同一套 UI。
+基于 **Expo + React Native** 的移动端企业办公 App，风格参考企业微信，与 [yudao-cloud](https://github.com/YunaiV/ruoyi-vue-pro) 后端对接。支持 **iOS**、**Android** 与 **HarmonyOS（鸿蒙）** 三端，业务页面（`app/`）与逻辑（`src/`）共享，鸿蒙端通过平台抽象层（`src/platform/`）与独立入口复用同一套 UI。
+
+---
+
+## 项目概况
+
+| 指标 | 数值 |
+|------|------|
+| 源码文件数 | ~680 个（.ts/.tsx） |
+| 代码行数 | ~73,000 行 |
+| 支持平台 | iOS / Android / HarmonyOS |
+| 语言 | TypeScript |
+| 国际化 | 中文 / 英文 / 日文 |
 
 ---
 
 ## 多端总览
 
-| 端 | 技术栈 | 入口 | 依赖 |
-|----|--------|------|------|
-| **iOS / Android** | Expo SDK 54 + RN 0.81 + Expo Router | `expo-router/entry` | `package.json` |
-| **HarmonyOS** | RN 0.72 + RNOH，无 Expo | `entry-harmony.js` → `App.harmony.tsx` | `package.harmony.json`（需通过脚本切换） |
+| 端 | 技术栈 | 入口 | 依赖文件 |
+|----|--------|------|----------|
+| **iOS / Android** | Expo SDK 54 + RN 0.81 + Expo Router | `expo-router/entry` | `package.main.json` |
+| **HarmonyOS** | RN 0.72 + RNOH + React Navigation | `entry-harmony.js` → `App.harmony.tsx` | `package.harmony.json` |
 
-- **日常开发 iOS/Android**：使用默认 `package.json`，`npm install` 后 `npm start` / `npm run ios` / `npm run android`。
-- **鸿蒙开发/构建**：先执行 `./scripts/install-harmony-deps.sh` 切换为鸿蒙依赖，再启动 Metro 或在 DevEco 中构建 .hap；恢复主分支依赖：`./scripts/restore-main-deps.sh`。
+> 项目维护**两套 package 文件**：`package.main.json`（iOS/Android）和 `package.harmony.json`（鸿蒙）。当前生效的 `package.json` 通过脚本在两者之间切换。
+
+---
+
+## 功能模块
+
+### 底部导航栏（四栏）
+
+| Tab | 功能 | 路由 |
+|-----|------|------|
+| 消息 | IM 聊天会话列表 | `app/(tabs)/message.tsx` |
+| 工作台 | 审批、考勤、汇报、会议、云盘、公告、新闻等入口 | `app/(tabs)/workbench.tsx` |
+| 通讯录 | 组织架构、联系人、字母索引 | `app/(tabs)/contacts.tsx` |
+| 我的 | 个人信息、设置、关于 | `app/(tabs)/me.tsx` |
+
+### 业务功能
+
+| 模块 | 说明 | 页面路由 | 核心代码 |
+|------|------|----------|----------|
+| **IM 即时通讯** | 单聊/群聊、语音消息、图片/文件/视频发送、消息转发、表情、撤回、已读回执、@提及、消息搜索、群组管理 | `app/im/` | `src/features/im/`、`src/services/im/` |
+| **音视频通话** | 1v1 语音/视频通话、群组通话、来电弹窗、浮窗小窗、LiveKit WebRTC | `app/im/call.tsx`、`app/im/incoming-call.tsx` | `src/components/im/ImCallRoomContent.tsx`、`src/hooks/im/useImCallScreen.ts` |
+| **审批（BPM）** | 发起审批、待处理/已处理/已提交三栏、审批详情、通过/拒绝、选择审批人 | `app/approval/` | `src/features/approval/`、`src/services/bpm/` |
+| **考勤** | 上下班打卡（含定位）、考勤统计（日/周/月）、补卡申请、考勤记录 | `app/attendance/` | `src/features/attendance/`、`src/services/attendance/` |
+| **工作汇报** | 日报/周报/月报创建与查看、评论、接收人选择、汇报模板 | `app/report/` | `src/features/report/`、`src/services/report/` |
+| **会议** | 会议室预订、在线会议（LiveKit）、会议邀请、参会人管理、会议纪要 | `app/meeting/` | `src/features/meeting/`、`src/services/meeting/` |
+| **云盘** | 文件上传/下载、文件夹管理、文件分享、权限管理、传输列表 | `app/cloud/` | `src/features/cloud/`、`src/services/cloud/` |
+| **通知** | 站内通知、消息推送（iOS Expo Push / Android 阿里云推送） | `app/notify/` | `src/features/notify/`、`src/utils/notificationSetup.ts` |
+| **公告/新闻** | 企业公告、新闻资讯浏览 | `app/announcement/`、`app/news/` | `src/services/hr/` |
+| **BI 数据看板** | DataEase 嵌入式数据报表 | `app/(tabs)/bi.tsx` | `src/hooks/bi/` |
+| **通讯录** | 组织架构树、员工详情、字母快速索引 | `app/contact-detail/` | `src/features/contacts/` |
+| **扫码登录** | 扫描 Web 端二维码快捷登录 | `app/scan/` | - |
+| **协议页面** | 用户协议、隐私政策 | `app/agreement/` | `src/services/system/agreement.ts` |
 
 ---
 
 ## 技术栈
 
-- **iOS/Android**：Expo SDK 54、React Native 0.81、Expo Router（文件系统路由）、TypeScript。
-- **鸿蒙**：React Native 0.72、@react-native-oh/react-native-harmony（RNOH）、React Navigation、TypeScript；与主分支共享 `app/`、`src/`，通过 `src/platform/` 做路由/图标/剪贴板等抽象。
-- **通用**：底部四栏（消息、工作台、通讯录、我），审批/考勤/汇报/IM/会议/云盘/公告/新闻等业务模块。
+### iOS / Android
+
+- **Expo SDK 54** + **React Native 0.81**
+- **Expo Router**：文件系统路由（`app/` 目录）
+- **TypeScript**：全量类型覆盖
+- **React Navigation**：Tab 导航底层
+- **LiveKit**：音视频通话（WebRTC）
+- **RocketChat**：IM 即时通讯后端
+- **i18next**：国际化（中/英/日）
+- **AsyncStorage**：本地存储
+- **expo-sqlite**：IM 消息本地缓存
+- **expo-notifications / aliyun-react-native-push**：推送通知
+- **Sentry**：错误监控
+
+### HarmonyOS（鸿蒙）
+
+- **React Native 0.72** + **RNOH**（React Native OpenHarmony）
+- **React Navigation**：Stack + Tab 导航（替代 Expo Router）
+- **react-native-svg**：图标渲染（替代 @expo/vector-icons）
+- 通过 `shims/` 目录替代不支持的 Expo 模块
+- 通过 `src/platform/` 抽象层屏蔽平台差异
 
 ---
 
-## 一、环境要求
+## 项目结构
 
-### 1.1 公共
+```
+yudao-ui-admin-app/
+├── app/                        # 业务页面（Expo Router 路由，三端共用）
+│   ├── (tabs)/                 #   底部四栏：message、workbench、contacts、me
+│   ├── approval/               #   审批：列表、详情、创建、选择审批人
+│   ├── attendance/             #   考勤：打卡、统计、申请记录
+│   ├── report/                 #   汇报：创建、详情、选择接收人
+│   ├── im/                     #   IM：聊天室、通话、转发、群组管理
+│   ├── meeting/                #   会议：预订、在线会议、邀请、纪要
+│   ├── cloud/                  #   云盘：文件管理、分享、传输
+│   ├── notify/                 #   工作通知
+│   ├── announcement/           #   公告
+│   ├── news/                   #   新闻
+│   ├── scan/                   #   扫码登录
+│   ├── agreement/              #   用户协议/隐私政策
+│   ├── contact-detail/         #   联系人详情
+│   ├── settings.tsx            #   设置页
+│   ├── login.tsx               #   登录页
+│   └── _layout.tsx             #   根布局
+├── app-harmony/                # 鸿蒙专用入口与导航
+│   ├── navigation/             #   RootNavigator、MainStack、TabNavigator
+│   ├── screens/                #   LoginScreen、PlaceholderScreen
+│   └── contexts/               #   AuthContext.harmony
+├── src/
+│   ├── platform/               # 平台抽象层（核心：屏蔽三端差异）
+│   │   ├── useAppRouter.ts     #   路由：Expo Router / React Navigation
+│   │   ├── useFocusEffect.ts   #   页面聚焦回调
+│   │   ├── useLocalSearchParams.ts  # 路由参数
+│   │   ├── IconFA.tsx          #   FontAwesome 图标
+│   │   ├── IconIon.tsx         #   Ionicons 图标
+│   │   ├── faSvgMap.ts         #   鸿蒙 SVG 图标映射
+│   │   ├── PopoverOrModal.tsx  #   弹出层
+│   │   ├── DateRangePickerModal.tsx  # 日期选择器
+│   │   ├── SafeTextInput.tsx   #   安全输入框（鸿蒙焦点问题修复）
+│   │   ├── StatusBar.tsx       #   状态栏
+│   │   ├── clipboard.ts       #   剪贴板
+│   │   ├── openURL.ts         #   外部链接
+│   │   ├── audioPlayer.ts     #   音频播放
+│   │   └── cloudDownload.ts   #   文件下载
+│   ├── features/               # 业务逻辑（按领域组织）
+│   │   ├── approval/           #   审批工作流
+│   │   ├── attendance/         #   考勤
+│   │   ├── auth/               #   认证
+│   │   ├── bi/                 #   BI 数据看板
+│   │   ├── cloud/              #   云盘
+│   │   ├── contacts/           #   通讯录
+│   │   ├── im/                 #   即时通讯
+│   │   ├── meeting/            #   会议
+│   │   ├── message/            #   消息中心
+│   │   ├── notify/             #   通知
+│   │   ├── report/             #   工作汇报
+│   │   ├── savedGroups/        #   常用群组
+│   │   ├── userSelect/         #   用户选择器
+│   │   └── webviewDetail/      #   WebView 详情
+│   ├── components/             # 业务组件（按模块组织）
+│   │   ├── im/                 #   IM 相关组件（聊天气泡、输入栏、消息列表等）
+│   │   ├── approval/           #   审批相关组件
+│   │   ├── attendance/         #   考勤相关组件
+│   │   ├── meeting/            #   会议相关组件
+│   │   ├── report/             #   汇报相关组件
+│   │   ├── cloud/              #   云盘相关组件
+│   │   ├── contacts/           #   通讯录相关组件
+│   │   ├── auth/               #   登录表单
+│   │   └── message/            #   消息列表项
+│   ├── hooks/                  # 自定义 Hooks（按模块组织）
+│   │   ├── im/                 #   IM 相关 Hooks
+│   │   ├── meeting/            #   会议相关 Hooks
+│   │   ├── attendance/         #   考勤相关 Hooks
+│   │   ├── report/             #   汇报相关 Hooks
+│   │   ├── cloud/              #   云盘相关 Hooks
+│   │   ├── contacts/           #   通讯录相关 Hooks
+│   │   ├── audio/              #   音频播放 Hooks
+│   │   ├── message/            #   消息相关 Hooks
+│   │   ├── savedGroups/        #   常用群组 Hooks
+│   │   └── bi/                 #   BI 相关 Hooks
+│   ├── services/               # API 请求层
+│   │   ├── api.ts              #   Axios 封装（Token、租户 ID、自动刷新）
+│   │   ├── im/                 #   RocketChat API
+│   │   ├── bpm/                #   审批 API
+│   │   ├── attendance/         #   考勤 API
+│   │   ├── meeting/            #   会议 API
+│   │   ├── cloud/              #   云盘 API
+│   │   ├── report/             #   汇报 API
+│   │   ├── hr/                 #   公告/新闻 API
+│   │   ├── system/             #   系统 API（协议等）
+│   │   ├── localDb/            #   SQLite 本地数据库
+│   │   └── auth.ts             #   认证 API
+│   ├── store/                  # 状态管理
+│   │   ├── auth.ts             #   登录态（Token、RefreshToken、TenantId）
+│   │   └── userProfile.ts      #   用户信息
+│   ├── contexts/               # React Context
+│   │   ├── MeetingContext.tsx   #   会议状态
+│   │   ├── IncomingCallContext.tsx  # 来电状态
+│   │   ├── CloudUploadContext.tsx   # 云盘上传
+│   │   ├── SidebarContext.tsx  #   侧边栏
+│   │   └── ...                 #   审批选择、汇报接收人等
+│   ├── config/                 # 应用配置（API 地址等）
+│   ├── utils/                  # 工具函数
+│   └── __tests__/              # 单元测试
+├── components/                 # 公共 UI 组件（Themed、ExternalLink 等）
+├── constants/                  # 主题、颜色常量
+├── assets/                     # 图片、字体资源
+├── harmony/                    # 鸿蒙原生工程（DevEco Studio 打开）
+├── shims/                      # 鸿蒙兼容层（替代不支持的 Expo 模块）
+├── scripts/                    # 工具脚本
+│   ├── install-harmony-deps.sh     # 切换鸿蒙依赖
+│   ├── restore-main-deps.sh        # 恢复 iOS/Android 依赖
+│   ├── build-harmony-hap.sh        # 打鸿蒙 Metro bundle
+│   ├── run-ios-generic-destination.sh  # iOS 通用构建
+│   ├── start-android-emulator.sh       # Android 模拟器自动启动
+│   └── seed-bpm-todo-for-current-user.mjs  # 生成测试审批数据
+├── app.config.js               # Expo 配置（Bundle ID、权限、插件）
+├── metro.config.js             # Metro 打包配置（自动检测平台）
+├── babel.config.js             # Babel 配置（自动选择预设）
+├── tsconfig.json               # TypeScript 配置（iOS/Android）
+├── tsconfig.harmony.json       # TypeScript 配置（鸿蒙）
+├── package.main.json           # iOS/Android 依赖
+├── package.harmony.json        # 鸿蒙依赖
+├── entry-harmony.js            # 鸿蒙 JS 入口
+├── App.harmony.tsx             # 鸿蒙根组件
+├── expo-shims.d.ts             # Expo 模块类型声明（鸿蒙兼容）
+└── .github/workflows/ci.yml   # CI：ESLint + 测试 + 打包检查
+```
 
-- **Node.js** 建议 20+（部分依赖要求 Node 20.19+；Node 18 可先尝试，遇错再升级）。
-- **npm** 与项目根目录下的 `package.json`（或切换后的鸿蒙 `package.json`）一致。
+---
 
-### 1.2 iOS
+## 环境要求
 
-- **macOS** + **Xcode**（含 iOS 模拟器或真机）。
-- **CocoaPods**（通常随 Xcode 或 `sudo gem install cocoapods`）。
+### 公共
 
-### 1.3 Android
+- **Node.js** 20+（鸿蒙开发建议 18 LTS）
+- **npm**（与 package.json 对应版本一致）
 
-- **Android Studio**（含 Android SDK、模拟器 AVD 或真机）。
-- 环境变量 **ANDROID_HOME** 指向 Android SDK 根目录（或使用 Android Studio 默认路径，如 macOS `~/Library/Android/sdk`）。
+### iOS
 
-### 1.4 HarmonyOS（鸿蒙）
+- **macOS** + **Xcode**（含 iOS 模拟器）
+- **CocoaPods**（`sudo gem install cocoapods`）
 
-- **DevEco Studio**：支持 HarmonyOS NEXT / OpenHarmony 的版本。
-- **HarmonyOS SDK**：在 DevEco 中安装对应 API Level（与 RNOH 文档一致）。
-- **Node.js**：建议 18 LTS（与 RN 0.72 兼容）。
-- **OHPM**：鸿蒙包管理器，一般随 DevEco Studio 安装。若终端报 `ohpm: command not found`，在 `~/.zshrc` 中加入：
-  ```bash
-  export PATH="$PATH:/Applications/DevEco-Studio.app/Contents/tools/ohpm/bin"
-  ```
-  然后 `source ~/.zshrc`。详见 **harmony/README.md**。
-- 环境变量（示例，写入 `~/.zshrc` 或 `~/.bash_profile`）：
+### Android
+
+- **Android Studio**（含 SDK、AVD 模拟器）
+- 环境变量 `ANDROID_HOME` 指向 SDK 目录
+
+### HarmonyOS
+
+- **DevEco Studio**（HarmonyOS NEXT / OpenHarmony）
+- **HarmonyOS SDK**（对应 API Level）
+- **OHPM**（鸿蒙包管理器，随 DevEco 安装）
+- 环境变量：
   ```bash
   export RNOH_C_API_ARCH=1
   export HDC_SERVER_PORT=7035
+  export PATH="$PATH:/Applications/DevEco-Studio.app/Contents/tools/ohpm/bin"
   export PATH="$PATH:/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains"
   ```
-- 详细清单见 **docs/PLAN_A_HARMONYOS_RNOH.md** 阶段 0 / 阶段 1。
 
 ---
 
-## 二、安装与运行
+## 安装与运行
 
-### 2.1 克隆与安装依赖（iOS/Android）
+### iOS / Android
 
 ```bash
-cd yudao-ui-admin-app
+# 1. 安装依赖
 npm install
+
+# 2. 配置后端地址：复制 .env.example 为 .env，设置 EXPO_PUBLIC_API_BASE_URL
+cp .env.example .env
+
+# 3. 启动开发服务
+npm start          # 启动 Metro，按 i 打开 iOS / 按 a 打开 Android
+
+# 或直接运行
+npm run ios        # iOS 模拟器
+npm run android:auto  # Android（自动启动模拟器）
 ```
 
-安装完成后会自动执行 `postinstall`（修复 tsconfig、react-native-webview 补丁等）。
-
-### 2.2 启动开发服务（iOS/Android）
+### HarmonyOS
 
 ```bash
+# 1. 切换为鸿蒙依赖
+./scripts/install-harmony-deps.sh
+
+# 2. 启动 Metro
 npm start
+
+# 3. 在 DevEco Studio 中打开 harmony/ 工程，运行到模拟器或真机
+
+# 4. 恢复 iOS/Android 依赖
+./scripts/restore-main-deps.sh
 ```
 
-启动后按终端提示：
+### 后端地址配置
 
-- 按 **i** 在 **iOS 模拟器** 中打开  
-- 按 **a** 在 **Android 模拟器** 中打开  
+在 `.env` 中设置：
+```bash
+EXPO_PUBLIC_API_BASE_URL=http://localhost:48080
+```
 
-保持该终端不关，修改代码会热更新。
+- **iOS 模拟器**：`http://localhost:48080`
+- **Android/鸿蒙模拟器**：使用本机 IP（如 `http://192.168.1.100:48080`）
+- 代码自动追加 `/admin-api` 前缀，与 yudao-cloud 路由一致
 
-### 2.3 iOS：直接运行模拟器（推荐）
+---
+
+## 常用命令
+
+| 命令 | 说明 |
+|------|------|
+| `npm start` | 启动 Metro 开发服务 |
+| `npm run ios` | 编译并运行 iOS 模拟器 |
+| `npm run android:auto` | 自动启动 Android 模拟器并运行 |
+| `npm run clean:metro` | 清理 Metro 缓存 |
+| `npm run clean:full` | 完整清理重建 |
+| `npm run lint` | ESLint 检查 |
+| `npm test` | 运行测试 |
+| `./scripts/install-harmony-deps.sh` | 切换鸿蒙依赖 |
+| `./scripts/restore-main-deps.sh` | 恢复 iOS/Android 依赖 |
+| `./scripts/restore-main-deps.sh --ios` | 恢复依赖并重建 iOS |
+
+---
+
+## 打包与发布
+
+### iOS
 
 ```bash
-npm run ios
+# 开发：npm run ios 自动编译到模拟器
+# 发布：Xcode 打开 ios/App.xcworkspace → Product → Archive → Distribute App
 ```
 
-- 会编译并启动**默认 iOS 模拟器**（脚本使用 generic destination + 第一台可用 iPhone 模拟器）。
-- 若需指定设备，可先列出：`xcrun simctl list devices available`，然后：
-  ```bash
-  npx expo run:ios --device "iPhone 16 Pro"
-  ```
-  或使用脚本在设备列表中方向键选择：
-  ```bash
-  npm run ios:simulator
-  ```
-- **xcodebuild 报「找不到 destination」** 时，可尝试：
-  - 用 Xcode 打开 `ios/App.xcworkspace`，选「Any iOS Simulator Device」或具体模拟器，执行一次 Product → Build，再在终端执行 `npm run ios`。
-  - 或使用：`npm run ios:generic`（generic/platform=iOS Simulator 构建后安装到第一台可用 iPhone 模拟器）。
-- 清除 Simulator 无效设备偏好：`npm run ios:clear`，再重试 `npm run ios`。
-
-### 2.4 iOS：CocoaPods / Hermes 安装慢或卡住
-
-国内网络下常见两处：
-
-1. **CocoaPods Specs**：项目已在 `ios/Podfile` 中配置清华镜像。
-2. **Hermes 与 React-Core 预构建**：项目通过环境变量 **ENTERPRISE_REPOSITORY** 使用阿里云 Maven 镜像，`npm run ios` 已自动带上。
-
-若仍卡住：
-
-1. 停止当前命令（Ctrl+C）。
-2. 手动执行：
-   ```bash
-   cd ios
-   ENTERPRISE_REPOSITORY=https://maven.aliyun.com/repository/central pod install --repo-update
-   ```
-   完成后再回项目根目录执行 `npm run ios`。
-3. 若报错 `Unable to find a specification for AlicloudPush`，需在 Podfile 顶部添加阿里云 specs 源（项目已配置）：`source 'https://github.com/aliyun/aliyun-specs.git'`。
-
-### 2.5 Android：直接运行模拟器
-
-**方式一：自动启动模拟器（推荐）**
+### Android
 
 ```bash
-npm run android:auto
+# Release APK
+cd android && ./gradlew assembleRelease
+# 产物：android/app/build/outputs/apk/release/
 ```
 
-若无已连接设备/模拟器，脚本会自动启动第一个 AVD，就绪后再构建安装。
+### HarmonyOS
 
-**方式二：先手动启动模拟器**
-
-1. 在 Android Studio 的 **Device Manager** 中启动一个 AVD（如 Pixel 8 API 34）。
-2. 在项目根目录执行：
-   ```bash
-   npm run android
-   ```
-   或 `npm run android:emulator` 在设备列表中选择已启动的模拟器。
-
-### 2.6 HarmonyOS：安装依赖与运行
-
-1. **切换为鸿蒙依赖**（会备份当前 `package.json`）：
-   ```bash
-   ./scripts/install-harmony-deps.sh
-   ```
-   完成后 `package.json` 的 `main` 为 `entry-harmony.js`，依赖为 RN 0.72 + RNOH 等。
-
-2. **启动 Metro**：
-   ```bash
-   npm start
-   ```
-   即 `react-native start`，鸿蒙设备/模拟器加载的入口为 **entry-harmony.js**。
-
-3. **在 DevEco 中打开** `harmony/` 工程，配置签名与运行目标后，从 DevEco 运行到鸿蒙模拟器或真机；或按 RNOH 文档使用 HDC 连接设备并加载 Metro bundle。
-
-4. **恢复主分支依赖**（继续开发 iOS/Android 时）：
-   ```bash
-   ./scripts/restore-main-deps.sh
-   ```
-   若同时需要重建 iOS 原生壳（切换后首次运行 iOS 时推荐）：
-   ```bash
-   ./scripts/restore-main-deps.sh --ios
-   ```
-
----
-
-## 三、配置后端地址
-
-- 复制 **`.env.example`** 为 **`.env`**，在 `.env` 中设置 **EXPO_PUBLIC_API_BASE_URL** 为与 Web 端相同的后台地址（如 `http://localhost:48080`）。代码会自动加上 `/admin-api` 前缀，与 yudao-cloud 网关/单体路由一致。
-  - **iOS 模拟器**：`http://localhost:48080` 或 `http://本机IP:48080`
-  - **Android 模拟器**：建议显式配置为 `http://本机IP:48080`（如 `http://192.168.1.100:48080`），避免「Network request failed」。
-  - **鸿蒙**：同 Android，使用本机 IP。
-- 若**登录失败提示「账号未登录」**：多为请求未带 `/admin-api` 导致鉴权拦截；当前版本已在 baseURL 中自动追加 `/admin-api`，请确认使用最新 `src/config/index.ts`。
-- 若 **iOS 登录成功但后台无请求日志**：确认 `.env` 中地址与正在查看日志的 yudao-cloud 一致（如本机 `http://localhost:48080`），且后台已启动。
-
----
-
-## 四、调试说明
-
-- **iOS**：`npm run ios` 使用 Xcode 编译并在模拟器运行；真机需在 Xcode 中选择目标设备并配置签名（Team、Bundle Identifier）。
-- **Android**：先启动 AVD 或连接真机（USB 调试），再执行 `npm run android` 或 `npm run android:auto`；真机需开启开发者选项中的 USB 调试。
-- **鸿蒙**：在 DevEco 中运行/调试，或通过 HDC 与 Metro 配合；日志以 RNOH / DevEco 文档为准。
-- 开发时保持 **npm start** 不关，修改 JS/TS 会热更新；若修改了原生配置或依赖，需重新执行 `npm run ios` / `npm run android` 或重新在 DevEco 中构建。
-
----
-
-## 五、打包与部署
-
-### 5.1 iOS
-
-- **模拟器**：开发时 `npm run ios` 即会编译并安装到模拟器，无需单独打包。
-- **真机 / 发布**：使用 Xcode 打开 `ios/App.xcworkspace`，选择目标设备或「Any iOS Device」，在 **Product → Archive** 中归档，再通过 **Distribute App** 导出 IPA 或上传 App Store Connect。需配置签名（Development / Distribution）与 Capabilities。
-- 若使用 **EAS Build**：需在项目中配置 `eas.json` 与 Expo 账号，执行 `eas build --platform ios`（未在仓库内预置）。
-
-### 5.2 Android
-
-- **Debug 包**：`npm run android` 会生成并安装 debug 包到设备/模拟器。
-- **Release 包**：在项目根目录执行：
-  ```bash
-  cd android && ./gradlew assembleRelease
-  ```
-  产物在 `android/app/build/outputs/apk/release/`。安装前需配置签名（在 `android/app/build.gradle` 中配置 `signingConfigs` 与 `buildTypes.release.signingConfig`）。
-- 若使用 **EAS Build**：执行 `eas build --platform android`（未在仓库内预置）。
-
-### 5.3 HarmonyOS（.hap）
-
-1. **确保已切换鸿蒙依赖**：
-   ```bash
-   ./scripts/install-harmony-deps.sh
-   ```
-   确认 `package.json` 的 `main` 为 `entry-harmony.js`。
-
-2. **打 Metro bundle（可选，用于离线包或集成到鸿蒙工程）**：
-   ```bash
-   ./scripts/build-harmony-hap.sh
-   ```
-   脚本会尝试生成 bundle 到 `harmony/entry/src/main/resources/rawfile/index.bundle`（具体以脚本输出为准）。
-
-3. **在 DevEco Studio 中**打开 **harmony/** 工程，配置签名与构建类型（debug/release），使用 Hvigor 构建 .hap。.hap 可安装到鸿蒙模拟器或真机，或提交应用市场。
-
-4. 详细检查清单见 **docs/PLAN_A_HARMONYOS_RNOH.md** 阶段 5 与 **docs/HARMONY_RELEASE_CHECKLIST.md**（若存在）。
-
----
-
-## 六、项目结构（简要）
-
-```
-├── app/                    # 业务页面（Expo Router 结构，iOS/Android/鸿蒙共用）
-│   ├── (tabs)/             # 底部四栏：message、workbench、contacts、me
-│   ├── approval/           # 审批
-│   ├── attendance/         # 考勤
-│   ├── report/             # 汇报
-│   ├── im/                 # IM 会话
-│   ├── meeting/            # 会议
-│   ├── notify/             # 工作通知
-│   ├── cloud/              # 云盘
-│   ├── announcement/       # 公告
-│   ├── news/               # 新闻
-│   ├── login.tsx
-│   ├── settings.tsx
-│   └── _layout.tsx         # 根布局（Expo；鸿蒙入口不经过此根）
-├── app-harmony/            # 鸿蒙专用：入口组件、导航、占位屏
-│   ├── navigation/        # RootNavigator、MainStack、TabNavigator
-│   ├── screens/            # LoginScreen、PlaceholderScreen 等
-│   └── contexts/          # AuthContext.harmony
-├── src/
-│   ├── platform/           # 平台抽象（鸿蒙 vs 非鸿蒙）
-│   │   ├── useAppRouter.ts
-│   │   ├── useFocusEffect.ts
-│   │   ├── useLocalSearchParams.ts
-│   │   ├── IconFA.tsx / IconIon.tsx
-│   │   ├── PopoverOrModal.tsx
-│   │   ├── DateRangePickerModal.tsx
-│   │   ├── StatusBar.tsx
-│   │   ├── clipboard.ts
-│   │   └── openURL.ts
-│   ├── config/             # 应用配置（API 地址等）
-│   ├── services/           # 请求封装、业务接口
-│   ├── store/              # 登录态等
-│   └── components/        # 业务组件
-├── components/             # 公共 UI 组件
-├── constants/              # 主题、颜色等
-├── assets/                 # 图片、字体
-├── harmony/                # 鸿蒙原生工程（RNOH，DevEco 打开）
-│   └── entry/
-├── entry-harmony.js        # 鸿蒙 JS 入口（仅在使用 package.harmony 时）
-├── App.harmony.tsx         # 鸿蒙根组件（React Navigation）
-├── app.config.js           # Expo 配置（bundleId、package、权限）
-├── package.json            # 主依赖（iOS/Android）
-├── package.harmony.json    # 鸿蒙依赖（RN 0.72 + RNOH）
-└── scripts/
-    ├── install-harmony-deps.sh   # 切换为鸿蒙依赖
-    ├── restore-main-deps.sh      # 恢复主分支依赖（Expo + RN 0.81）
-    ├── build-harmony-hap.sh      # 打鸿蒙 Metro bundle
-    ├── run-ios-generic-destination.sh
-    ├── start-android-emulator.sh
-    └── seed-bpm-todo-for-current-user.mjs
+```bash
+./scripts/install-harmony-deps.sh        # 切换依赖
+./scripts/build-harmony-hap.sh           # 打 Metro bundle
+# 在 DevEco Studio 中打开 harmony/，构建 .hap
 ```
 
 ---
 
-## 七、文件命名规约（React 惯例）
+## 代码质量
 
-- **路由（app/）**：Expo Router 约定，小写或 kebab-case（如 `contact-detail`、`select-receivers`），动态段为 `[id].tsx`、`[templateId].tsx`，布局为 `_layout.tsx`。
-- **组件（components/）**：PascalCase，如 `NavBar.tsx`、`Sidebar.tsx`。
-- **Hooks**：camelCase 且以 `use` 开头，如 `useColorScheme.ts`。
-- **常量与工具（constants/、src/）**：小写或 camelCase，如 `theme.ts`、`api.ts`。
-- **Context**：PascalCase，如 `ReportReceiverContext.tsx`。
+### Pre-commit Hook
 
----
+项目集成了 **husky + lint-staged**，每次 `git commit` 自动对改动的 `.ts/.tsx` 文件执行 ESLint 检查：
+- ESLint error → 提交失败
+- ESLint warning → 放行
 
-## 八、与 yudao-cloud 对接
+### CI（GitHub Actions）
 
-- 在 **src/config/index.ts** 或 **.env** 的 **EXPO_PUBLIC_API_BASE_URL** 中配置后端根地址（如 `http://localhost:48080`）。App 会自动加上 `/admin-api`，与 Web 端一致；登录接口为 `POST /admin-api/system/auth/login`。
-- 请求自动携带 **Authorization: Bearer {token}** 与 **tenant-id**（见 `src/store/auth.ts`、`src/services/api.ts`）。登录成功后需调用 `setToken(accessToken)`、`setTenantId(tenantId)`，审批等 BPM 接口才会带鉴权。
-
----
-
-## 九、审批（与 Web 端工作流数据打通）
-
-- **入口**：工作台 → 审批。
-- **接口**：与 Web 端共用同一 BPM 后端（`/bpm/task/todo-page`、`done-page`、`/bpm/process-instance/my-page`、`get-approval-detail`、`approve`、`reject`），数据一致。
-- **列表**：待处理 / 已处理 / 已提交 三个 Tab；详情可进行「通过」「拒绝」及审批意见。
-- 登录页（`app/login.tsx`）接入 `/system/auth/login` 并写入 token 后，审批即可正常使用。
-- **为当前用户生成测试待办**：在项目根目录执行：
-  ```bash
-  ADMIN_USERNAME=你的账号 ADMIN_PASSWORD=你的密码 node scripts/seed-bpm-todo-for-current-user.mjs
-  ```
-  可选环境变量：`API_BASE_URL`（默认 `http://localhost:48080`）、`COUNT`（条数，默认 3）。
+- **ESLint**：全量代码检查
+- **Jest 测试**：单元测试 + 覆盖率上报
+- **Metro Bundle Check**：iOS/Android 打包验证
 
 ---
 
-## 十、参考文档
+## 平台抽象层（`src/platform/`）
+
+所有平台差异通过此层抽象，业务代码无需直接判断平台：
+
+| 抽象 | iOS/Android 实现 | 鸿蒙实现 |
+|------|-------------------|----------|
+| 路由 | Expo Router | React Navigation |
+| FA 图标 | @expo/vector-icons FontAwesome | react-native-svg + faSvgMap |
+| Ionicons | @expo/vector-icons Ionicons | react-native-svg |
+| 弹出层 | Popover (react-native-popover-view) | Modal |
+| 日期选择 | react-native-paper-dates | 自定义 Modal |
+| 剪贴板 | expo-clipboard | RNOH Clipboard |
+| 外部链接 | expo-linking | RNOH Linking |
+| 状态栏 | expo-status-bar | RN StatusBar |
+| 文本输入 | TextInput 直接使用 | SafeTextInput（修复鸿蒙焦点问题） |
+
+---
+
+## 认证与 API
+
+- **Token 认证**：登录后获取 accessToken + refreshToken，存入 AsyncStorage
+- **自动刷新**：Token 过期自动使用 refreshToken 刷新
+- **请求头**：自动携带 `Authorization: Bearer {token}` 和 `tenant-id`
+- **登录接口**：`POST /admin-api/system/auth/login`
+- **API 封装**：`src/services/api.ts`（Axios 实例，统一拦截）
+- **状态管理**：`src/store/auth.ts`（Token / TenantId / UserId）
+
+---
+
+## 国际化
+
+- 使用 **i18next + react-i18next**
+- 支持语言：中文（zh）、英文（en）、日文（ja）
+- 翻译文件位于 `src/` 中的 i18n 配置
+
+---
+
+## 文件命名规约
+
+| 类型 | 规范 | 示例 |
+|------|------|------|
+| 路由页面 | kebab-case | `contact-detail/`、`[id].tsx` |
+| 组件 | PascalCase | `NavBar.tsx`、`ImRoomInputBar.tsx` |
+| Hooks | camelCase + use 前缀 | `useAppRouter.ts`、`useImCallScreen.ts` |
+| 服务/工具 | camelCase | `api.ts`、`auth.ts` |
+| Context | PascalCase | `MeetingContext.tsx` |
+| 常量 | camelCase | `theme.ts` |
+
+---
+
+## 测试数据
+
+为当前用户生成审批待办测试数据：
+
+```bash
+ADMIN_USERNAME=admin ADMIN_PASSWORD=admin123 node scripts/seed-bpm-todo-for-current-user.mjs
+```
+
+可选参数：`API_BASE_URL`（默认 localhost:48080）、`COUNT`（条数，默认 3）
+
+---
+
+## 参考文档
 
 - [Expo 文档](https://docs.expo.dev/)
-- [Expo Router](https://docs.expo.dev/router/introduction/)
 - [React Native 文档](https://reactnative.dev/)
-- 鸿蒙适配计划与依赖替换：**docs/PLAN_A_HARMONYOS_RNOH.md**
-- 鸿蒙工程说明：**harmony/README.md**
-- RNOH / Gitee 要点：**docs/RNOH_GITEE_README.md**（若存在）
+- [Expo Router](https://docs.expo.dev/router/introduction/)
+- 鸿蒙适配方案：`docs/PLAN_A_HARMONYOS_RNOH.md`
+- 鸿蒙工程说明：`harmony/README.md`
