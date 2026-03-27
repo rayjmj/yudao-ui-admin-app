@@ -124,7 +124,7 @@ function IncomingCallProviderInner({
 export function IncomingCallProvider({ children }: { children: React.ReactNode }) {
   const harmonyRouter = useMemo<RouterLike>(
     () => ({
-      push: () => getHarmonyNavigationRef()?.navigate?.('im-incoming-call' as never, {} as never),
+      push: () => (getHarmonyNavigationRef() as any)?.navigate?.('im-incoming-call', {}),
       back: () => getHarmonyNavigationRef()?.goBack?.(),
     }),
     []

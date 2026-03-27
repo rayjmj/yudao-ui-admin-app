@@ -64,7 +64,7 @@ export async function getNews(id: number): Promise<NewsVO> {
       : (raw as NewsVO | null);
   const vo = (data ?? {}) as NewsVO;
   if (vo && typeof vo === 'object' && vo.content === undefined) {
-    (vo as Record<string, unknown>).content = '';
+    (vo as unknown as Record<string, unknown>).content = '';
   }
   return vo;
 }

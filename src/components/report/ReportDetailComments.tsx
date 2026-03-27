@@ -6,7 +6,7 @@ import type { ReportCommentVO } from '@/src/services/report/comment';
 
 interface ReportDetailCommentsProps {
   comments: ReportCommentVO[];
-  t: (key: string) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
 }
 
 function CommentItem({
@@ -16,7 +16,7 @@ function CommentItem({
 }: {
   comment: ReportCommentVO;
   depth: number;
-  t: (key: string) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
 }) {
   return (
     <View key={comment.id} style={[reportDetailStyles.commentItem, { marginLeft: depth * rpx(32) }]}>

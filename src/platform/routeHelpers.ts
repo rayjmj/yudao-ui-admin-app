@@ -60,7 +60,7 @@ type HarmonyNav = {
   navigate: (a: string, b?: object) => void;
   replace?: (a: string) => void;
   dispatch: (action: any) => void;
-  getParent: () => { reset: (r: object) => void } | undefined;
+  getParent: () => { reset: (r: object) => void; dispatch: (action: any) => void } | undefined;
   goBack?: () => void;
 };
 
@@ -281,11 +281,11 @@ export function executeHarmonyPush(
 }
 
 function navigateToMeetingRoom(merged: PushParams, navigation: HarmonyNav): void {
-  const roomName = merged.roomName ?? '';
-  const token = merged.token ?? '';
-  const serverUrlRaw = merged.serverUrl ?? '';
+  const roomName = String(merged.roomName ?? '');
+  const token = String(merged.token ?? '');
+  const serverUrlRaw = String(merged.serverUrl ?? '');
   const mode = (merged.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
-  const title = merged.title ?? '';
+  const title = String(merged.title ?? '');
   const callParams = {
     type: 'meeting' as const,
     roomName,
@@ -293,7 +293,7 @@ function navigateToMeetingRoom(merged: PushParams, navigation: HarmonyNav): void
     serverUrl: serverUrlRaw,
     mode,
     title,
-    meetingId: merged.meetingId ?? '',
+    meetingId: String(merged.meetingId ?? ''),
     ...merged,
   };
   if (isHarmony) {
@@ -309,11 +309,11 @@ function navigateToMeetingRoom(merged: PushParams, navigation: HarmonyNav): void
 }
 
 function navigateToImCall(merged: PushParams, navigation: HarmonyNav): void {
-  const roomName = merged.roomName ?? '';
-  const token = merged.token ?? '';
-  const serverUrlRaw = merged.serverUrl ?? '';
+  const roomName = String(merged.roomName ?? '');
+  const token = String(merged.token ?? '');
+  const serverUrlRaw = String(merged.serverUrl ?? '');
   const mode = (merged.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
-  const otherName = merged.otherName ?? '';
+  const otherName = String(merged.otherName ?? '');
   const callParams = {
     type: 'call' as const,
     roomName,
@@ -321,9 +321,9 @@ function navigateToImCall(merged: PushParams, navigation: HarmonyNav): void {
     serverUrl: serverUrlRaw,
     mode,
     otherName,
-    callId: merged.callId ?? '',
-    conversationId: merged.conversationId ?? '',
-    isGroupCall: merged.isGroupCall ?? 'false',
+    callId: String(merged.callId ?? ''),
+    conversationId: String(merged.conversationId ?? ''),
+    isGroupCall: String(merged.isGroupCall ?? 'false'),
     ...merged,
   };
   if (isHarmony) {

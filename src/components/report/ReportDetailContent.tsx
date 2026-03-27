@@ -7,13 +7,13 @@ import type { ReportTemplateVO, TemplateField } from '@/src/services/report/temp
 interface ReportDetailContentProps {
   report: ReportVO;
   template: ReportTemplateVO | null;
-  t: (key: string) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
 }
 
 function renderFieldContent(
   field: TemplateField,
   value: unknown,
-  t: (key: string) => string
+  t: (key: string, opts?: Record<string, string | number>) => string
 ) {
   if (value === undefined || value === null || value === '') return null;
 
@@ -26,7 +26,7 @@ function renderFieldContent(
         </Text>
       ) : field.type === 'number' ? (
         <Text style={reportDetailStyles.fieldValue}>
-          {value}
+          {String(value)}
           {field.unit ? ` ${field.unit}` : ''}
         </Text>
       ) : (

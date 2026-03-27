@@ -18,7 +18,7 @@ export async function getAgreementByType(type: string): Promise<AgreementVO> {
   const vo = await get<AgreementVO>(url);
   const result = (vo ?? {}) as AgreementVO;
   if (result && typeof result === 'object' && result.content === undefined) {
-    (result as Record<string, unknown>).content = '';
+    (result as unknown as Record<string, unknown>).content = '';
   }
   return result;
 }

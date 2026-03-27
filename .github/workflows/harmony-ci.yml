@@ -43,7 +43,7 @@ jobs:
         run: npm install
 
       - name: TypeScript check (Harmony)
-        run: npx tsc --noEmit
+        run: npx tsc --noEmit -p tsconfig.harmony.json
 
       - name: Restore package.json
         if: always()

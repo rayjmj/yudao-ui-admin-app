@@ -36,7 +36,7 @@ interface ImRoomInputSectionProps {
   onSend: () => void;
   onPlusPress: () => void;
   setShowPanel: (v: boolean) => void;
-  setShowEmojiPanel: (v: boolean) => void;
+  setShowEmojiPanel: React.Dispatch<React.SetStateAction<boolean>>;
   setShowCallTypeSheet: React.Dispatch<React.SetStateAction<boolean>>;
   onEmojiPress: (emoji: string) => void;
   onVideoCall: () => void;

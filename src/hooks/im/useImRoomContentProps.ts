@@ -25,10 +25,10 @@ export interface UseImRoomContentPropsParams {
   type: string;
   name: string | undefined;
   otherUserId: string | undefined;
-  router: { back: () => void; push: (path: string) => void };
+  router: { back: () => void; push: (path: string | { pathname: string; params?: Record<string, string | number | undefined> }, params?: Record<string, string | number | undefined>) => void };
   meetingCtx: ReturnType<typeof import('@/src/contexts/MeetingContext').useMeetingContextOptional>;
   insets: { top: number; bottom: number };
-  t: (key: string, opts?: Record<string, string>) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
 }
 
 export type UseImRoomContentPropsResult =

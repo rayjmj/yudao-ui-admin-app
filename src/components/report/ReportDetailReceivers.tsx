@@ -5,7 +5,7 @@ import type { ReportVO } from '@/src/services/report/report';
 
 interface ReportDetailReceiversProps {
   report: ReportVO;
-  t: (key: string) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
 }
 
 export function ReportDetailReceivers({ report, t }: ReportDetailReceiversProps) {

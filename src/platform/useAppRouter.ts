@@ -23,7 +23,7 @@ function useAppRouterHarmony() {
       navigate: (a: string, b?: object) => void;
       replace?: (a: string) => void;
       dispatch: (action: any) => void;
-      getParent: () => { reset: (r: object) => void } | undefined;
+      getParent: () => { reset: (r: object) => void; dispatch: (action: any) => void } | undefined;
       goBack?: () => void;
     };
   };

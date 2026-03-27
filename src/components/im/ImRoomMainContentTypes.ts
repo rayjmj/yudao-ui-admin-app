@@ -9,8 +9,8 @@ export interface ImRoomMainContentProps {
   headerName: string;
   groupMemberNames: string[];
   otherUserId?: string;
-  router: { back: () => void; push: (path: string) => void };
-  t: (key: string, opts?: Record<string, string>) => string;
+  router: { back: () => void; push: (path: string | { pathname: string; params?: Record<string, string | number | undefined> }, params?: Record<string, string | number | undefined>) => void };
+  t: (key: string, opts?: Record<string, string | number>) => string;
   loading: boolean;
   messages: RcMessage[];
   loadMoreHistory: () => void;
@@ -32,7 +32,7 @@ export interface ImRoomMainContentProps {
   showEmojiPanel: boolean;
   dismissPanels: () => void;
   setShowPanel: (v: boolean) => void;
-  setShowEmojiPanel: (v: boolean) => void;
+  setShowEmojiPanel: React.Dispatch<React.SetStateAction<boolean>>;
   setLongPressMsg: (v: RcMessage | null) => void;
   setMenuPosition: (v: { x: number; y: number; w: number; h: number } | null) => void;
   canStartMeeting: boolean;
@@ -64,7 +64,7 @@ export interface ImRoomMainContentProps {
   inputRef: React.RefObject<TextInput | null>;
   actionItems: { icon: string; label: string; onPress: () => void }[];
   showCallTypeSheet: boolean;
-  setShowCallTypeSheet: (v: boolean) => void;
+  setShowCallTypeSheet: React.Dispatch<React.SetStateAction<boolean>>;
   handleOpenGroupCallInvite: (mode: 'audio' | 'video') => void;
   handleStartCall: (mode: 'audio' | 'video') => void;
   callStarting: boolean;

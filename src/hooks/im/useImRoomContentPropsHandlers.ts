@@ -10,7 +10,7 @@ export interface UseImRoomContentPropsHandlersParams {
   showPanel: boolean;
   setVoiceMode: (v: boolean) => void;
   setShowPanel: (v: boolean) => void;
-  setShowEmojiPanel: (v: boolean) => void;
+  setShowEmojiPanel: React.Dispatch<React.SetStateAction<boolean>>;
   setInput: React.Dispatch<React.SetStateAction<string>>;
   inputRef: React.RefObject<{ focus: () => void } | null>;
   setIncomingGroupCallData: (v: unknown) => void;

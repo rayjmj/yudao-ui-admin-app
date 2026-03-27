@@ -90,7 +90,7 @@ export function useReportCreate() {
             presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN,
           }),
         });
-        if (result.canceled) return;
+        if (result.canceled || !result.assets) return;
         const newUris = result.assets.map((a) => a.uri);
         const combined = [...current, ...newUris].slice(0, maxCount);
         updateField(fieldKey, combined);

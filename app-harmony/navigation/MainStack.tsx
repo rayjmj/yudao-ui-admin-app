@@ -68,7 +68,10 @@ import AddGroupMembersScreen from '../../app/im/group/add-members/[roomId]';
 import GroupCreateScreen from '../../app/group/create';
 import { HarmonyCallWebViewScreen } from '../../src/components/HarmonyCallWebView';
 
-const Stack = createStackNavigator();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const StackRaw = createStackNavigator<any>();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const Stack = { ...StackRaw, Navigator: StackRaw.Navigator as React.ComponentType<any>, Screen: StackRaw.Screen as React.ComponentType<any> };
 
 function CustomHeader({ title, translationKey }: { title?: string; translationKey?: string }) {
   const { t } = useTranslation();
@@ -128,11 +131,11 @@ export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
     <ApprovalSelectProvider>
     <ApprovalApplicantFilterProvider>
     <Stack.Navigator
-      initialRouteName={(initialRouteName ?? '(tabs)') as any}
+      initialRouteName={initialRouteName ?? '(tabs)'}
       screenOptions={{
         headerShown: false,
         detachInactiveScreens: false,
-      } as any}
+      }}
       screenListeners={{ focus: () => Keyboard.dismiss() }}
     >
       <Stack.Screen name="(tabs)" component={TabNavigator} />

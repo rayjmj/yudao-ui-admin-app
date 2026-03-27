@@ -6,7 +6,7 @@ import { statsStyles } from '@/src/features/attendance/statsStyles';
 
 type Props = {
   item: AttendanceDailyItem | null;
-  t: (k: string) => string;
+  t: (k: string, opts?: Record<string, string | number>) => string;
 };
 
 export function StatsDayContent({ item, t }: Props) {

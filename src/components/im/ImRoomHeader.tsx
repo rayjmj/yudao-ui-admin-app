@@ -15,9 +15,9 @@ export interface ImRoomHeaderProps {
   onBack: () => void;
   router: {
     back: () => void;
-    push: (params: { pathname: string; params?: Record<string, string> }) => void;
+    push: (path: string | { pathname: string; params?: Record<string, string | number | undefined> }, params?: Record<string, string | number | undefined>) => void;
   };
-  t: (key: string) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
 }
 
 export function ImRoomHeader({

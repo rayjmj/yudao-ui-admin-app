@@ -5,7 +5,7 @@ import { statsStyles } from '@/src/features/attendance/statsStyles';
 
 type Props = {
   stats: StatsAggregate;
-  t: (k: string) => string;
+  t: (k: string, opts?: Record<string, string | number>) => string;
 };
 
 export function StatsWeekMonthContent({ stats, t }: Props) {

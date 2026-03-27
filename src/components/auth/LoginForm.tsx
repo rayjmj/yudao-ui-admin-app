@@ -16,7 +16,7 @@ import type { PhoneCodeItem } from '@/src/data/phoneCodes';
 
 type BaseFormProps = {
   loading: boolean;
-  t: (key: string) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
   onBack: () => void;
   insetsTop: number;
 };

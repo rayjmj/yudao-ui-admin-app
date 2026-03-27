@@ -127,3 +127,65 @@ declare module 'expo-constants' {
   };
   export default Constants;
 }
+
+/**
+ * FontAwesome 图标模块声明（Harmony 端使用，iOS/Android 端不安装这些包）
+ */
+declare module '@fortawesome/free-solid-svg-icons' {
+  export const faChartBar: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faClipboard: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faLocationDot: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCloud: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faMagnifyingGlass: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faGear: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faSitemap: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCheck: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCircleCheck: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCircleXmark: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCamera: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCircleArrowUp: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCircleArrowDown: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faHouse: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faShareNodes: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faPhone: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faListUl: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faPenToSquare: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faAngleRight: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faAngleLeft: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faBullhorn: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faNewspaper: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faPlane: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faBriefcase: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faSortNumericAsc: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faMoneyBill: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faAt: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faUsers: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faFolder: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faFile: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faLink: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faImage: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+}
+
+declare module '@fortawesome/free-regular-svg-icons' {
+  export const faComment: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faUser: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faSquareCheck: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faBuilding: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faBell: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faTrash: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faSquarePlus: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faCalendar: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faEnvelope: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faClock: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faFileLines: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faChartBar: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+  export const faSquare: import('@fortawesome/fontawesome-svg-core').IconDefinition;
+}
+
+declare module '@fortawesome/fontawesome-svg-core' {
+  export interface IconDefinition {
+    prefix: string;
+    iconName: string;
+    icon: [number, number, string[], string, string | string[]];
+  }
+}

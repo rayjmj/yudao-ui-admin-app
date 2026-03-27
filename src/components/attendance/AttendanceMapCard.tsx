@@ -19,7 +19,7 @@ export type MapCardProps = {
   nearestDist: number | null;
   locError: boolean;
   onRelocate: () => void;
-  t: (k: string) => string;
+  t: (k: string, opts?: Record<string, string | number>) => string;
 };
 
 export function MapCard({

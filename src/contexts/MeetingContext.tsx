@@ -73,7 +73,7 @@ type MeetingStateValue = {
   locallyEndedCallIds: Set<number>;
 };
 
-type MeetingContextValue = MeetingStateValue & MeetingDispatchValue;
+export type MeetingContextValue = MeetingStateValue & MeetingDispatchValue;
 
 const MeetingContext = createContext<MeetingContextValue | null>(null);
 const MeetingStateContext = createContext<MeetingStateValue | null>(null);

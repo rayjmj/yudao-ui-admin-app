@@ -11,6 +11,6 @@ export function useAppLocalSearchParams<T = Record<string, string | string[] | u
     const route = useRoute();
     return (route.params ?? {}) as T;
   }
-  const { useLocalSearchParams } = require('expo-router');
+  const { useLocalSearchParams } = require('expo-router') as { useLocalSearchParams: <U>() => U };
   return useLocalSearchParams<T>();
 }

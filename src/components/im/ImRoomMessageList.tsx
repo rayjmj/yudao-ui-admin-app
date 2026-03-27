@@ -35,7 +35,7 @@ export interface ImRoomMessageListProps<T = RcMessage> {
   showEmojiPanel: boolean;
   dismissPanels: () => void;
   onScrollBeginDrag: () => void;
-  t: (key: string) => string;
+  t: (key: string, opts?: Record<string, string | number>) => string;
 }
 
 export function ImRoomMessageList<T extends RcMessage>({

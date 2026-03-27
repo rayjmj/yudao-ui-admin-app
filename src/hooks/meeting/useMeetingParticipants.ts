@@ -133,7 +133,7 @@ export function useMeetingParticipants(
           else nextSet.add(identity);
           return nextSet;
         });
-        onRaiseHandError?.(e);
+        onRaiseHandError?.(e instanceof Error ? e : new Error(String(e)));
       }
     }, 500);
   }, [room, raisedHand, onRaiseHandError]);

@@ -34,32 +34,35 @@ export function navigateFromNotificationExtras(extras: Record<string, unknown>):
   const announcementId = extras?.announcementId as string | undefined;
   const newsId = extras?.newsId as string | undefined;
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const go = (screen: string, params?: object) => (nav as any).navigate(screen, params);
+
   if (rid) {
-    nav.navigate('im-room' as never, { roomId: rid, roomType, name } as never);
+    go('im-room', { roomId: rid, roomType, name });
     return;
   }
   if (processInstanceId) {
-    nav.navigate('approval-detail' as never, { id: processInstanceId, ...(taskId && { taskId }) } as never);
+    go('approval-detail', { id: processInstanceId, ...(taskId && { taskId }) });
     return;
   }
   if (reportId) {
-    nav.navigate('report' as never, { screen: 'report-detail', params: { id: reportId } } as never);
+    go('report', { screen: 'report-detail', params: { id: reportId } });
     return;
   }
   if (meetingId != null && Number(meetingId) > 0) {
-    nav.navigate('meeting-online-detail' as never, { id: String(meetingId) } as never);
+    go('meeting-online-detail', { id: String(meetingId) });
     return;
   }
   if (meetingRoomId) {
-    nav.navigate('meeting-book' as never, { roomId: meetingRoomId } as never);
+    go('meeting-book', { roomId: meetingRoomId });
     return;
   }
   if (announcementId) {
-    nav.navigate('announcement-detail' as never, { id: announcementId } as never);
+    go('announcement-detail', { id: announcementId });
     return;
   }
   if (newsId) {
-    nav.navigate('news-detail' as never, { id: newsId } as never);
+    go('news-detail', { id: newsId });
     return;
   }
 }

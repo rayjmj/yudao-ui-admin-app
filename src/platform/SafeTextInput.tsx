@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 
 const SafeTextInput = forwardRef<TextInput, TextInputProps>((props, ref) => {
-  if (Platform.OS !== 'harmony') {
+  if ((Platform.OS as string) !== 'harmony') {
     return <TextInput ref={ref} {...props} />;
   }
 

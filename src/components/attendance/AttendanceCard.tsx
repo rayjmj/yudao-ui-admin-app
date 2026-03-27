@@ -7,7 +7,7 @@ import { isCoordString } from '@/src/features/attendance/attendanceUtils';
 import { attendanceStyles } from '@/src/features/attendance/attendanceStyles';
 
 type TimelineRowProps = {
-  t: (k: string) => string;
+  t: (k: string, opts?: Record<string, string | number>) => string;
   label: string;
   time?: string;
   record?: AttendanceRecord;
@@ -63,7 +63,7 @@ function TimelineRow({ t, label, time, record, isLast }: TimelineRowProps) {
 }
 
 type WorkRecordCardProps = {
-  t: (k: string) => string;
+  t: (k: string, opts?: Record<string, string | number>) => string;
   checkInLabel: string;
   checkOutLabel: string;
   checkInTime?: string;
@@ -102,7 +102,7 @@ export function WorkRecordCard({
 }
 
 type OutsideRecordCardProps = {
-  t: (k: string) => string;
+  t: (k: string, opts?: Record<string, string | number>) => string;
   records: AttendanceRecord[];
 };
 
