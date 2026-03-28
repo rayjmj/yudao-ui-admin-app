@@ -44,9 +44,12 @@ export class RocketChatRealtimeClient {
   private loginReject: ((reason: unknown) => void) | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pongCheckTimer: ReturnType<typeof setInterval> | null = null;
+  private lastPongTime = 0;
   private reconnectAttempts = 0;
   private closed = false;
   private readonly RECONNECT_DELAYS = [3000, 6000, 12000, 30000];
+  private readonly PONG_TIMEOUT_MS = 60000;
 
   connect(config: RcRealtimeConfig): Promise<void> {
     this.config = config;
@@ -105,6 +108,10 @@ export class RocketChatRealtimeClient {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
     }
+    if (this.pongCheckTimer) {
+      clearInterval(this.pongCheckTimer);
+      this.pongCheckTimer = null;
+    }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -139,6 +146,19 @@ export class RocketChatRealtimeClient {
         params: [`${this.config.userId}/subscriptions-changed`, false],
       });
       this.pendingSubs.set(id, { resolve: () => {} });
+    }
+    // 重连后触发增量同步
+    this._notifyReconnected();
+  }
+
+  private _notifyReconnected(): void {
+    try {
+      const { DeviceEventEmitter } = require('react-native');
+      for (const roomId of this.roomHandlers.keys()) {
+        DeviceEventEmitter.emit('RcRoomReconnected', roomId);
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -202,7 +222,13 @@ export class RocketChatRealtimeClient {
             this.loginResolve?.();
             this.loginResolve = null;
             this.loginReject = null;
+            this.lastPongTime = Date.now();
             this.pingTimer = setInterval(() => this.send({ msg: 'ping' }), 25000);
+            this.pongCheckTimer = setInterval(() => {
+              if (Date.now() - this.lastPongTime > this.PONG_TIMEOUT_MS) {
+                this.ws?.close();
+              }
+            }, 30000);
             this._resubscribeAll();
           }
         } else if (id && this.pendingSubs.has(id)) {
@@ -221,6 +247,10 @@ export class RocketChatRealtimeClient {
 
       case 'ping':
         this.send({ msg: 'pong' });
+        break;
+
+      case 'pong':
+        this.lastPongTime = Date.now();
         break;
 
       case 'changed':

@@ -12,6 +12,7 @@ import { useMeetingParamsOverride } from '@/src/contexts/MeetingParamsOverrideCo
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { getTabSwitchGuardRef } from '@/src/utils/tabSwitchGuard';
 import { getMeetingCallHtml } from './meetingCallHtml';
+import { refreshMeetingToken } from '@/src/services/meeting/online';
 
 function toWsUrl(url: string): string {
   let s = (url || '').trim() || 'http://localhost:7880';
@@ -55,6 +56,10 @@ function buildStrings() {
     flipCamera: i18n.t('im.flipCamera'),
     endCall: i18n.t('im.endCall'),
     participantCount: i18n.t('im.participantCount'),
+    screenShare: i18n.t('im.screenShare'),
+    stopShare: i18n.t('im.stopShare'),
+    more: i18n.t('im.more'),
+    participants: i18n.t('im.participants'),
   };
 }
 
@@ -92,6 +97,18 @@ export function HarmonyMeetingOverlayScreen() {
         const data = JSON.parse(event.nativeEvent.data);
         if (data?.type === 'heartbeat') {
           lastHeartbeatRef.current = Date.now();
+          return;
+        }
+        if (data?.type === 'token-refresh-request') {
+          const mid = params?.meetingId ? Number(params.meetingId) : 0;
+          if (mid > 0) {
+            refreshMeetingToken(mid).then((resp) => {
+              const script = data.reason === 'disconnected'
+                ? `(function(){if(typeof window.__meetingReconnect==='function'){window.__meetingReconnect('${resp.token.replace(/'/g, "\\'")}','${(resp.serverUrl || '').replace(/'/g, "\\'")}');}})();true;`
+                : `(function(){if(typeof window.__meetingUpdateToken==='function'){window.__meetingUpdateToken('${resp.token.replace(/'/g, "\\'")}');}})();true;`;
+              webViewRef.current?.injectJavaScript(script);
+            }).catch(() => {});
+          }
           return;
         }
         if (data?.type === 'call-connected' && typeof data.startTime === 'number') {

@@ -54,6 +54,24 @@ export async function getMeetingToken(
   });
 }
 
+/**
+ * 刷新会议 Token（长会议中 Token 即将过期时调用）
+ * 后端接口：POST /system/meeting/refresh-token?id={id}
+ * 若后端未实现此接口，回退到 getMeetingToken
+ */
+export async function refreshMeetingToken(
+  id: number,
+  languagePref?: string
+): Promise<MeetingTokenResp> {
+  try {
+    return await post<MeetingTokenResp>(`/system/meeting/refresh-token?id=${id}`, {
+      languagePref,
+    });
+  } catch {
+    return getMeetingToken(id, languagePref);
+  }
+}
+
 export async function leaveMeeting(id: number): Promise<void> {
   await post(`/system/meeting/leave?id=${id}`);
 }

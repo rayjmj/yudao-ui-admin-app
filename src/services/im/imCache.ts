@@ -14,6 +14,7 @@ const IM_CACHE_PREFIX = 'im_cache_';
 const TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 天
 const ROOM_MSG_MEMORY_TTL_MS = 2 * 60 * 60 * 1000; // 内存缓存 2 小时（有 LocalDb 兜底，可延长）
 const MAX_MEMORY_ROOMS = 100; // 有 LocalDb 持久化后可缓存更多房间
+const MAX_MESSAGES_PER_ROOM = 200; // 每个房间最多缓存 200 条消息
 
 /** 内存缓存：同步读取，点开即显（微信风格） */
 const roomMessagesMemory = new Map<string, { data: RcMessage[]; ts: number }>();
@@ -134,7 +135,10 @@ export function getRoomMessagesMemory(roomId: string, roomType: string): RcMessa
 /** 写入内存缓存：加载成功或从 AsyncStorage 恢复时调用 */
 export function setRoomMessagesMemory(roomId: string, roomType: string, messages: RcMessage[]): void {
   const key = roomMemoryKey(roomId, roomType);
-  roomMessagesMemory.set(key, { data: messages, ts: Date.now() });
+  const limited = messages.length > MAX_MESSAGES_PER_ROOM
+    ? messages.slice(0, MAX_MESSAGES_PER_ROOM)
+    : messages;
+  roomMessagesMemory.set(key, { data: limited, ts: Date.now() });
   const idx = roomAccessOrder.indexOf(key);
   if (idx >= 0) roomAccessOrder.splice(idx, 1);
   roomAccessOrder.push(key);

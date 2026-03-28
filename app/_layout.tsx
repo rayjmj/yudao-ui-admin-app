@@ -19,14 +19,15 @@ import { useColorScheme } from '@/components/useColorScheme';
 import { clearRcTokenCache } from '@/src/services/im/rocketChat';
 import { clearImCache } from '@/src/services/im/imCache';
 import { localDb } from '@/src/services/localDb';
-import { warmupMemoryCache } from '@/src/services/im/syncService';
+import { warmupMemoryCache, registerReconnectListener } from '@/src/services/im/syncService';
+import { setupCallKit } from '@/src/services/callKit';
 import { initAuthFromStorage, isLoggedIn, subscribeAuth, earlyAuthPromise } from '@/src/store/auth';
 import { clearUserProfile, initUserProfileFromStorage } from '@/src/store/userProfile';
 import {
   addAliyunNotificationOpenListener,
   addNotificationResponseListener,
 } from '@/src/utils/notificationSetup';
-import { requestInitPermissions, triggerNetworkPermissionPrompt } from '@/src/utils/initPermissions';
+import { requestInitPermissions, triggerNetworkPermissionPrompt, resetPermissionInitFlag } from '@/src/utils/initPermissions';
 import { CloudUploadProvider } from '@/src/contexts/CloudUploadContext';
 import { MeetingProvider } from '@/src/contexts/MeetingContext';
 import { IncomingCallProvider } from '@/src/contexts/IncomingCallContext';
@@ -160,19 +161,35 @@ function RootLayoutNav() {
       .catch(() => {});
     initAuthFromStorage()
       .then(() => initUserProfileFromStorage());
+    registerReconnectListener();
+    setupCallKit().catch(() => {});
+    // Android 来电通知渠道初始化
+    if (Platform.OS === 'android') {
+      import('@/src/services/androidIncomingCall')
+        .then((m) => m.ensureIncomingCallChannel())
+        .catch(() => {});
+    }
   }, []);
 
-  // 监听登录态变化：登出时清除 RC Token 与用户资料缓存；登录时启动会话监控
+  // 监听登录态变化：登出时清除缓存；登录时启动会话监控 + 请求权限
   useEffect(() => {
-    if (isLoggedIn()) startSessionMonitor();
+    if (isLoggedIn()) {
+      startSessionMonitor();
+      // 冷启动已登录：延时请求权限（内部有持久化判断，已完成则不弹窗）
+      const timer = setTimeout(() => requestInitPermissions(), 1500);
+      return () => clearTimeout(timer);
+    }
     const unsub = subscribeAuth(() => {
       if (!isLoggedIn()) {
         stopSessionMonitor();
         clearRcTokenCache();
         clearImCache();
         clearUserProfile();
+        resetPermissionInitFlag();
       } else {
         startSessionMonitor();
+        // 刚登录：延时请求权限
+        setTimeout(() => requestInitPermissions(), 1500);
       }
     });
     return () => {
@@ -199,15 +216,6 @@ function RootLayoutNav() {
       removeExpo();
       removeAliyun();
     };
-  }, []);
-
-  // App 初始化：登录态确认后依次弹出三项授权（推送、位置、使用无线数据）
-  useEffect(() => {
-    if (!isLoggedIn()) return;
-    const timer = setTimeout(() => {
-      requestInitPermissions();
-    }, 1500);
-    return () => clearTimeout(timer);
   }, []);
 
   const stackContent = (

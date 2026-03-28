@@ -33,8 +33,8 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 /** 小窗尺寸：按屏幕比例，限制在 80–160 宽，高度足够容纳图标+标题+结束按钮 */
 function getFloatingSize() {
-  const w = Math.max(80, Math.min(160, SCREEN_WIDTH * 0.15));
-  const h = Math.max(w * 1.35, 120); // 增高，蓝色背景更好包裹电话图标
+  const w = Math.max(100, Math.min(180, SCREEN_WIDTH * 0.2));
+  const h = Math.max(w * 1.5, 140); // 增高，蓝色背景更好包裹电话图标
   return { width: w, height: h };
 }
 
@@ -419,20 +419,20 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 12,
-    paddingTop: 18,
+    padding: 16,
+    paddingTop: 20,
   },
   floatingTitle: {
     color: '#fff',
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
-    marginTop: 8,
+    marginTop: 10,
     textAlign: 'center',
   },
   floatingDuration: {
     color: 'rgba(255,255,255,0.8)',
     fontSize: 13,
-    marginTop: 4,
+    marginTop: 6,
     textAlign: 'center',
   },
   floatingEndArea: {

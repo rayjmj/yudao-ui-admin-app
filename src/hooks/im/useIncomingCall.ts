@@ -8,6 +8,9 @@ import { getSimpleUserList } from '@/src/services/systemUser';
 import { config } from '@/src/config';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useIncomingCallContext } from '@/src/contexts/IncomingCallContext';
+import { endCallKitCall, reportCallConnected } from '@/src/services/callKit';
+import { dismissIncomingCallNotification } from '@/src/services/harmonyJPush';
+import { dismissAndroidIncomingCallNotification } from '@/src/services/androidIncomingCall';
 
 export function useIncomingCall(routerBack: () => void) {
   const { t } = useTranslation();
@@ -52,6 +55,9 @@ export function useIncomingCall(routerBack: () => void) {
       setRejecting(false);
     }
     stopVibration();
+    endCallKitCall(callId);
+    dismissIncomingCallNotification(callId);
+    dismissAndroidIncomingCallNotification(callId);
     dismissCurrent();
   }, [rejecting, accepting, callId, stopVibration, dismissCurrent]);
 
@@ -73,6 +79,8 @@ export function useIncomingCall(routerBack: () => void) {
                 try {
                   const resp = await acceptCall(callId);
                   stopVibration();
+                  reportCallConnected(callId);
+                  dismissIncomingCallNotification(callId);
                   meetingCtx?.startMeeting({
                     type: 'call' as const,
                     callId: String(resp.callId),
@@ -97,6 +105,8 @@ export function useIncomingCall(routerBack: () => void) {
     try {
       const resp = await acceptCall(callId);
       stopVibration();
+      reportCallConnected(callId);
+      dismissIncomingCallNotification(callId);
       meetingCtx?.startMeeting({
         type: 'call' as const,
         callId: String(resp.callId),

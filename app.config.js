@@ -25,6 +25,8 @@ module.exports = (config) => {
       'expo-audio'
     ],
     'expo-sqlite',
+    // CallKit (iOS) / ConnectionService (Android) — 系统来电 UI
+    '@config-plugins/react-native-callkeep',
   ];
   plugins.push('./plugins/withPodfileSources.js');
   plugins.push('./plugins/withAndroidMavenRepositories.js');
@@ -62,6 +64,9 @@ module.exports = (config) => {
         NSLocationAlwaysUsageDescription: '需要获取您的位置信息用于考勤打卡',
         NSCameraUsageDescription: '需要使用相机进行拍照打卡',
         NSPhotoLibraryUsageDescription: '需要访问相册用于上传打卡照片',
+        NSMicrophoneUsageDescription: '需要使用麦克风进行语音/视频通话',
+        // 后台音频：通话/会议切后台时保持音频不被系统杀死
+        UIBackgroundModes: ['audio', 'voip'],
         // 允许 HTTP（非 HTTPS）资源加载，保证本地开发下 http 音频可以在 iOS 播放
         NSAppTransportSecurity: {
           NSAllowsArbitraryLoads: true,
@@ -80,9 +85,12 @@ module.exports = (config) => {
         'ACCESS_FINE_LOCATION',
         'ACCESS_COARSE_LOCATION',
         'CAMERA',
+        'RECORD_AUDIO',
         'READ_EXTERNAL_STORAGE',
         'WRITE_EXTERNAL_STORAGE',
         'ACCESS_WIFI_STATE',
+        'FOREGROUND_SERVICE',
+        'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
       ],
     },
     plugins,

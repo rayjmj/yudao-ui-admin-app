@@ -19,17 +19,22 @@ import { savePushToken } from '@/src/services/push';
 import { isLoggedIn } from '@/src/store/auth';
 import { getPushPreferences } from '@/src/utils/pushPreferences';
 import type { PushPreferences } from '@/src/utils/pushPreferences';
+import { resolveThreadId, resolveAndroidChannelId, ensureAndroidNotificationChannels } from '@/src/utils/notificationGroup';
 
-// 前台通知：根据用户偏好控制声音/震动
+// 前台通知：根据用户偏好控制声音/震动，并设置 threadId 实现分组折叠
 Notifications.setNotificationHandler({
-  handleNotification: async () => {
+  handleNotification: async (notification) => {
     const prefs = await getPushPreferences();
+    const data = notification.request.content.data as Record<string, unknown> | undefined;
+    const threadId = resolveThreadId(data);
     return {
       shouldShowAlert: prefs.enabled,
       shouldPlaySound: prefs.enabled && prefs.sound,
       shouldShowBanner: prefs.enabled,
       shouldShowList: prefs.enabled,
       shouldSetBadge: prefs.enabled,
+      // iOS 前台通知分组（threadIdentifier 映射到 threadId）
+      ...(Platform.OS === 'ios' && { categoryIdentifier: threadId }),
     };
   },
 });
@@ -150,10 +155,11 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     return token;
   }
 
-  // Android：按用户偏好创建通知渠道
+  // Android：按用户偏好创建通知渠道（含分类渠道）
   if (Platform.OS === 'android') {
     const prefs = await getPushPreferences();
     await syncAndroidChannel(prefs);
+    await ensureAndroidNotificationChannels();
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== 'granted') {

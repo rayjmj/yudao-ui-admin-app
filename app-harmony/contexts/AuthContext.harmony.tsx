@@ -194,6 +194,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     import('@/src/utils/sessionMonitor')
       .then((m) => m.stopSessionMonitor())
       .catch(() => {});
+    // 清除 JPush 别名，停止接收定向推送
+    import('@/src/utils/notificationSetup.harmony')
+      .then((m) => m.clearHarmonyPushAlias())
+      .catch(() => {});
+    // 重置权限初始化标记，下次登录重新走授权流程
+    import('@/src/utils/initPermissions')
+      .then((m) => m.resetPermissionInitFlag())
+      .catch(() => {});
     await clearAuth();
     await clearUserProfile();
     setIsLoggedIn(false);

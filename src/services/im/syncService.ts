@@ -24,7 +24,7 @@ import { getAllDeletedMsgMap } from '@/src/utils/imDeletedMessages';
 const SYNC_KEY_PREFIX = 'room_sync_ts:';
 const CONVERSATIONS_SYNC_KEY = 'conversations_sync_ts';
 const INCREMENTAL_BATCH = 100;
-const MIN_SYNC_INTERVAL_MS = 30_000;
+const MIN_SYNC_INTERVAL_MS = 15_000;
 
 let _dbReady = false;
 let _dbInitPromise: Promise<void> | null = null;
@@ -129,13 +129,23 @@ async function fullFetch(
   roomType: string,
   count: number
 ): Promise<RcMessage[]> {
-  const list = await getRoomHistory(rid, roomType, count);
-  if (list.length > 0) {
-    setRoomMessagesMemory(rid, roomType, list);
-    setCachedRoomMessages(rid, roomType, list);
-    await setRoomSyncTs(rid, new Date().toISOString());
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const list = await getRoomHistory(rid, roomType, count);
+      if (list.length > 0) {
+        setRoomMessagesMemory(rid, roomType, list);
+        setCachedRoomMessages(rid, roomType, list);
+        await setRoomSyncTs(rid, new Date().toISOString());
+      }
+      return list;
+    } catch (e) {
+      lastError = e;
+      if (attempt < 1) await new Promise((r) => setTimeout(r, 1000));
+    }
   }
-  return list;
+  if (__DEV__) console.warn('[syncService] fullFetch failed after retries:', lastError);
+  return [];
 }
 
 async function incrementalFetch(
@@ -144,7 +154,19 @@ async function incrementalFetch(
   lastSyncTs: string,
   count: number
 ): Promise<RcMessage[]> {
-  const newMsgs = await getRoomHistory(rid, roomType, count, undefined, lastSyncTs);
+  let newMsgs: RcMessage[];
+  try {
+    newMsgs = await getRoomHistory(rid, roomType, count, undefined, lastSyncTs);
+  } catch {
+    // 重试一次
+    try {
+      await new Promise((r) => setTimeout(r, 1000));
+      newMsgs = await getRoomHistory(rid, roomType, count, undefined, lastSyncTs);
+    } catch (e2) {
+      if (__DEV__) console.warn('[syncService] incrementalFetch failed after retry:', e2);
+      return [];
+    }
+  }
 
   if (newMsgs.length > 0) {
     try {
@@ -156,7 +178,12 @@ async function incrementalFetch(
     const mem = getRoomMessagesMemory(rid, roomType);
     if (mem) {
       const existingIds = new Set(mem.map((m) => m._id));
-      const fresh = newMsgs.filter((m) => !existingIds.has(m._id));
+      const existingKeys = new Set(mem.map((m) => `${m.ts}_${m.msg}`));
+      const fresh = newMsgs.filter((m) => {
+        if (existingIds.has(m._id)) return false;
+        const key = `${m.ts}_${m.msg}`;
+        return !existingKeys.has(key);
+      });
       if (fresh.length > 0) {
         const merged = [...fresh, ...mem].sort(
           (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
@@ -246,4 +273,49 @@ async function refreshCachedLastMsgFromMemory(
       await setCachedLastMsg({ ...existing, ...updates });
     }
   } catch { /* ignore */ }
+}
+
+/**
+ * 重连后补偿拉取：对指定房间强制增量同步（跳过防抖）
+ */
+export async function syncRoomOnReconnect(rid: string): Promise<void> {
+  try {
+    await ensureDb();
+    const lastSyncTs = await getRoomSyncTs(rid);
+    if (!lastSyncTs) return;
+    // 查找房间类型：优先从内存缓存推断，默认 'd'
+    const roomType = _getRoomTypeFromMemory(rid) ?? 'd';
+    await incrementalFetchExposed(rid, roomType, lastSyncTs, INCREMENTAL_BATCH);
+  } catch {
+    // ignore
+  }
+}
+
+function _getRoomTypeFromMemory(rid: string): string | null {
+  for (const t of ['d', 'c', 'p']) {
+    if (getRoomMessagesMemory(rid, t)) return t;
+  }
+  return null;
+}
+
+/** 暴露 incrementalFetch 供重连补偿使用 */
+async function incrementalFetchExposed(
+  rid: string,
+  roomType: string,
+  lastSyncTs: string,
+  count: number
+): Promise<RcMessage[]> {
+  return incrementalFetch(rid, roomType, lastSyncTs, count);
+}
+
+/**
+ * 监听 WebSocket 重连事件，自动补偿拉取消息
+ */
+let _reconnectListenerRegistered = false;
+export function registerReconnectListener(): void {
+  if (_reconnectListenerRegistered) return;
+  _reconnectListenerRegistered = true;
+  DeviceEventEmitter.addListener('RcRoomReconnected', (roomId: string) => {
+    syncRoomOnReconnect(roomId).catch(() => {});
+  });
 }

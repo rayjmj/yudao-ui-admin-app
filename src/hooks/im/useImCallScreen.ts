@@ -10,6 +10,7 @@ import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
 import { useScreenAwake } from '@/src/hooks/meeting/useScreenAwake';
 import { endCall } from '@/src/services/im/imCall';
 import { leaveGroupCall } from '@/src/services/meeting/online';
+import { endAllCallKitCalls } from '@/src/services/callKit';
 import { sendCustomMessage, markRoomRead } from '@/src/services/im/rocketChat';
 import { getRcRealtimeClient } from '@/src/services/im/rocketChatRealtime';
 import {
@@ -263,6 +264,7 @@ export function useImCallScreen() {
 
     // 小窗模式下由 overlay 的 handleEnd 统一负责；仅用户主动点击挂断时发送 call_ended，避免对方挂断/断线时误发新记录
     if (!override) {
+      endAllCallKitCalls();
       try {
         if (callId > 0) {
           isGroup ? await leaveGroupCall(callId) : await endCall(callId);

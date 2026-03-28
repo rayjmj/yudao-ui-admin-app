@@ -32,6 +32,7 @@ export {
   cancelMeeting,
   inviteMeetingParticipants,
   getMeetingToken,
+  refreshMeetingToken,
   leaveMeeting,
   muteMeetingParticipant,
   removeMeetingParticipant,

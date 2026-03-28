@@ -2,7 +2,7 @@
  * IM 私聊 1v1 音视频通话 API
  * 与后端 POST /system/im/call/start、accept、reject、end 对接
  */
-import { post } from '../api';
+import { post, get } from '../api';
 
 export type ImCallMode = 'audio' | 'video';
 
@@ -64,4 +64,28 @@ export async function rejectCall(callId: number, reason?: 'busy' | 'declined'): 
  */
 export async function endCall(callId: number): Promise<void> {
   await post('/system/im/call/end', { callId });
+}
+
+/** 待接来电（WebSocket 断开时轮询降级） */
+export interface PendingCallVO {
+  callId: number;
+  roomName: string;
+  mode: 'audio' | 'video';
+  callerName: string;
+  callerId: number;
+  conversationId: string;
+}
+
+/**
+ * 轮询获取当前用户的待接来电列表
+ * 后端接口：GET /system/im/call/pending
+ * 若后端未实现此接口，返回空数组（静默降级）
+ */
+export async function fetchPendingCalls(): Promise<PendingCallVO[]> {
+  try {
+    const data = await get<PendingCallVO[]>('/system/im/call/pending');
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
 }

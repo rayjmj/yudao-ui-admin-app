@@ -5,7 +5,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { getMeeting, getMeetingToken, leaveMeeting } from '@/src/services/meeting/online';
+import { getMeeting, getMeetingToken, refreshMeetingToken, leaveMeeting } from '@/src/services/meeting/online';
 import { getUserId } from '@/src/store/auth';
 import { useMeetingParamsOverride } from '@/src/contexts/MeetingParamsOverrideContext';
 import { useMeetingContextOptional } from '@/src/contexts/MeetingContext';
@@ -188,6 +188,21 @@ export function useMeetingRoom(params: {
       } else {
         setIsReconnecting(true);
         setRoomReady(false);
+        // 非主动断开：3 秒后自动尝试用新 token 重连
+        if (meetingId > 0 && !endingRef.current) {
+          setTimeout(async () => {
+            if (endingRef.current) return;
+            try {
+              const resp = await refreshMeetingToken(meetingId);
+              const r = roomRef.current;
+              if (r && !endingRef.current) {
+                await r.connect(serverUrl, resp.token);
+              }
+            } catch {
+              // 自动重连失败，保持 isReconnecting 状态，用户可手动重试
+            }
+          }, 3000);
+        }
       }
     };
     const onReconnecting = () => {
@@ -227,10 +242,13 @@ export function useMeetingRoom(params: {
       try {
         const room = roomRef.current;
         if (!room || room.state !== 'connected') return;
-        const resp = await getMeetingToken(meetingId);
-        await room.reconnect(resp.token);
+        const resp = await refreshMeetingToken(meetingId);
+        // 使用 engine.client.sendUpdateToken 更新 token，避免断开重连
+        if (room.engine?.client?.sendUpdateToken) {
+          await room.engine.client.sendUpdateToken(resp.token);
+        }
       } catch { /* */ }
-    }, 50 * 60 * 1000);
+    }, 45 * 60 * 1000);
     return () => clearInterval(interval);
   }, [meetingId]);
 
@@ -244,12 +262,12 @@ export function useMeetingRoom(params: {
       if (!room || !isReconnectingRef.current || meetingId <= 0) return;
       const state = room.state as string;
       if (state !== 'disconnected' && state !== 'reconnecting') return;
-      getMeetingToken(meetingId)
-        .then((resp) => room.reconnect(resp.token))
+      refreshMeetingToken(meetingId)
+        .then((resp) => room.connect(serverUrl, resp.token))
         .catch(() => {});
     });
     return () => sub.remove();
-  }, [meetingId]);
+  }, [meetingId, serverUrl]);
 
   return {
     roomRef,

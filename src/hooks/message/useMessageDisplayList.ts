@@ -48,7 +48,7 @@ export function useMessageDisplayList(
       if (!lastMsg || typeof lastMsg !== 'object') return base;
 
       const msgType = lastMsg.t as string | undefined;
-      if (msgType === 'call_started' || msgType === 'call_ended') {
+      if (msgType === 'call_started' || msgType === 'call_ended' || msgType === 'call_rejected' || msgType === 'call_cancelled') {
         // 仅当「最后一条是通话系统消息」且未读数为 1 时，根据发送者进一步判断
         if (base !== 1) return base;
         const sender = lastMsg.u;

@@ -74,7 +74,9 @@
     "@livekit/react-native-webrtc": "137.0.0",
     "@config-plugins/react-native-webrtc": "^13.0.0",
     "livekit-client": "^2.17.3",
-    "@sentry/react-native": "^6.5.0"
+    "@sentry/react-native": "^6.5.0",
+    "react-native-callkeep": "^4.3.16",
+    "@config-plugins/react-native-callkeep": "^12.0.0"
   },
   "devDependencies": {
     "@testing-library/jest-native": "^5.4.3",

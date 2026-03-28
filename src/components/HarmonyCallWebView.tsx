@@ -17,7 +17,7 @@ import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import i18n from 'i18next';
-import { leaveMeeting, leaveGroupCall } from '@/src/services/meeting/online';
+import { leaveMeeting, leaveGroupCall, refreshMeetingToken } from '@/src/services/meeting/online';
 import { endCall } from '@/src/services/im/imCall';
 import { getMeetingCallHtml } from './meetingCallHtml';
 
@@ -104,6 +104,17 @@ export function HarmonyCallWebViewScreen() {
     (event: { nativeEvent: { data: string } }) => {
       try {
         const data = JSON.parse(event.nativeEvent.data);
+        if (data?.type === 'token-refresh-request') {
+          if (meetingId > 0) {
+            refreshMeetingToken(meetingId).then((resp) => {
+              const script = data.reason === 'disconnected'
+                ? `(function(){if(typeof window.__meetingReconnect==='function'){window.__meetingReconnect('${resp.token.replace(/'/g, "\\'")}','${(resp.serverUrl || '').replace(/'/g, "\\'")}');}})();true;`
+                : `(function(){if(typeof window.__meetingUpdateToken==='function'){window.__meetingUpdateToken('${resp.token.replace(/'/g, "\\'")}');}})();true;`;
+              webViewRef.current?.injectJavaScript(script);
+            }).catch(() => {});
+          }
+          return;
+        }
         if (data?.type === 'request-minimize') {
           handleMinimize();
           return;
