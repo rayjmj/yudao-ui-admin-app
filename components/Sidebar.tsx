@@ -55,7 +55,7 @@ async function fetchOverviewStats(): Promise<OverviewStats> {
   const results = await Promise.allSettled([
     getTaskTodoPage({ pageNo: 1, pageSize: 1 }),
     getUnreadNotifyMessageList(),
-    getMyMeetings({ from: `${todayStr} 00:00:00`, to: `${todayStr} 23:59:59` }),
+    getMyMeetings({ from: `${todayStr}T00:00:00`, to: `${todayStr}T23:59:59` }),
     getReceivedReportPage({ pageNo: 1, pageSize: 1 }),
     getAttendanceToday(),
   ]);
