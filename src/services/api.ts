@@ -1,16 +1,22 @@
-import { config } from '@/src/config';
-import { tryRefreshAccessToken } from '@/src/services/authRefresh';
-import { getToken, getTenantId, clearAuth, getRefreshToken, authInitPromise } from '@/src/store/auth';
-import { Platform } from 'react-native';
-import i18n from 'i18next';
+import { config } from "@/src/config";
+import { tryRefreshAccessToken } from "@/src/services/authRefresh";
+import {
+    authInitPromise,
+    clearAuth,
+    getRefreshToken,
+    getTenantId,
+    getToken,
+} from "@/src/store/auth";
+import i18n from "i18next";
+import { Platform } from "react-native";
 
-const UNAUTHORIZED_MSG = '账号未登录';
+const UNAUTHORIZED_MSG = "账号未登录";
 
 /**
  * 后端被踢出的标识关键字（与 OAuth2TokenServiceImpl.KICKED_MSG 一致）
  * 用于前端匹配 401 响应中的 msg 字段
  */
-const KICKED_KEYWORD = '已在其他设备登录';
+const KICKED_KEYWORD = "已在其他设备登录";
 
 // ---------- GET request deduplication ----------
 // In-flight GET requests are deduped: same URL returns the same promise
@@ -82,22 +88,26 @@ function isYudaoKicked(body: unknown): boolean {
  */
 async function handleKickedResponse(msg: string): Promise<never> {
   // 不直接 clearAuth，交给 sessionMonitor emit 事件 → 弹窗确认后再清理
-  import('@/src/utils/sessionMonitor')
+  import("@/src/utils/sessionMonitor")
     .then((m) => m.notifyKickedByOtherDevice())
     .catch(() => {});
   throw new Error(msg || KICKED_KEYWORD);
 }
 
 /**
- * 芋道后端未登录返回 HTTP 200 + { code: 401, msg: "账号未登录" }
+ * 云效后端未登录返回 HTTP 200 + { code: 401, msg: "账号未登录" }
  * 必须在业务层检测 code===401 并清空登录态
  */
 async function handleYudaoResponse<T>(body: T): Promise<T> {
-  const wrapped = body as { code?: number | string; msg?: string; data?: unknown };
+  const wrapped = body as {
+    code?: number | string;
+    msg?: string;
+    data?: unknown;
+  };
   const code = wrapped?.code;
   const codeNum = code != null ? Number(code) : null;
   if (codeNum === 401) {
-    const msg = wrapped?.msg ?? '';
+    const msg = wrapped?.msg ?? "";
     if (msg.includes(KICKED_KEYWORD)) {
       return handleKickedResponse(msg);
     }
@@ -119,37 +129,40 @@ async function handleYudaoResponse<T>(body: T): Promise<T> {
 
 /** 当前 App 语言映射为后端 Accept-Language：zh/en/ja */
 function getApiLocale(): string {
-  const lng = i18n.language || '';
-  if (/^zh/i.test(lng)) return 'zh';
-  if (lng === 'ja') return 'ja';
-  return 'en';
+  const lng = i18n.language || "";
+  if (/^zh/i.test(lng)) return "zh";
+  if (lng === "ja") return "ja";
+  return "en";
 }
 
 function buildHeaders(init?: HeadersInit): HeadersInit {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
     ...(init as Record<string, string>),
   };
   // 供后端识别客户端平台（例如本地开发时 Rocket.Chat serverUrl 的 localhost 兼容处理）
-  headers['X-Platform'] = Platform.OS;
-  headers['Accept-Language'] = getApiLocale();
+  headers["X-Platform"] = Platform.OS;
+  headers["Accept-Language"] = getApiLocale();
   const t = getToken();
-  if (t) headers['Authorization'] = `Bearer ${t}`;
+  if (t) headers["Authorization"] = `Bearer ${t}`;
   const tid = getTenantId();
-  if (tid) headers['tenant-id'] = tid;
+  if (tid) headers["tenant-id"] = tid;
   return headers;
 }
 
-function buildUrl(path: string, params?: Record<string, string | number | boolean | undefined>): string {
-  const url = path.startsWith('http') ? path : `${baseURL}${path}`;
+function buildUrl(
+  path: string,
+  params?: Record<string, string | number | boolean | undefined>,
+): string {
+  const url = path.startsWith("http") ? path : `${baseURL}${path}`;
   if (!params || Object.keys(params).length === 0) return url;
   const pairs: string[] = [];
   Object.entries(params).forEach(([k, v]) => {
-    if (v === undefined || v === null || v === '') return;
+    if (v === undefined || v === null || v === "") return;
     pairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
   });
-  const q = pairs.join('&');
-  return q ? `${url}${url.includes('?') ? '&' : '?'}${q}` : url;
+  const q = pairs.join("&");
+  return q ? `${url}${url.includes("?") ? "&" : "?"}${q}` : url;
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
@@ -160,7 +173,9 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new Error(`响应不是合法 JSON (HTTP ${res.status})，请检查后端是否开启 API 加密（App 暂不支持解密）`);
+    throw new Error(
+      `响应不是合法 JSON (HTTP ${res.status})，请检查后端是否开启 API 加密（App 暂不支持解密）`,
+    );
   }
 }
 
@@ -175,7 +190,7 @@ async function fetchWithAutoRefresh<T>(
   url: string,
   fetchOptions: RequestInit,
   parseResponse: (res: Response) => Promise<T>,
-  retryCount = 0
+  retryCount = 0,
 ): Promise<T> {
   const MAX_RETRIES = 3;
   const RETRY_DELAYS = [1000, 2000, 4000];
@@ -189,12 +204,18 @@ async function fetchWithAutoRefresh<T>(
   }
 
   try {
-    let res = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
+    let res = await fetch(url, {
+      ...fetchOptions,
+      headers: buildHeaders(fetchOptions.headers),
+    });
 
     if (res.status === 401) {
       const refreshed = await handleUnauthorized();
       if (refreshed) {
-        res = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
+        res = await fetch(url, {
+          ...fetchOptions,
+          headers: buildHeaders(fetchOptions.headers),
+        });
       } else {
         throw new Error(UNAUTHORIZED_MSG);
       }
@@ -207,14 +228,18 @@ async function fetchWithAutoRefresh<T>(
     if (isYudao401(body)) {
       // 被踢出：直接走踢出流程，不尝试 refresh
       if (isYudaoKicked(body)) {
-        const msg = (body as { msg?: string })?.msg ?? '';
+        const msg = (body as { msg?: string })?.msg ?? "";
         return handleKickedResponse(msg);
       }
       // 普通 401：尝试刷新 token
       const refreshed = await handleUnauthorized();
       if (refreshed) {
-        const retryRes = await fetch(url, { ...fetchOptions, headers: buildHeaders(fetchOptions.headers) });
-        if (!retryRes.ok) throw new Error(`HTTP ${retryRes.status}: ${retryRes.statusText}`);
+        const retryRes = await fetch(url, {
+          ...fetchOptions,
+          headers: buildHeaders(fetchOptions.headers),
+        });
+        if (!retryRes.ok)
+          throw new Error(`HTTP ${retryRes.status}: ${retryRes.statusText}`);
         const retryBody = await parseResponse(retryRes);
         return await handleYudaoResponse(retryBody);
       } else {
@@ -224,13 +249,21 @@ async function fetchWithAutoRefresh<T>(
 
     return await handleYudaoResponse(body);
   } catch (error) {
-    const isNetworkError = error instanceof TypeError || (error as Error).message.includes('Network');
+    const isNetworkError =
+      error instanceof TypeError ||
+      (error as Error).message.includes("Network");
     const is4xxError = (error as Error).message.match(/HTTP 4\d\d/);
 
     if (isNetworkError && !is4xxError && retryCount < MAX_RETRIES) {
-      const delay = RETRY_DELAYS[retryCount] || RETRY_DELAYS[RETRY_DELAYS.length - 1];
-      await new Promise(resolve => setTimeout(resolve, delay));
-      return fetchWithAutoRefresh(url, fetchOptions, parseResponse, retryCount + 1);
+      const delay =
+        RETRY_DELAYS[retryCount] || RETRY_DELAYS[RETRY_DELAYS.length - 1];
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return fetchWithAutoRefresh(
+        url,
+        fetchOptions,
+        parseResponse,
+        retryCount + 1,
+      );
     }
     throw error;
   }
@@ -239,81 +272,107 @@ async function fetchWithAutoRefresh<T>(
 /**
  * 请求封装：自动带鉴权、租户头，支持 Token 无感刷新，与 yudao-cloud 一致
  */
-export async function request<T = unknown>(path: string, options?: RequestInit): Promise<T> {
-  const url = path.startsWith('http') ? path : `${baseURL}${path}`;
-  return fetchWithAutoRefresh<T>(url, options ?? {}, (res) => parseJsonOrThrow<T>(res), 0);
+export async function request<T = unknown>(
+  path: string,
+  options?: RequestInit,
+): Promise<T> {
+  const url = path.startsWith("http") ? path : `${baseURL}${path}`;
+  return fetchWithAutoRefresh<T>(
+    url,
+    options ?? {},
+    (res) => parseJsonOrThrow<T>(res),
+    0,
+  );
 }
 
 export async function get<T = unknown>(
   path: string,
-  params?: Record<string, string | number | boolean | undefined>
+  params?: Record<string, string | number | boolean | undefined>,
 ): Promise<T> {
   const url = buildUrl(path, params);
   // Deduplicate concurrent GET requests to the same URL
   const existing = inflightGets.get(url);
   if (existing) return existing as Promise<T>;
-  const promise = fetchWithAutoRefresh<T>(url, { method: 'GET' }, (res) => parseJsonOrThrow<T>(res), 0)
-    .finally(() => inflightGets.delete(url));
+  const promise = fetchWithAutoRefresh<T>(
+    url,
+    { method: "GET" },
+    (res) => parseJsonOrThrow<T>(res),
+    0,
+  ).finally(() => inflightGets.delete(url));
   inflightGets.set(url, promise);
   return promise;
 }
 
-export async function post<T = unknown>(path: string, data?: unknown): Promise<T> {
-  const url = path.startsWith('http') ? path : `${baseURL}${path}`;
+export async function post<T = unknown>(
+  path: string,
+  data?: unknown,
+): Promise<T> {
+  const url = path.startsWith("http") ? path : `${baseURL}${path}`;
   return fetchWithAutoRefresh<T>(
     url,
     {
-      method: 'POST',
+      method: "POST",
       body: data != null ? JSON.stringify(data) : undefined,
     },
     async (res) => {
       const body = await parseJsonOrThrow<T>(res);
-      if (typeof body === 'string') {
+      if (typeof body === "string") {
         throw new Error(
-          '响应为加密或非 JSON 文本，请关闭后端 API 加密（yudao.api-encrypt.enable=false）后重试'
+          "响应为加密或非 JSON 文本，请关闭后端 API 加密（yudao.api-encrypt.enable=false）后重试",
         );
       }
       return body;
     },
-    0
+    0,
   );
 }
 
-export async function put<T = unknown>(path: string, data?: unknown): Promise<T> {
-  const url = path.startsWith('http') ? path : `${baseURL}${path}`;
+export async function put<T = unknown>(
+  path: string,
+  data?: unknown,
+): Promise<T> {
+  const url = path.startsWith("http") ? path : `${baseURL}${path}`;
   return fetchWithAutoRefresh<T>(
     url,
     {
-      method: 'PUT',
+      method: "PUT",
       body: data != null ? JSON.stringify(data) : undefined,
     },
     (res) => parseJsonOrThrow<T>(res),
-    0
+    0,
   );
 }
 
 export async function del<T = unknown>(
   path: string,
-  params?: Record<string, string | number | boolean | undefined>
+  params?: Record<string, string | number | boolean | undefined>,
 ): Promise<T> {
   const url = buildUrl(path, params);
-  return fetchWithAutoRefresh<T>(url, { method: 'DELETE' }, async (res) => {
-    const text = await res.text();
-    if (!text || !text.trim()) return undefined as T;
-    try {
-      return JSON.parse(text) as T;
-    } catch {
-      return undefined as T;
-    }
-  }, 0);
+  return fetchWithAutoRefresh<T>(
+    url,
+    { method: "DELETE" },
+    async (res) => {
+      const text = await res.text();
+      if (!text || !text.trim()) return undefined as T;
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        return undefined as T;
+      }
+    },
+    0,
+  );
 }
 
-export async function delWithBody<T = unknown>(path: string, data?: unknown): Promise<T> {
-  const url = path.startsWith('http') ? path : `${baseURL}${path}`;
+export async function delWithBody<T = unknown>(
+  path: string,
+  data?: unknown,
+): Promise<T> {
+  const url = path.startsWith("http") ? path : `${baseURL}${path}`;
   return fetchWithAutoRefresh<T>(
     url,
     {
-      method: 'DELETE',
+      method: "DELETE",
       body: data != null ? JSON.stringify(data) : undefined,
     },
     async (res) => {
@@ -325,6 +384,6 @@ export async function delWithBody<T = unknown>(path: string, data?: unknown): Pr
         return undefined as T;
       }
     },
-    0
+    0,
   );
 }

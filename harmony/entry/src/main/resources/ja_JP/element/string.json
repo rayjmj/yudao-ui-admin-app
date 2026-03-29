@@ -1,8 +1,8 @@
 {
   "string": [
-    { "name": "module_desc", "value": "芋道 App 鴻蒙版" },
+    { "name": "module_desc", "value": "云效 HarmonyOS" },
     { "name": "EntryAbility_desc", "value": "エントリ" },
-    { "name": "EntryAbility_label", "value": "芋道 App" },
+    { "name": "EntryAbility_label", "value": "云效" },
     { "name": "location_reason", "value": "勤怠打刻には位置情報が必要です" },
     { "name": "microphone_reason", "value": "音声メッセージ送信にはマイクの使用が必要です" },
     { "name": "push_reason", "value": "承認・社内メッセージ・勤怠などの通知を受信するため" },

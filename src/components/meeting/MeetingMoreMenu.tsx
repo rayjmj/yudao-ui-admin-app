@@ -59,9 +59,6 @@ export function MeetingMoreMenu({
           onPress={(e) => e.stopPropagation()}
         >
           <View style={MeetingStyles.moreHandle} />
-          <View style={MeetingStyles.moreTitleRow}>
-            <Text style={MeetingStyles.moreTitle}>{t('im.more')}</Text>
-          </View>
           <View style={MeetingStyles.moreOptions}>
             <Pressable style={MeetingStyles.moreOption} onPress={toggleSpeaker}>
               <View style={[MeetingStyles.moreOptionIcon, !speaker && MeetingStyles.moreOptionIconActive]}>

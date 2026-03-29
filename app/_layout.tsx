@@ -36,7 +36,6 @@ import { MeetingConflictOverlay } from '@/src/components/MeetingConflictOverlay'
 import { SessionKickedListener } from '@/src/components/SessionKickedListener';
 import { startSessionMonitor, stopSessionMonitor } from '@/src/utils/sessionMonitor';
 import { HarmonyCallRejectListener } from '@/src/components/HarmonyCallRejectListener';
-import { HarmonyWebViewPreloader } from '@/src/components/HarmonyWebViewPreloader';
 import { ErrorBoundary as AppErrorBoundary } from '@/src/components/ErrorBoundary';
 import { logger } from '@/src/utils/logger';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -253,7 +252,6 @@ function RootLayoutNav() {
     </CloudUploadProvider>
     <MeetingFloatingOverlay />
     <MeetingConflictOverlay />
-    {(Platform.OS as string) === 'harmony' && <HarmonyWebViewPreloader />}
     </IncomingCallProvider>
     </View>
     </MeetingProvider>

@@ -1,10 +1,11 @@
 {
   "string": [
-    { "name": "module_desc", "value": "Yudao App HarmonyOS" },
+    { "name": "module_desc", "value": "云效 HarmonyOS" },
     { "name": "EntryAbility_desc", "value": "Entry" },
-    { "name": "EntryAbility_label", "value": "Yudao App" },
+    { "name": "EntryAbility_label", "value": "云效" },
     { "name": "location_reason", "value": "Attendance check-in requires your location for positioning" },
     { "name": "microphone_reason", "value": "Voice messages require microphone access for recording" },
+    { "name": "camera_reason", "value": "Video calls require camera access" },
     { "name": "push_reason", "value": "To receive notifications for approvals, messages, attendance, etc." },
     { "name": "push_permission_label", "value": "Push notifications" },
     { "name": "background_reason", "value": "Keep connection during meetings or calls so audio continues when app is in background" },

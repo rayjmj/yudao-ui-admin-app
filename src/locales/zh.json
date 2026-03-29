@@ -284,6 +284,7 @@
     "recording": "录制中",
     "startRecording": "开始录制",
     "stopRecording": "停止录制",
+    "typeMessage": "输入消息",
     "recordings": "录制文件",
     "recordingFile": "会议录制",
     "expandParticipants": "展开 ({{n}}人)",
@@ -343,7 +344,15 @@
   },
   "sidebar": {
     "accountLabel": "账号",
-    "profileNotLoaded": "未获取"
+    "profileNotLoaded": "未获取",
+    "pendingApproval": "待办审批",
+    "unreadNotify": "未读通知",
+    "todayMeeting": "今日会议",
+    "unreadReport": "待阅汇报",
+    "todayAttendance": "今日考勤",
+    "checkedIn": "已打卡",
+    "notCheckedIn": "未打卡",
+    "meetingUnit": "场"
   },
   "search": {
     "placeholder": "搜索",
@@ -776,7 +785,7 @@
       "paramFailed": "参数解析失败",
       "initFailed": "初始化失败",
       "scriptFailed": "DataEase 脚本加载失败",
-      "scriptFailedDetail": "请确认 BI 服务地址可被当前设备访问，或在芋道后台配置正确的 DataEase 嵌入地址",
+      "scriptFailedDetail": "请确认 BI 服务地址可被当前设备访问，或在云效后台配置正确的 DataEase 嵌入地址",
       "tryLoad": "尝试加载"
     }
   },
@@ -1043,7 +1052,7 @@
     "accountLogin": "账号登录",
     "phoneLogin": "手机号登录",
     "submit": "登录",
-    "appName": "芋道 App",
+    "appName": "云效",
     "agreePrefix": "已阅读并同意",
     "placeholderEmail": "请输入账号",
     "placeholderPassword": "请输入密码",

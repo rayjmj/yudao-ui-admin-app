@@ -10,7 +10,6 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +30,6 @@ export default function SettingsScreen() {
     { label: t('settings.general'), route: '/settings/general' },
     { label: t('settings.account'), route: '/settings/account' },
     { label: t('settings.locale'), route: '/settings/locale' },
-    { label: t('settings.i18nDoc'), route: '/settings/i18n-doc' },
   ];
 
   const PRIVACY_ITEMS: { label: string; route: string }[] = [
@@ -67,12 +65,6 @@ export default function SettingsScreen() {
   };
 
   const handlePress = (route: string) => {
-    if (route === '/settings/i18n-doc') {
-      Linking.canOpenURL('https://doc.i18n-pro.com/').then((supported) => {
-        if (supported) Linking.openURL('https://doc.i18n-pro.com/');
-      });
-      return;
-    }
     try {
       // 协议页使用 pathname+params 形式，避免 query 解析问题导致崩溃
       if (route.startsWith('/agreement?')) {

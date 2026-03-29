@@ -26,7 +26,7 @@ export async function ensureIncomingCallChannel(): Promise<void> {
       bypassDnd: true,
     });
   } catch (e) {
-    console.warn('[AndroidIncomingCall] Failed to create channel:', e);
+    if (__DEV__) console.warn('[AndroidIncomingCall] Failed to create channel:', e);
   }
 }
 
@@ -61,7 +61,7 @@ export async function showAndroidIncomingCallNotification(
       trigger: null, // 立即显示
     });
   } catch (e) {
-    console.warn('[AndroidIncomingCall] Failed to show notification:', e);
+    if (__DEV__) console.warn('[AndroidIncomingCall] Failed to show notification:', e);
   }
 }
 

@@ -1,4 +1,4 @@
-# 芋道 App（React Native 多端企业办公应用）
+# 云效（React Native 多端企业办公应用）
 
 基于 **Expo + React Native** 的移动端企业办公 App，风格参考企业微信，与 [yudao-cloud](https://github.com/YunaiV/ruoyi-vue-pro) 后端对接。支持 **iOS**、**Android** 与 **HarmonyOS（鸿蒙）** 三端，业务页面（`app/`）与逻辑（`src/`）共享，鸿蒙端通过平台抽象层（`src/platform/`）与独立入口复用同一套 UI。
 
@@ -6,22 +6,22 @@
 
 ## 项目概况
 
-| 指标 | 数值 |
-|------|------|
-| 源码文件数 | ~680 个（.ts/.tsx） |
-| 代码行数 | ~73,000 行 |
-| 支持平台 | iOS / Android / HarmonyOS |
-| 语言 | TypeScript |
-| 国际化 | 中文 / 英文 / 日文 |
+| 指标       | 数值                      |
+| ---------- | ------------------------- |
+| 源码文件数 | ~680 个（.ts/.tsx）       |
+| 代码行数   | ~73,000 行                |
+| 支持平台   | iOS / Android / HarmonyOS |
+| 语言       | TypeScript                |
+| 国际化     | 中文 / 英文 / 日文        |
 
 ---
 
 ## 多端总览
 
-| 端 | 技术栈 | 入口 | 依赖文件 |
-|----|--------|------|----------|
-| **iOS / Android** | Expo SDK 54 + RN 0.81 + Expo Router | `expo-router/entry` | `package.main.json` |
-| **HarmonyOS** | RN 0.72 + RNOH + React Navigation | `entry-harmony.js` → `App.harmony.tsx` | `package.harmony.json` |
+| 端                | 技术栈                              | 入口                                   | 依赖文件               |
+| ----------------- | ----------------------------------- | -------------------------------------- | ---------------------- |
+| **iOS / Android** | Expo SDK 54 + RN 0.81 + Expo Router | `expo-router/entry`                    | `package.main.json`    |
+| **HarmonyOS**     | RN 0.72 + RNOH + React Navigation   | `entry-harmony.js` → `App.harmony.tsx` | `package.harmony.json` |
 
 > 项目维护**两套 package 文件**：`package.main.json`（iOS/Android）和 `package.harmony.json`（鸿蒙）。当前生效的 `package.json` 通过脚本在两者之间切换。
 
@@ -31,30 +31,30 @@
 
 ### 底部导航栏（四栏）
 
-| Tab | 功能 | 路由 |
-|-----|------|------|
-| 消息 | IM 聊天会话列表 | `app/(tabs)/message.tsx` |
+| Tab    | 功能                                           | 路由                       |
+| ------ | ---------------------------------------------- | -------------------------- |
+| 消息   | IM 聊天会话列表                                | `app/(tabs)/message.tsx`   |
 | 工作台 | 审批、考勤、汇报、会议、云盘、公告、新闻等入口 | `app/(tabs)/workbench.tsx` |
-| 通讯录 | 组织架构、联系人、字母索引 | `app/(tabs)/contacts.tsx` |
-| 我的 | 个人信息、设置、关于 | `app/(tabs)/me.tsx` |
+| 通讯录 | 组织架构、联系人、字母索引                     | `app/(tabs)/contacts.tsx`  |
+| 我的   | 个人信息、设置、关于                           | `app/(tabs)/me.tsx`        |
 
 ### 业务功能
 
-| 模块 | 说明 | 页面路由 | 核心代码 |
-|------|------|----------|----------|
-| **IM 即时通讯** | 单聊/群聊、语音消息、图片/文件/视频发送、消息转发、表情、撤回、已读回执、@提及、消息搜索、群组管理 | `app/im/` | `src/features/im/`、`src/services/im/` |
-| **音视频通话** | 1v1 语音/视频通话、群组通话、来电弹窗、浮窗小窗、LiveKit WebRTC | `app/im/call.tsx`、`app/im/incoming-call.tsx` | `src/components/im/ImCallRoomContent.tsx`、`src/hooks/im/useImCallScreen.ts` |
-| **审批（BPM）** | 发起审批、待处理/已处理/已提交三栏、审批详情、通过/拒绝、选择审批人 | `app/approval/` | `src/features/approval/`、`src/services/bpm/` |
-| **考勤** | 上下班打卡（含定位）、考勤统计（日/周/月）、补卡申请、考勤记录 | `app/attendance/` | `src/features/attendance/`、`src/services/attendance/` |
-| **工作汇报** | 日报/周报/月报创建与查看、评论、接收人选择、汇报模板 | `app/report/` | `src/features/report/`、`src/services/report/` |
-| **会议** | 会议室预订、在线会议（LiveKit）、会议邀请、参会人管理、会议纪要 | `app/meeting/` | `src/features/meeting/`、`src/services/meeting/` |
-| **云盘** | 文件上传/下载、文件夹管理、文件分享、权限管理、传输列表 | `app/cloud/` | `src/features/cloud/`、`src/services/cloud/` |
-| **通知** | 站内通知、消息推送（iOS Expo Push / Android 阿里云推送） | `app/notify/` | `src/features/notify/`、`src/utils/notificationSetup.ts` |
-| **公告/新闻** | 企业公告、新闻资讯浏览 | `app/announcement/`、`app/news/` | `src/services/hr/` |
-| **BI 数据看板** | DataEase 嵌入式数据报表 | `app/(tabs)/bi.tsx` | `src/hooks/bi/` |
-| **通讯录** | 组织架构树、员工详情、字母快速索引 | `app/contact-detail/` | `src/features/contacts/` |
-| **扫码登录** | 扫描 Web 端二维码快捷登录 | `app/scan/` | - |
-| **协议页面** | 用户协议、隐私政策 | `app/agreement/` | `src/services/system/agreement.ts` |
+| 模块            | 说明                                                                                               | 页面路由                                      | 核心代码                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------- |
+| **IM 即时通讯** | 单聊/群聊、语音消息、图片/文件/视频发送、消息转发、表情、撤回、已读回执、@提及、消息搜索、群组管理 | `app/im/`                                     | `src/features/im/`、`src/services/im/`                                       |
+| **音视频通话**  | 1v1 语音/视频通话、群组通话、来电弹窗、浮窗小窗、LiveKit WebRTC                                    | `app/im/call.tsx`、`app/im/incoming-call.tsx` | `src/components/im/ImCallRoomContent.tsx`、`src/hooks/im/useImCallScreen.ts` |
+| **审批（BPM）** | 发起审批、待处理/已处理/已提交三栏、审批详情、通过/拒绝、选择审批人                                | `app/approval/`                               | `src/features/approval/`、`src/services/bpm/`                                |
+| **考勤**        | 上下班打卡（含定位）、考勤统计（日/周/月）、补卡申请、考勤记录                                     | `app/attendance/`                             | `src/features/attendance/`、`src/services/attendance/`                       |
+| **工作汇报**    | 日报/周报/月报创建与查看、评论、接收人选择、汇报模板                                               | `app/report/`                                 | `src/features/report/`、`src/services/report/`                               |
+| **会议**        | 会议室预订、在线会议（LiveKit）、会议邀请、参会人管理、会议纪要                                    | `app/meeting/`                                | `src/features/meeting/`、`src/services/meeting/`                             |
+| **云盘**        | 文件上传/下载、文件夹管理、文件分享、权限管理、传输列表                                            | `app/cloud/`                                  | `src/features/cloud/`、`src/services/cloud/`                                 |
+| **通知**        | 站内通知、消息推送（iOS Expo Push / Android 阿里云推送）                                           | `app/notify/`                                 | `src/features/notify/`、`src/utils/notificationSetup.ts`                     |
+| **公告/新闻**   | 企业公告、新闻资讯浏览                                                                             | `app/announcement/`、`app/news/`              | `src/services/hr/`                                                           |
+| **BI 数据看板** | DataEase 嵌入式数据报表                                                                            | `app/(tabs)/bi.tsx`                           | `src/hooks/bi/`                                                              |
+| **通讯录**      | 组织架构树、员工详情、字母快速索引                                                                 | `app/contact-detail/`                         | `src/features/contacts/`                                                     |
+| **扫码登录**    | 扫描 Web 端二维码快捷登录                                                                          | `app/scan/`                                   | -                                                                            |
+| **协议页面**    | 用户协议、隐私政策                                                                                 | `app/agreement/`                              | `src/services/system/agreement.ts`                                           |
 
 ---
 
@@ -281,6 +281,7 @@ npm start
 ### 后端地址配置
 
 在 `.env` 中设置：
+
 ```bash
 EXPO_PUBLIC_API_BASE_URL=http://localhost:48080
 ```
@@ -293,18 +294,18 @@ EXPO_PUBLIC_API_BASE_URL=http://localhost:48080
 
 ## 常用命令
 
-| 命令 | 说明 |
-|------|------|
-| `npm start` | 启动 Metro 开发服务 |
-| `npm run ios` | 编译并运行 iOS 模拟器 |
-| `npm run android:auto` | 自动启动 Android 模拟器并运行 |
-| `npm run clean:metro` | 清理 Metro 缓存 |
-| `npm run clean:full` | 完整清理重建 |
-| `npm run lint` | ESLint 检查 |
-| `npm test` | 运行测试 |
-| `./scripts/install-harmony-deps.sh` | 切换鸿蒙依赖 |
-| `./scripts/restore-main-deps.sh` | 恢复 iOS/Android 依赖 |
-| `./scripts/restore-main-deps.sh --ios` | 恢复依赖并重建 iOS |
+| 命令                                   | 说明                          |
+| -------------------------------------- | ----------------------------- |
+| `npm start`                            | 启动 Metro 开发服务           |
+| `npm run ios`                          | 编译并运行 iOS 模拟器         |
+| `npm run android:auto`                 | 自动启动 Android 模拟器并运行 |
+| `npm run clean:metro`                  | 清理 Metro 缓存               |
+| `npm run clean:full`                   | 完整清理重建                  |
+| `npm run lint`                         | ESLint 检查                   |
+| `npm test`                             | 运行测试                      |
+| `./scripts/install-harmony-deps.sh`    | 切换鸿蒙依赖                  |
+| `./scripts/restore-main-deps.sh`       | 恢复 iOS/Android 依赖         |
+| `./scripts/restore-main-deps.sh --ios` | 恢复依赖并重建 iOS            |
 
 ---
 
@@ -335,11 +336,54 @@ cd android && ./gradlew assembleRelease
 
 ---
 
+## 更换 App 图标
+
+更换图标需要替换以下文件，并重新生成原生资源。
+
+### 图标文件清单
+
+| 文件路径 | 用途 | 推荐尺寸 | 格式 |
+| --- | --- | --- | --- |
+| `assets/images/icon.png` | iOS 应用图标 | 1024×1024 | PNG（无透明） |
+| `assets/images/adaptive-icon.png` | Android 自适应图标前景 | 1024×1024 | PNG（可透明） |
+| `assets/images/splash-icon.png` | 启动屏 / Web 图标 | 512×512 | PNG |
+| `assets/images/favicon.png` | Web favicon | 48×48 | PNG |
+| `harmony/entry/src/main/resources/base/media/appIcon.png` | 鸿蒙应用图标 | 512×512 | PNG |
+| `harmony/entry/src/main/resources/base/media/startIcon.png` | 鸿蒙启动图标 | 512×512 | PNG |
+
+### Expo 配置（`app.config.js`）
+
+确保以下字段指向正确的图标文件：
+
+```js
+icon: "./assets/images/icon.png",                           // iOS 图标
+android: {
+  adaptiveIcon: {
+    foregroundImage: "./assets/images/adaptive-icon.png",    // Android 前景图
+    backgroundColor: "#07c160",                              // Android 背景色
+  },
+},
+```
+
+### 更换步骤
+
+1. **准备图标素材**：建议使用 [IconKitchen](https://icon.kitchen/) 等工具一次性生成多平台多尺寸图标
+2. **替换上表中的 6 个文件**
+3. **iOS / Android**：运行 `npx expo prebuild` 重新生成原生图标资源（注意不要用 `--clean`，否则会覆盖 Android 自定义原生代码）
+4. **HarmonyOS**：直接替换 `harmony/` 下的两个 PNG 文件即可，DevEco Studio 会自动识别
+
+### 登录页 Logo
+
+登录页 Logo 使用 `assets/images/icon.png`，在 `src/components/auth/LoginHeader.tsx` 中通过 `<Image>` 渲染，替换图标文件后自动生效。
+
+---
+
 ## 代码质量
 
 ### Pre-commit Hook
 
 项目集成了 **husky + lint-staged**，每次 `git commit` 自动对改动的 `.ts/.tsx` 文件执行 ESLint 检查：
+
 - ESLint error → 提交失败
 - ESLint warning → 放行
 
@@ -355,17 +399,17 @@ cd android && ./gradlew assembleRelease
 
 所有平台差异通过此层抽象，业务代码无需直接判断平台：
 
-| 抽象 | iOS/Android 实现 | 鸿蒙实现 |
-|------|-------------------|----------|
-| 路由 | Expo Router | React Navigation |
-| FA 图标 | @expo/vector-icons FontAwesome | react-native-svg + faSvgMap |
-| Ionicons | @expo/vector-icons Ionicons | react-native-svg |
-| 弹出层 | Popover (react-native-popover-view) | Modal |
-| 日期选择 | react-native-paper-dates | 自定义 Modal |
-| 剪贴板 | expo-clipboard | RNOH Clipboard |
-| 外部链接 | expo-linking | RNOH Linking |
-| 状态栏 | expo-status-bar | RN StatusBar |
-| 文本输入 | TextInput 直接使用 | SafeTextInput（修复鸿蒙焦点问题） |
+| 抽象     | iOS/Android 实现                    | 鸿蒙实现                          |
+| -------- | ----------------------------------- | --------------------------------- |
+| 路由     | Expo Router                         | React Navigation                  |
+| FA 图标  | @expo/vector-icons FontAwesome      | react-native-svg + faSvgMap       |
+| Ionicons | @expo/vector-icons Ionicons         | react-native-svg                  |
+| 弹出层   | Popover (react-native-popover-view) | Modal                             |
+| 日期选择 | react-native-paper-dates            | 自定义 Modal                      |
+| 剪贴板   | expo-clipboard                      | RNOH Clipboard                    |
+| 外部链接 | expo-linking                        | RNOH Linking                      |
+| 状态栏   | expo-status-bar                     | RN StatusBar                      |
+| 文本输入 | TextInput 直接使用                  | SafeTextInput（修复鸿蒙焦点问题） |
 
 ---
 
@@ -390,14 +434,14 @@ cd android && ./gradlew assembleRelease
 
 ## 文件命名规约
 
-| 类型 | 规范 | 示例 |
-|------|------|------|
-| 路由页面 | kebab-case | `contact-detail/`、`[id].tsx` |
-| 组件 | PascalCase | `NavBar.tsx`、`ImRoomInputBar.tsx` |
-| Hooks | camelCase + use 前缀 | `useAppRouter.ts`、`useImCallScreen.ts` |
-| 服务/工具 | camelCase | `api.ts`、`auth.ts` |
-| Context | PascalCase | `MeetingContext.tsx` |
-| 常量 | camelCase | `theme.ts` |
+| 类型      | 规范                 | 示例                                    |
+| --------- | -------------------- | --------------------------------------- |
+| 路由页面  | kebab-case           | `contact-detail/`、`[id].tsx`           |
+| 组件      | PascalCase           | `NavBar.tsx`、`ImRoomInputBar.tsx`      |
+| Hooks     | camelCase + use 前缀 | `useAppRouter.ts`、`useImCallScreen.ts` |
+| 服务/工具 | camelCase            | `api.ts`、`auth.ts`                     |
+| Context   | PascalCase           | `MeetingContext.tsx`                    |
+| 常量      | camelCase            | `theme.ts`                              |
 
 ---
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Image, Pressable } from 'react-native';
 import { IconFA } from '@/src/platform/IconFA';
 import { SUPPORTED_LOCALES, type LocaleCode } from '@/src/i18n';
 import { rpx } from '@/constants/theme';
@@ -60,10 +60,10 @@ export function LoginHeader({
       <View style={loginStyles.main}>
         <View style={loginStyles.headerTopSpacer} />
         <View style={loginStyles.header}>
-          <View style={[loginStyles.logoWrap, { backgroundColor: LOGIN_BLUE }]}>
-            <Text style={loginStyles.logo}>{t('login.logoChar')}</Text>
-          </View>
-          <Text style={[loginStyles.title, { color: LOGIN_BLUE }]}>{t('login.appName')}</Text>
+          <Image
+            source={require('@/assets/images/icon.png')}
+            style={{ width: rpx(160), height: rpx(160), borderRadius: rpx(28) }}
+          />
         </View>
         <View style={loginStyles.mainSpacer} />
         {children}

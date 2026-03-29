@@ -20,7 +20,7 @@ export function getHarmonyDevConfig(): HarmonyDevConfig {
     return config;
   } catch (e) {
     // 配置文件不存在，返回默认配置
-    console.warn('[HarmonyDevConfig] Config file not found, using default');
+    if (__DEV__) console.warn('[HarmonyDevConfig] Config file not found, using default');
     return {
       hostIP: 'localhost',
       generatedAt: new Date().toISOString(),

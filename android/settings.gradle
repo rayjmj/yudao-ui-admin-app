@@ -31,7 +31,7 @@ extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
 }
 expoAutolinking.useExpoModules()
 
-rootProject.name = '芋道 App'
+rootProject.name = '云效'
 
 expoAutolinking.useExpoVersionCatalog()
 

@@ -284,6 +284,7 @@
     "recording": "録画中",
     "startRecording": "録画開始",
     "stopRecording": "録画停止",
+    "typeMessage": "メッセージを入力",
     "recordings": "録画ファイル",
     "recordingFile": "会議録画",
     "expandParticipants": "展開 ({{n}}人)",
@@ -343,7 +344,15 @@
   },
   "sidebar": {
     "accountLabel": "アカウント",
-    "profileNotLoaded": "未取得"
+    "profileNotLoaded": "未取得",
+    "pendingApproval": "承認待ち",
+    "unreadNotify": "未読通知",
+    "todayMeeting": "今日の会議",
+    "unreadReport": "未読レポート",
+    "todayAttendance": "出勤状況",
+    "checkedIn": "打刻済み",
+    "notCheckedIn": "未打刻",
+    "meetingUnit": "件"
   },
   "search": {
     "placeholder": "検索",
@@ -1043,7 +1052,7 @@
     "accountLogin": "アカウントログイン",
     "phoneLogin": "電話番号でログイン",
     "submit": "ログイン",
-    "appName": "Yudao App",
+    "appName": "云效",
     "agreePrefix": "以下に同意します",
     "placeholderEmail": "アカウント",
     "placeholderPassword": "パスワード",

@@ -2,7 +2,6 @@
  * 路由辅助：路径解析、WS URL、会议 HTML 文案、鸿蒙 push/replace 逻辑
  */
 import { Platform } from 'react-native';
-import i18n from 'i18next';
 
 export type PushParams = Record<string, string | number | undefined>;
 
@@ -14,33 +13,6 @@ export function toWsUrl(url: string): string {
   if (s.startsWith('https://')) return 'wss://' + s.slice(8);
   if (s.startsWith('http://')) return 'ws://' + s.slice(7);
   return s;
-}
-
-export function getMeetingHtmlStrings() {
-  return {
-    connecting: i18n.t('im.connecting'),
-    mic: i18n.t('im.micTitle'),
-    speaker: i18n.t('im.speakerTitle'),
-    camera: i18n.t('im.cameraTitle'),
-    minimize: i18n.t('im.minimize'),
-    hangup: i18n.t('im.endCall'),
-    sdkLoadFailed: i18n.t('im.sdkLoadFailed'),
-    self: i18n.t('im.self'),
-    waitingCamera: i18n.t('im.waitingCamera'),
-    disconnectReconnecting: i18n.t('im.disconnectReconnecting'),
-    reconnecting: i18n.t('im.reconnecting'),
-    connected: i18n.t('im.connected'),
-    connectFailed: i18n.t('im.connectFailed'),
-    mute: i18n.t('im.mute'),
-    unmute: i18n.t('im.unmute'),
-    speakerOn: i18n.t('im.speakerOn'),
-    speakerOff: i18n.t('im.speakerOff'),
-    cameraOn: i18n.t('im.cameraOn'),
-    cameraOff: i18n.t('im.cameraOff'),
-    flipCamera: i18n.t('im.flipCamera'),
-    endCall: i18n.t('im.endCall'),
-    participantCount: i18n.t('im.participantCount'),
-  };
 }
 
 export function parseQueryString(qs: string): Record<string, string> {
@@ -236,11 +208,11 @@ export function executeHarmonyPush(
     return;
   }
   if (path === '/meeting/online-room' || path.startsWith('/meeting/online-room')) {
-    navigateToMeetingRoom(merged, navigation);
+    // 已切换到 MeetingContext overlay 方案，不再通过路由导航进入会议
     return;
   }
   if (path === '/im/call' || path.startsWith('/im/call')) {
-    navigateToImCall(merged, navigation);
+    // 已切换到 MeetingContext overlay 方案，不再通过路由导航进入通话
     return;
   }
   if (path.startsWith('/meeting/book/')) {
@@ -280,64 +252,6 @@ export function executeHarmonyPush(
   if (name) navigation.navigate(name, merged);
 }
 
-function navigateToMeetingRoom(merged: PushParams, navigation: HarmonyNav): void {
-  const roomName = String(merged.roomName ?? '');
-  const token = String(merged.token ?? '');
-  const serverUrlRaw = String(merged.serverUrl ?? '');
-  const mode = (merged.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
-  const title = String(merged.title ?? '');
-  const callParams = {
-    type: 'meeting' as const,
-    roomName,
-    token,
-    serverUrl: serverUrlRaw,
-    mode,
-    title,
-    meetingId: String(merged.meetingId ?? ''),
-    ...merged,
-  };
-  if (isHarmony) {
-    const { getMeetingCallHtml } = require('@/src/components/meetingCallHtml');
-    const { MeetingNative } = require('@/src/platform/MeetingNativeModule');
-    const html = getMeetingCallHtml(roomName, token, toWsUrl(serverUrlRaw), mode, title, true, getMeetingHtmlStrings());
-    MeetingNative.openMeeting({ ...callParams, serverUrl: toWsUrl(serverUrlRaw), html }).catch(() => {
-      navigation.navigate('harmony-call', callParams);
-    });
-  } else {
-    navigation.navigate('harmony-call', callParams);
-  }
-}
-
-function navigateToImCall(merged: PushParams, navigation: HarmonyNav): void {
-  const roomName = String(merged.roomName ?? '');
-  const token = String(merged.token ?? '');
-  const serverUrlRaw = String(merged.serverUrl ?? '');
-  const mode = (merged.mode === 'video' ? 'video' : 'audio') as 'audio' | 'video';
-  const otherName = String(merged.otherName ?? '');
-  const callParams = {
-    type: 'call' as const,
-    roomName,
-    token,
-    serverUrl: serverUrlRaw,
-    mode,
-    otherName,
-    callId: String(merged.callId ?? ''),
-    conversationId: String(merged.conversationId ?? ''),
-    isGroupCall: String(merged.isGroupCall ?? 'false'),
-    ...merged,
-  };
-  if (isHarmony) {
-    const { getMeetingCallHtml } = require('@/src/components/meetingCallHtml');
-    const { MeetingNative } = require('@/src/platform/MeetingNativeModule');
-    const html = getMeetingCallHtml(roomName, token, toWsUrl(serverUrlRaw), mode, otherName, true, getMeetingHtmlStrings(), otherName);
-    MeetingNative.openMeeting({ ...callParams, otherName, serverUrl: toWsUrl(serverUrlRaw), html }).catch(() => {
-      navigation.navigate('harmony-call', callParams);
-    });
-  } else {
-    navigation.navigate('harmony-call', callParams);
-  }
-}
-
 export function executeHarmonyReplace(
   path: string,
   merged: PushParams,
@@ -345,7 +259,7 @@ export function executeHarmonyReplace(
 ): void {
   const { CommonActions } = require('@react-navigation/native');
   if (path === '/im/call' || path.startsWith('/im/call')) {
-    navigateToImCall(merged, navigation);
+    // 已切换到 MeetingContext overlay 方案，不再通过路由导航进入通话
     return;
   }
   if (path === '/(tabs)/message' || path === '/(tabs)') {

@@ -1,6 +1,6 @@
 # LiveKit 转写 Agent 部署指南
 
-本文档说明如何部署 LiveKit 转写 Agent，实现会议实时 STT 转写并回调至芋道后端。
+本文档说明如何部署 LiveKit 转写 Agent，实现会议实时 STT 转写并回调至云效后端。
 
 ## 一、架构概览
 
@@ -20,7 +20,7 @@
 ## 二、前置条件
 
 - LiveKit Server 已部署（见 `livekit-docker-compose.yml`）
-- 芋道后端已部署，且会议模块可用
+- 云效后端已部署，且会议模块可用
 - Agent 需能访问后端 API（同 VPC 或配置 baseUrl）
 
 ## 三、Agent 部署方式
@@ -30,7 +30,7 @@
 1. 在 [LiveKit Cloud](https://cloud.livekit.io) 创建 Agent 部署
 2. 选择 Transcription 模板或自定义
 3. 配置环境变量：
-   - `YUDAO_API_BASE`：芋道后端地址，如 `https://your-api.example.com`
+   - `YUDAO_API_BASE`：云效后端地址，如 `https://your-api.example.com`
    - `YUDAO_TOKEN`：服务账号 Token（用于调用需鉴权接口）
 
 ### 方式 B：自建 Python Agent（本地/自托管）
@@ -45,7 +45,7 @@ pip install livekit livekit-agents livekit-plugins-openai python-dotenv httpx
 
 ```python
 """
-LiveKit 转写 Agent — 将会议音频转写并回调至芋道后端
+LiveKit 转写 Agent — 将会议音频转写并回调至云效后端
 """
 import asyncio
 import logging

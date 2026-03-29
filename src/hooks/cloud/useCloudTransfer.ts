@@ -52,7 +52,7 @@ function persistRecord(
     type, fileName, fileId, fileSize,
     status: toBackendStatus(status), errorMsg: error,
   }).catch((e) => {
-    console.warn('[CloudTransfer] persistRecord failed:', e?.message ?? e);
+    if (__DEV__) console.warn('[CloudTransfer] persistRecord failed:', e?.message ?? e);
   });
 }
 

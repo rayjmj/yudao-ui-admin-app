@@ -195,7 +195,7 @@ function createExpoPlayer(): AudioPlayer {
             playUri = target;
           }
         } catch (e) {
-          console.warn('[ExpoPlayer] download failed, fallback to remote url', e);
+          if (__DEV__) console.warn('[ExpoPlayer] download failed, fallback to remote url', e);
           playUri = url;
         }
 
@@ -257,7 +257,7 @@ function createExpoPlayer(): AudioPlayer {
           console.log('[ExpoPlayer] Playing:', url);
         }
       } catch (error) {
-        console.error('[ExpoPlayer] Play error:', error);
+        if (__DEV__) console.error('[ExpoPlayer] Play error:', error);
         cleanup();
         setState('stopped');
         throw error;
@@ -282,7 +282,7 @@ function createExpoPlayer(): AudioPlayer {
             console.log('[ExpoPlayer] Paused');
           }
         } catch (error) {
-          console.error('[ExpoPlayer] Pause error:', error);
+          if (__DEV__) console.error('[ExpoPlayer] Pause error:', error);
         }
       }
     },
@@ -321,7 +321,7 @@ function createHarmonyPlayer(): AudioPlayer {
       const { TurboModuleRegistry } = require('react-native');
       return (TurboModuleRegistry as any).get?.('HarmonyAudioModule') as HarmonyNativeAudio;
     } catch (e) {
-      console.error('[HarmonyPlayer] Failed to get native module:', e);
+      if (__DEV__) console.error('[HarmonyPlayer] Failed to get native module:', e);
       return null;
     }
   };
@@ -329,7 +329,7 @@ function createHarmonyPlayer(): AudioPlayer {
   const native = getNativeModule();
 
   if (!native) {
-    console.warn('[HarmonyPlayer] Native module not available');
+    if (__DEV__) console.warn('[HarmonyPlayer] Native module not available');
     return createStubPlayer();
   }
 
@@ -390,11 +390,11 @@ function createHarmonyPlayer(): AudioPlayer {
               }
             }
           } catch (e) {
-            console.error('[HarmonyPlayer] Error checking state:', e);
+            if (__DEV__) console.error('[HarmonyPlayer] Error checking state:', e);
           }
         }, 500);
       } catch (error) {
-        console.error('[HarmonyPlayer] Play error:', error);
+        if (__DEV__) console.error('[HarmonyPlayer] Play error:', error);
         cleanup();
         setState('stopped');
         throw error;
@@ -421,7 +421,7 @@ function createHarmonyPlayer(): AudioPlayer {
           }
           setState('paused');
         } catch (error) {
-          console.error('[HarmonyPlayer] Pause error:', error);
+          if (__DEV__) console.error('[HarmonyPlayer] Pause error:', error);
         }
       }
     },
@@ -447,7 +447,7 @@ function createHarmonyPlayer(): AudioPlayer {
         setState('stopped');
         currentUrl = null;
       } catch (error) {
-        console.error('[HarmonyPlayer] Stop error:', error);
+        if (__DEV__) console.error('[HarmonyPlayer] Stop error:', error);
       }
     },
 

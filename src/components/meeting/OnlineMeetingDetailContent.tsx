@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { View, Text, Pressable, Image, ScrollView } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useAppRouter } from '@/src/platform/useAppRouter';
 import { useTranslation } from 'react-i18next';
 import { IconIon } from '@/src/platform/IconIon';
 import { Theme } from '@/constants/theme';
@@ -91,7 +91,7 @@ export function OnlineMeetingDetailContent({
   bottomInset,
 }: Props) {
   const { t } = useTranslation();
-  const router = useRouter();
+  const router = useAppRouter();
   const participants = meeting.participants ?? [];
   const visibleParticipants = participantsExpanded ? participants : participants.slice(0, PARTICIPANT_COLLAPSE_LIMIT);
 

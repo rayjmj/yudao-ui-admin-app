@@ -25,7 +25,7 @@ import { leaveGroupCall } from '@/src/services/meeting/online';
 import { sendCustomMessage, type RcMessage } from '@/src/services/im/rocketChat';
 import { saveRecentSent } from '@/src/utils/imRecentSent';
 
-import { HarmonyMeetingOverlayScreen } from '@/src/components/HarmonyMeetingOverlayScreen';
+import { HybridMeetingScreen } from '@/src/components/HybridMeetingScreen';
 
 const isHarmony = (Platform.OS as string) === 'harmony';
 
@@ -33,8 +33,8 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 /** 小窗尺寸：按屏幕比例，限制在 80–160 宽，高度足够容纳图标+标题+结束按钮 */
 function getFloatingSize() {
-  const w = Math.max(100, Math.min(180, SCREEN_WIDTH * 0.2));
-  const h = Math.max(w * 1.5, 140); // 增高，蓝色背景更好包裹电话图标
+  const w = Math.max(90, Math.min(140, SCREEN_WIDTH * 0.16));
+  const h = Math.max(w * 1.6, 130); // 增高，蓝色背景更好包裹电话图标
   return { width: w, height: h };
 }
 
@@ -311,7 +311,7 @@ export function MeetingFloatingOverlay() {
   const type = params.type;
 
   const MeetingScreen = isHarmony
-    ? HarmonyMeetingOverlayScreen
+    ? HybridMeetingScreen
     : (type === 'meeting' ? loadMeetingScreen() : loadCallScreen());
 
   return (
@@ -324,13 +324,13 @@ export function MeetingFloatingOverlay() {
       ]}
       pointerEvents={hasIncomingCall ? 'none' : 'box-none'}
     >
-      {/* 全屏内容：最小化时淡出并收缩为 0 尺寸，避免阻挡底层列表滚动（鸿蒙等平台 pointerEvents 穿透不可靠）；保持挂载以维持 Room 连接 */}
+      {/* 全屏内容：最小化时淡出但保持全尺寸挂载（WebView 缩到 0x0 会断连）；
+          用 opacity: 0 + pointerEvents: none 隐藏，鸿蒙上额外用 zIndex: -1 确保不阻挡底层列表滚动 */}
       <Animated.View
         style={[
-          minimized
-            ? { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'hidden' as const }
-            : StyleSheet.absoluteFill,
+          StyleSheet.absoluteFill,
           { opacity: fullScreenOpacity, pointerEvents: minimized ? 'none' : 'auto' },
+          minimized && { zIndex: -1 },
         ]}
       >
         <MeetingParamsOverrideProvider value={overrideValue} key={`overlay-${params.callId ?? params.meetingId ?? ''}-${params.conversationId ?? params.roomName ?? ''}`}>

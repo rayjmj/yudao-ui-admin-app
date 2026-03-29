@@ -31,15 +31,18 @@ open -a Simulator
 # EXCLUDED_ARCHS 由 Podfile post_install 统一处理（WechatOpenSDK 模拟器兼容）
 echo "正在构建 (generic/platform=iOS Simulator)..."
 export ENTERPRISE_REPOSITORY="${ENTERPRISE_REPOSITORY:-https://maven.aliyun.com/repository/central}"
-xcodebuild -workspace "$IOS/App.xcworkspace" -configuration Debug -scheme App \
+# 自动检测 scheme 名（prebuild 可能生成 App 或 app）
+SCHEME=$(xcodebuild -workspace "$IOS/App.xcworkspace" -list 2>/dev/null | grep -E '^\s+(App|app)$' | head -1 | xargs)
+SCHEME="${SCHEME:-app}"
+xcodebuild -workspace "$IOS/App.xcworkspace" -configuration Debug -scheme "$SCHEME" \
   -destination 'generic/platform=iOS Simulator' build \
-  -quiet 2>/dev/null || xcodebuild -workspace "$IOS/App.xcworkspace" -configuration Debug -scheme App \
+  -quiet 2>/dev/null || xcodebuild -workspace "$IOS/App.xcworkspace" -configuration Debug -scheme "$SCHEME" \
   -destination 'generic/platform=iOS Simulator' build
 
-# 查找构建产物 App.app（取最近一次构建）
-APP_PATH=$(ls -td "$HOME/Library/Developer/Xcode/DerivedData"/App-*/Build/Products/Debug-iphonesimulator/App.app 2>/dev/null | head -1)
+# 查找构建产物 .app（取最近一次构建，兼容 App.app 或 app.app）
+APP_PATH=$(find "$HOME/Library/Developer/Xcode/DerivedData" -path "*/Debug-iphonesimulator/*.app" -name "*.app" -not -name "*.dSYM" -maxdepth 5 -type d 2>/dev/null | xargs ls -td 2>/dev/null | head -1)
 if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
-  echo "未找到构建产物 App.app，请检查 DerivedData"
+  echo "未找到构建产物 .app，请检查 DerivedData"
   exit 1
 fi
 echo "安装到模拟器: $APP_PATH"

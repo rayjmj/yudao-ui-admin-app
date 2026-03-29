@@ -66,7 +66,6 @@ import ImCloudFilePickerScreen from '../../app/im/cloud-file-picker';
 import ImApprovalPickerScreen from '../../app/im/approval-picker';
 import AddGroupMembersScreen from '../../app/im/group/add-members/[roomId]';
 import GroupCreateScreen from '../../app/group/create';
-import { HarmonyCallWebViewScreen } from '../../src/components/HarmonyCallWebView';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const StackRaw = createStackNavigator<any>();
@@ -162,7 +161,6 @@ export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
       <Stack.Screen name="im-group" component={ImGroupScreen} />
       <Stack.Screen name="im-incoming-call" component={ImIncomingCallScreen} />
       <Stack.Screen name="im-group-call-invite" component={ImGroupCallInviteScreen} />
-      <Stack.Screen name="harmony-call" component={HarmonyCallWebViewScreen} />
       <Stack.Screen name="im-room-detail" component={ImRoomDetailScreen} />
       <Stack.Screen name="im-forward" component={ImForwardScreen} />
       <Stack.Screen name="im-search-in-room" component={ImSearchInRoomScreen} />
@@ -186,7 +184,7 @@ export function MainStack({ initialRouteName }: { initialRouteName?: string }) {
       <Stack.Screen name="news" component={NewsListScreen} />
       <Stack.Screen name="news-detail" component={NewsDetailScreen} />
       <Stack.Screen name="search" component={SearchScreen} />
-      <Stack.Screen name="scan" component={ScanScreen} />
+      <Stack.Screen name="scan" component={ScanScreen} options={{ headerShown: true, header: () => <CustomHeader translationKey="scan.title" /> }} />
       <Stack.Screen name="bi-callback" component={BiCallbackScreen} />
       <Stack.Screen name="login" component={LoginScreen} />
       <Stack.Screen name="agreement" component={AgreementScreen} />

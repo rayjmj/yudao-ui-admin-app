@@ -14,7 +14,7 @@
  * - 包已安装时：自动启用系统来电 UI
  * - 包未安装时：静默降级为应用内来电页面（现有逻辑）
  */
-import { Platform } from 'react-native';
+import { Platform } from "react-native";
 
 /** CallKeep 模块类型（来自 react-native-callkeep） */
 interface CallKeepModule {
@@ -43,7 +43,7 @@ let initialized = false;
 function getCallKeep(): CallKeepModule | null {
   if (RNCallKeep) return RNCallKeep;
   try {
-    RNCallKeep = require('react-native-callkeep').default as CallKeepModule;
+    RNCallKeep = require("react-native-callkeep").default as CallKeepModule;
     return RNCallKeep;
   } catch {
     return null;
@@ -53,15 +53,15 @@ function getCallKeep(): CallKeepModule | null {
 /** CallKit 是否可用（包已安装 + 平台支持） */
 export function isCallKitAvailable(): boolean {
   // Android 上 react-native-callkeep 在新架构下有 TurboModule 冲突，暂时禁用
-  if (Platform.OS === 'android') return false;
-  if ((Platform.OS as string) === 'harmony') return false;
+  if (Platform.OS === "android") return false;
+  if ((Platform.OS as string) === "harmony") return false;
   return getCallKeep() !== null;
 }
 
 /** 初始化 CallKit（App 启动后调用一次） */
 export async function setupCallKit(): Promise<boolean> {
   // Android 禁用 CallKit，避免 TurboModule 冲突
-  if (Platform.OS === 'android') return false;
+  if (Platform.OS === "android") return false;
   if (initialized) return true;
   const ck = getCallKeep();
   if (!ck) return false;
@@ -69,17 +69,17 @@ export async function setupCallKit(): Promise<boolean> {
   try {
     const result = await ck.setup({
       ios: {
-        appName: '芋道 App',
+        appName: "云效",
         maximumCallGroups: 1,
         maximumCallsPerCallGroup: 1,
         supportsVideo: true,
         includesCallsInRecents: true,
       },
       android: {
-        alertTitle: '权限请求',
-        alertDescription: '需要电话管理权限以在来电时显示系统界面',
-        cancelButton: '取消',
-        okButton: '确认',
+        alertTitle: "权限请求",
+        alertDescription: "需要电话管理权限以在来电时显示系统界面",
+        cancelButton: "取消",
+        okButton: "确认",
         additionalPermissions: [],
         selfManaged: true,
       },
@@ -97,8 +97,8 @@ export async function setupCallKit(): Promise<boolean> {
 /** 生成来电 UUID（基于 callId 保持幂等） */
 function callUuid(callId: number): string {
   // 固定格式 UUID，基于 callId 保证同一个来电 ID 一致
-  const hex = callId.toString(16).padStart(8, '0');
-  return `00000000-0000-4000-8000-${hex.padStart(12, '0')}`;
+  const hex = callId.toString(16).padStart(8, "0");
+  return `00000000-0000-4000-8000-${hex.padStart(12, "0")}`;
 }
 
 // 维护活跃的来电 UUID → callId 映射
@@ -126,8 +126,8 @@ export function displayIncomingCall(
     ck.displayIncomingCall(
       uuid,
       String(callId),
-      callerName || '未知来电',
-      'generic',
+      callerName || "未知来电",
+      "generic",
       hasVideo,
     );
     return uuid;
@@ -147,7 +147,9 @@ export function reportCallConnected(callId: number): void {
   const uuid = callUuid(callId);
   try {
     ck.reportConnectedOutgoingCallWithUUID(uuid);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 /**
@@ -161,7 +163,9 @@ export function endCallKitCall(callId: number): void {
   activeCallMap.delete(uuid);
   try {
     ck.endCall(uuid);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 /**
@@ -174,7 +178,9 @@ export function endAllCallKitCalls(): void {
   activeCallMap.clear();
   try {
     ck.endAllCalls();
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 export type CallKitEventHandlers = {
@@ -190,7 +196,9 @@ export type CallKitEventHandlers = {
  *
  * @returns 清理函数
  */
-export function registerCallKitListeners(handlers: CallKitEventHandlers): () => void {
+export function registerCallKitListeners(
+  handlers: CallKitEventHandlers,
+): () => void {
   const ck = getCallKeep();
   if (!ck || !initialized) return () => {};
 
@@ -209,11 +217,11 @@ export function registerCallKitListeners(handlers: CallKitEventHandlers): () => 
     }
   };
 
-  ck.addEventListener('answerCall', onAnswer);
-  ck.addEventListener('endCall', onEnd);
+  ck.addEventListener("answerCall", onAnswer);
+  ck.addEventListener("endCall", onEnd);
 
   return () => {
-    ck.removeEventListener('answerCall');
-    ck.removeEventListener('endCall');
+    ck.removeEventListener("answerCall");
+    ck.removeEventListener("endCall");
   };
 }

@@ -146,7 +146,7 @@ export default function CreateGroupScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn} disabled={creating}>
           <Text style={styles.backText}>{t('group.cancel')}</Text>
         </Pressable>
-        <Text style={styles.title}>{t('group.selectMembers')}</Text>
+        <Text style={styles.title}>{t('group.startGroupChat')}</Text>
         <Pressable onPress={onCreate} style={styles.confirmBtn} disabled={creating || selected.size === 0}>
           {creating ? (
             <ActivityIndicator size="small" color={Theme.primaryBlue} />

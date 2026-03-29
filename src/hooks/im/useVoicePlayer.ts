@@ -124,7 +124,7 @@ export function useVoicePlayer({ getRcFileUrl }: UseVoicePlayerParams): UseVoice
         setIsPlaying(true);
         startAnimation();
       } catch (error) {
-        console.error('[useVoicePlayer] Play error:', error);
+        if (__DEV__) console.error('[useVoicePlayer] Play error:', error);
         await cleanup();
       }
     },

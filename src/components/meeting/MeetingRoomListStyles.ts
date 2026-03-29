@@ -107,6 +107,7 @@ export const MeetingRoomListStyles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'transparent',
+    overflow: 'hidden',
   },
   dayCellSelected: { backgroundColor: MEETING_TEAL },
   dayNum: { fontSize: rpx(30), color: '#334155' },

@@ -30,7 +30,8 @@ const TENCENT_MAP_KEY = process.env.EXPO_PUBLIC_TENCENT_MAP_KEY || "";
 
 /** 阿里云移动推送（Android 审批/站内信推送，需在 https://emas.console.aliyun.com 获取） */
 const ALIYUN_PUSH_APP_KEY = process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_KEY || "";
-const ALIYUN_PUSH_APP_SECRET = process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_SECRET || "";
+const ALIYUN_PUSH_APP_SECRET =
+  process.env.EXPO_PUBLIC_ALIYUN_PUSH_APP_SECRET || "";
 
 /** Web 端访问地址（用于生成分享链接，未配置时从 API 地址推导） */
 const WEB_BASE_URL =
@@ -44,7 +45,7 @@ export const config = {
     return getApiBaseUrl();
   },
   /** 应用名称 */
-  APP_NAME: "芋道 App",
+  APP_NAME: "云效",
   /** 环境 */
   ENV,
   /** 腾讯地图 Key（为空则打卡页使用系统地图） */
