@@ -5,7 +5,7 @@
 import React, { useEffect } from 'react';
 import { initI18n, getSavedLocale } from './src/i18n';
 import i18n from 'i18next';
-import { View } from 'react-native';
+import { View, Animated } from 'react-native';
 
 initI18n();
 
@@ -15,7 +15,7 @@ import { NavigationContainer, createNavigationContainerRef, type LinkingOptions 
 import { AuthProvider, useAuth } from './app-harmony/contexts/AuthContext.harmony';
 import { RootNavigator } from './app-harmony/navigation/RootNavigator';
 import { SwipeMenuProvider } from './src/contexts/SwipeMenuContext';
-import { SidebarProvider } from './src/contexts/SidebarContext';
+import { SidebarProvider, useSidebar } from './src/contexts/SidebarContext';
 import { CloudUploadProvider } from './src/contexts/CloudUploadContext';
 import Sidebar from './components/Sidebar';
 import { requestInitPermissions, resetPermissionInitFlag } from './src/utils/initPermissions';
@@ -61,6 +61,20 @@ const linking: LinkingOptions<any> = {
     },
   },
 };
+
+/** QQ 风格推动式侧栏容器 */
+function SidebarPushLayout({ children }: { children: React.ReactNode }) {
+  const { slideAnim, sidebarWidth } = useSidebar();
+  const mainTranslateX = Animated.add(slideAnim, sidebarWidth);
+  return (
+    <View style={{ flex: 1, overflow: 'hidden' }}>
+      <Animated.View style={{ flex: 1, transform: [{ translateX: mainTranslateX }] }}>
+        {children}
+      </Animated.View>
+      <Sidebar />
+    </View>
+  );
+}
 
 function AppInner() {
   const { authReady, isLoggedIn } = useAuth();
@@ -117,10 +131,9 @@ function AppInner() {
           <CloudUploadProvider>
             <SidebarProvider>
               <SwipeMenuProvider>
-                <View style={{ flex: 1 }}>
+                <SidebarPushLayout>
                   <RootNavigator />
-                  <Sidebar />
-                </View>
+                </SidebarPushLayout>
               </SwipeMenuProvider>
             </SidebarProvider>
           </CloudUploadProvider>

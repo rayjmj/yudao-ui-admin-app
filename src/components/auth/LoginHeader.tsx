@@ -61,8 +61,8 @@ export function LoginHeader({
         <View style={loginStyles.headerTopSpacer} />
         <View style={loginStyles.header}>
           <Image
-            source={require('@/assets/images/icon.png')}
-            style={{ width: rpx(160), height: rpx(160), borderRadius: rpx(28) }}
+            source={require('@/assets/images/login-icon.png')}
+            style={{ width: rpx(280), height: rpx(280), backgroundColor: '#fff' }}
           />
         </View>
         <View style={loginStyles.mainSpacer} />

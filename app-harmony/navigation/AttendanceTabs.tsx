@@ -3,8 +3,8 @@
  * 对应 Expo 端 app/attendance/_layout.tsx，3 个 Tab：打卡、申请、统计
  */
 import React from 'react';
-import { Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconFA } from '../../src/platform/IconFA';
 import CheckInScreen from '../../app/attendance/index';
 import ApplyScreen from '../../app/attendance/apply';
@@ -16,6 +16,8 @@ const TAB_ACTIVE = '#1E6FFF';
 const TAB_INACTIVE = '#888';
 
 export default function AttendanceTabs() {
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.min(Math.max(insets.bottom, 8), 34);
   return (
     <Tab.Navigator
       screenOptions={{
@@ -26,8 +28,8 @@ export default function AttendanceTabs() {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
           borderTopColor: '#e8e8e8',
-          height: Platform.OS === 'ios' ? 84 : 60,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 8,
+          height: 52 + bottomPad,
+          paddingBottom: bottomPad,
           paddingTop: 6,
         },
         tabBarLabelStyle: {

@@ -3,11 +3,12 @@
  */
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Text, TouchableOpacity, Platform, StyleSheet } from 'react-native';
+import { Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
 import { useAppRouter } from '@/src/platform/useAppRouter';
 import { Theme, ReportTheme } from '@/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const TAB_ACTIVE = ReportTheme.primary;
 const TAB_INACTIVE = '#999';
@@ -41,6 +42,8 @@ const styles = StyleSheet.create({
 
 export default function ReportTabsLayout() {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.min(Math.max(insets.bottom, 8), 34);
   return (
     <Tabs
       screenOptions={{
@@ -56,8 +59,8 @@ export default function ReportTabsLayout() {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
           borderTopColor: Theme.border,
-          height: Platform.OS === 'ios' ? 84 : 60,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 8,
+          height: 52 + bottomPad,
+          paddingBottom: bottomPad,
           paddingTop: 6,
         },
         tabBarLabelStyle: {

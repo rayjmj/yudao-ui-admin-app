@@ -376,6 +376,39 @@ android: {
 
 登录页 Logo 使用 `assets/images/icon.png`，在 `src/components/auth/LoginHeader.tsx` 中通过 `<Image>` 渲染，替换图标文件后自动生效。
 
+### 启动画面（Splash Screen）
+
+启动画面是 App 启动时、JS 加载完成前系统显示的过渡页面，iOS/Android/鸿蒙都必须配置。
+
+**当前状态**：纯白背景，无 logo（后续可按需添加品牌 logo）。
+
+#### 各平台文件位置
+
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| **Expo 配置** | `app.config.js` → `splash` 字段 | 控制背景色和 logo 图片 |
+| **Android** | `android/app/src/main/res/drawable-*/splashscreen_logo.png` | 5 个密度（mdpi~xxxhdpi），当前为透明图 |
+| **iOS** | `ios/app/SplashScreen.storyboard` | Launch Screen Storyboard，当前纯白无 imageView |
+| **iOS 图片资源** | `ios/app/Images.xcassets/SplashScreenLogo.imageset/` | 预留的 logo 资源目录（@1x/@2x/@3x） |
+| **鸿蒙** | `harmony/entry/src/main/resources/base/media/startIcon.png` | 启动图标，当前为透明图 |
+
+#### 自定义 Splash 步骤
+
+1. **准备 logo 素材**：建议使用品牌 logo 的纯图形版本（不带圆角图标底色），推荐尺寸 200×200pt（@3x 即 600×600px）
+2. **更新 Expo 配置**（`app.config.js`）：
+   ```js
+   splash: {
+     image: "./assets/images/splash-logo.png",
+     resizeMode: "contain",
+     backgroundColor: "#ffffff",
+   },
+   ```
+3. **Android**：用 logo 生成 5 个密度的 `splashscreen_logo.png`（mdpi: 288px, hdpi: 432px, xhdpi: 576px, xxhdpi: 864px, xxxhdpi: 1152px）
+4. **iOS**：将 logo 放入 `SplashScreenLogo.imageset/`，并在 `SplashScreen.storyboard` 中添加居中的 `<imageView>` 引用 `SplashScreenLogo`
+5. **鸿蒙**：替换 `startIcon.png`（1024×1024）
+
+> **注意**：修改 Android/iOS 原生资源后无需 `npx expo prebuild`，直接替换文件重新运行即可。
+
 ---
 
 ## 代码质量

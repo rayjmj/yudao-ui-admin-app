@@ -36,43 +36,74 @@ export const orgStructureStyles = StyleSheet.create({
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: rpx(200) },
   emptyWrap: { paddingVertical: rpx(80), alignItems: 'center' },
   emptyText: { fontSize: rpx(28), color: Theme.textSecondary },
+
+  /* ── 面包屑 ── */
+  breadcrumbWrap: {
+    paddingHorizontal: rpx(24),
+    paddingVertical: rpx(12),
+    backgroundColor: Theme.bgWhite ?? '#fff',
+  },
+  breadcrumbScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  breadcrumbItem: {
+    paddingVertical: rpx(4),
+    paddingHorizontal: rpx(8),
+  },
+  breadcrumbText: {
+    fontSize: rpx(24),
+    color: '#4A90D9',
+  },
+  breadcrumbTextActive: {
+    fontWeight: '600',
+    color: Theme.textPrimary,
+  },
+  breadcrumbSep: {
+    fontSize: rpx(22),
+    color: Theme.textPlaceholder,
+    marginHorizontal: rpx(4),
+  },
+
+  /* ── 部门行 ── */
   deptBlock: {},
   deptRow: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Theme.bgWhite,
-    paddingVertical: rpx(20),
+    paddingVertical: rpx(24),
     paddingRight: rpx(24),
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Theme.border,
   },
   deptChevron: { width: rpx(32), marginRight: rpx(8) },
   deptChevronPlaceholder: { width: rpx(32), marginRight: rpx(8) },
-  deptIconWrapColored: {
-    width: rpx(80),
-    height: rpx(80),
-    borderRadius: rpx(12),
-    backgroundColor: '#7B68EE18',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: rpx(20),
+  deptName: { flex: 1, fontSize: rpx(30), color: Theme.textPrimary, fontWeight: '600' },
+  deptCountBadge: {
+    backgroundColor: '#f0f0f0',
+    borderRadius: rpx(20),
+    paddingHorizontal: rpx(16),
+    paddingVertical: rpx(4),
+    marginLeft: rpx(8),
   },
-  deptName: { flex: 1, fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500' },
-  deptCount: { fontSize: rpx(24), color: Theme.textSecondary, marginLeft: rpx(8) },
-  userList: {
-    borderTopWidth: 1,
-    borderTopColor: '#e8ecf0',
-    backgroundColor: '#fafbfc',
+  deptCountText: {
+    fontSize: rpx(22),
+    color: Theme.textSecondary,
+    fontWeight: '500',
   },
+
+  /* ── 人员行（与部门行平级） ── */
+  userList: {},
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fafbfc',
-    paddingVertical: rpx(14),
+    backgroundColor: Theme.bgWhite,
+    paddingVertical: rpx(18),
     paddingRight: rpx(24),
-    borderBottomWidth: 1,
-    borderBottomColor: '#e8ecf0',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
   },
+  userRowLast: {},
   userAvatar: {
     width: rpx(56),
     height: rpx(56),
@@ -80,12 +111,11 @@ export const orgStructureStyles = StyleSheet.create({
     marginRight: rpx(14),
   },
   userAvatarPlaceholder: {
-    backgroundColor: Theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  userAvatarText: { fontSize: rpx(24), color: '#fff', fontWeight: '600' },
+  userAvatarText: { fontSize: rpx(28), color: '#fff', fontWeight: '600' },
   userInfo: { flex: 1 },
-  userName: { fontSize: rpx(24), color: Theme.textPrimary, fontWeight: '500', marginBottom: rpx(2) },
-  userMeta: { fontSize: rpx(20), color: Theme.textSecondary },
+  userName: { fontSize: rpx(28), color: Theme.textPrimary, fontWeight: '500', marginBottom: rpx(4) },
+  userMeta: { fontSize: rpx(22), color: Theme.textSecondary },
 });

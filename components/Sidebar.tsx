@@ -10,7 +10,6 @@ import {
   Text,
   Pressable,
   StyleSheet,
-  Dimensions,
   Animated,
   Image,
   ActivityIndicator,
@@ -27,7 +26,6 @@ import { getMyMeetings } from '@/src/services/meeting/meetingList';
 import { getReceivedReportPage } from '@/src/services/report/report';
 import { getAttendanceToday } from '@/src/services/attendance/record';
 
-const SIDEBAR_WIDTH = Math.min(Dimensions.get('window').width * 0.78, 320);
 
 const SIDEBAR_BG = '#3a4f6d';
 const SIDEBAR_CARD = 'rgba(255,255,255,0.16)';
@@ -99,12 +97,10 @@ export default function Sidebar() {
   const { t } = useTranslation();
   const router = useAppRouter();
   const insets = useSafeAreaInsets();
-  const { visible, closeSidebar } = useSidebar();
+  const { visible, closeSidebar, slideAnim, sidebarWidth } = useSidebar();
   const [profile, setProfile] = useState(() => getCachedUserProfile());
   const [stats, setStats] = useState<OverviewStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
-  const slideAnim = useRef(new Animated.Value(-SIDEBAR_WIDTH)).current;
-  const overlayOpacity = useRef(new Animated.Value(0)).current;
   const hasBeenVisible = useRef(false);
 
   useEffect(() => {
@@ -113,17 +109,8 @@ export default function Sidebar() {
       setProfile(getCachedUserProfile());
       setStatsLoading(true);
       fetchOverviewStats().then(setStats).catch(() => {}).finally(() => setStatsLoading(false));
-      Animated.parallel([
-        Animated.timing(slideAnim, { toValue: 0, duration: 250, useNativeDriver: true }),
-        Animated.timing(overlayOpacity, { toValue: 1, duration: 250, useNativeDriver: true }),
-      ]).start();
-    } else {
-      Animated.parallel([
-        Animated.timing(slideAnim, { toValue: -SIDEBAR_WIDTH, duration: 200, useNativeDriver: true }),
-        Animated.timing(overlayOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-      ]).start();
     }
-  }, [visible, slideAnim, overlayOpacity]);
+  }, [visible]);
 
   const handleClose = () => closeSidebar();
 
@@ -146,26 +133,33 @@ export default function Sidebar() {
 
   if (!hasBeenVisible.current && !visible) return null;
 
+  // 主内容平移量：slideAnim 从 -sidebarWidth → 0，主内容需要 0 → sidebarWidth
+  const mainTranslateX = Animated.add(slideAnim, sidebarWidth);
+
   return (
     <>
+      {/* 遮罩层：点击关闭 */}
       <Animated.View
-        style={[styles.overlay, { opacity: overlayOpacity }]}
+        style={[styles.overlay, {
+          opacity: mainTranslateX.interpolate({ inputRange: [0, sidebarWidth], outputRange: [0, 1] }),
+        }]}
         pointerEvents={visible ? 'auto' : 'none'}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
       </Animated.View>
+      {/* 侧边栏 */}
       <Animated.View
         pointerEvents={visible ? 'auto' : 'none'}
         style={[
           styles.drawer,
-          { width: SIDEBAR_WIDTH, paddingTop: insets.top + 16, transform: [{ translateX: slideAnim }] },
+          { width: sidebarWidth, paddingTop: insets.top + 16, transform: [{ translateX: slideAnim }] },
         ]}
       >
         <Pressable style={({ pressed }) => [styles.header, pressed && styles.headerPressed]} onPress={handleProfile}>
-          <View style={styles.headerRow}>
-            <View style={styles.avatarWrap}>
+          <View style={[styles.headerRow, styles.headerRowAndroid]}>
+            <View style={[styles.avatarWrap, styles.avatarWrapAndroid]}>
               {profile?.avatar ? (
-                <Image source={{ uri: profile.avatar }} style={styles.avatar} />
+                <Image source={{ uri: profile.avatar }} style={[styles.avatar, styles.avatarAndroid]} />
               ) : (
                 <Text style={styles.avatarPlaceholder}>
                   {(profile?.nickname || profile?.username || '?').slice(0, 1)}
@@ -288,6 +282,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
   },
+  headerRowAndroid: {
+    alignItems: 'stretch',
+  },
   headerInfo: {
     flex: 1,
     marginLeft: rpx(20),
@@ -323,6 +320,15 @@ const styles = StyleSheet.create({
     fontSize: rpx(40),
     color: SIDEBAR_TEXT,
     fontWeight: '600',
+  },
+  avatarWrapAndroid: {
+    width: undefined,
+    height: undefined,
+    aspectRatio: 1,
+  },
+  avatarAndroid: {
+    width: '100%' as any,
+    height: '100%' as any,
   },
   menuSpacer: {
     flex: 1,

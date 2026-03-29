@@ -3,7 +3,7 @@
  * Tab：写汇报 / 我的汇报；Stack 子页面标题均走 i18n，切换语言后同步更新
  */
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,6 +42,8 @@ function BackButton() {
 
 function ReportTabNavigator() {
   const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.min(Math.max(insets.bottom, 8), 34);
   return (
     <Tab.Navigator
       key={i18n.language}
@@ -58,8 +60,8 @@ function ReportTabNavigator() {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
           borderTopColor: ReportTheme.border,
-          height: Platform.OS === 'ios' ? 84 : 60,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 8,
+          height: 52 + bottomPad,
+          paddingBottom: bottomPad,
           paddingTop: 6,
         },
         tabBarLabelStyle: { fontSize: 10, fontWeight: '500' },

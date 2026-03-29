@@ -1,13 +1,13 @@
 import React from 'react';
-import { View, Text, Pressable, Image } from 'react-native';
+import { View, Text, Pressable, Image, LayoutAnimation } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { IconFA } from '@/src/platform/IconFA';
 import { IconIon } from '@/src/platform/IconIon';
 import { Theme, rpx } from '@/constants/theme';
 import type { DeptTreeNode } from '@/src/services/dept';
 import type { SystemUserVO } from '@/src/services/systemUser';
 import { getPostName } from '@/src/features/userSelect';
 import { orgStructureStyles } from '@/src/features/contacts/orgStructureStyles';
+import { avatarColor } from '@/src/features/im/roomUtils';
 
 type Props = {
   node: DeptTreeNode;
@@ -51,13 +51,17 @@ export function OrgStructureDeptNode({
   const showExpand = hasChildren || hasUsers;
   const totalCount = getDeptTotalCount(node, usersByDept);
   const paddingLeft = rpx(24) + depth * rpx(32);
-  const userListMarginLeft = rpx(24) + depth * rpx(32) + rpx(32);
+
+  const handleToggle = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    onToggle(node.id);
+  };
 
   return (
     <View key={node.id} style={s.deptBlock}>
       <Pressable
         style={[s.deptRow, { paddingLeft }]}
-        onPress={() => showExpand && onToggle(node.id)}
+        onPress={() => showExpand && handleToggle()}
       >
         {showExpand ? (
           <IconIon
@@ -69,18 +73,17 @@ export function OrgStructureDeptNode({
         ) : (
           <View style={s.deptChevronPlaceholder} />
         )}
-        <View style={s.deptIconWrapColored}>
-          <IconFA name="sitemap" size={rpx(40)} color="#7B68EE" />
-        </View>
         <Text style={s.deptName} numberOfLines={1}>
           {node.name}
         </Text>
         {totalCount > 0 && (
-          <Text style={s.deptCount}>{t('contacts.countPeople', { n: totalCount })}</Text>
+          <View style={s.deptCountBadge}>
+            <Text style={s.deptCountText}>{t('contacts.countPeople', { n: totalCount })}</Text>
+          </View>
         )}
       </Pressable>
       {isExpanded && hasUsers && (
-        <View style={[s.userList, { marginLeft: userListMarginLeft }]}>
+        <View style={s.userList}>
           {users
             .sort((a, b) =>
               (a.nickname || a.username || '').localeCompare(
@@ -88,30 +91,35 @@ export function OrgStructureDeptNode({
                 'zh-Hans'
               )
             )
-            .map((u) => (
-              <Pressable
-                key={u.id}
-                style={[s.userRow, { paddingLeft: rpx(36) }]}
-                onPress={() => onUserPress(u.id)}
-              >
-                {u.avatar ? (
-                  <Image source={{ uri: u.avatar }} style={s.userAvatar} />
-                ) : (
-                  <View style={[s.userAvatar, s.userAvatarPlaceholder]}>
-                    <Text style={s.userAvatarText}>
-                      {(u.nickname || u.username || '?').charAt(0)}
+            .map((u) => {
+              const displayName = u.nickname || u.username || '?';
+              const bgColor = avatarColor(displayName);
+              const userPaddingLeft = rpx(24) + (depth + 1) * rpx(32);
+              return (
+                <Pressable
+                  key={u.id}
+                  style={[s.userRow, { paddingLeft: userPaddingLeft }]}
+                  onPress={() => onUserPress(u.id)}
+                >
+                  {u.avatar ? (
+                    <Image source={{ uri: u.avatar }} style={s.userAvatar} />
+                  ) : (
+                    <View style={[s.userAvatar, s.userAvatarPlaceholder, { backgroundColor: bgColor }]}>
+                      <Text style={s.userAvatarText}>
+                        {displayName.charAt(0)}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={s.userInfo}>
+                    <Text style={s.userName}>{displayName}</Text>
+                    <Text style={s.userMeta}>
+                      {getPostName(postMap, u.postIds, employeeLabel)}
                     </Text>
                   </View>
-                )}
-                <View style={s.userInfo}>
-                  <Text style={s.userName}>{u.nickname || u.username}</Text>
-                  <Text style={s.userMeta}>
-                    {getPostName(postMap, u.postIds, employeeLabel)}
-                  </Text>
-                </View>
-                <IconIon name="chevron-forward" size={rpx(20)} color={Theme.textPlaceholder} />
-              </Pressable>
-            ))}
+                  <IconIon name="chevron-forward" size={rpx(20)} color={Theme.textPlaceholder} />
+                </Pressable>
+              );
+            })}
         </View>
       )}
       {isExpanded && node.children.map((child) => (

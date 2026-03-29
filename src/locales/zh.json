@@ -38,6 +38,7 @@
   "contacts": {
     "orgStructure": "组织架构",
     "noDeptData": "暂无部门数据",
+    "searchPlaceholder": "搜索姓名",
     "countPeople": "{{n}}人",
     "orgStructureHint": "按部门查看人员",
     "savedGroups": "群聊",

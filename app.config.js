@@ -51,6 +51,9 @@ module.exports = (config) => {
     name: "云效",
     slug: "yudao-ui-admin-app",
     icon: "./assets/images/icon.png",
+    splash: {
+      backgroundColor: "#ffffff",
+    },
     scheme: undefined, // 不设 root scheme，仅用 ios/android.scheme，manifestSchemes 仅一个值
     ios: {
       ...config.ios,

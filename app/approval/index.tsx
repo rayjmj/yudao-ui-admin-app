@@ -58,7 +58,7 @@ export default function ApprovalScreen() {
 
       <View style={approvalScreenStyles.content}>{renderTabContent()}</View>
 
-      <View style={[approvalScreenStyles.bottomBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={[approvalScreenStyles.bottomBar, { paddingBottom: Math.min(Math.max(insets.bottom, 8), 34) }]}>
         {BOTTOM_TABS_KEYS.map(({ key, labelKey, icon }) => {
           const isActive = activeTab === key;
           const showBadge = key === 'myApproval' && pendingCount > 0;

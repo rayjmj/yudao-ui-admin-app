@@ -38,6 +38,7 @@
   "contacts": {
     "orgStructure": "組織",
     "noDeptData": "部門データがありません",
+    "searchPlaceholder": "名前で検索",
     "countPeople": "{{n}}人",
     "orgStructureHint": "部門別に表示",
     "savedGroups": "グループチャット",

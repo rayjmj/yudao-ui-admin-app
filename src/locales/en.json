@@ -38,6 +38,7 @@
   "contacts": {
     "orgStructure": "Organization",
     "noDeptData": "No department data",
+    "searchPlaceholder": "Search by name",
     "countPeople": "{{n}}",
     "orgStructureHint": "View by department",
     "savedGroups": "Group chats",

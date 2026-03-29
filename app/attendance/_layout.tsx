@@ -6,7 +6,7 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { IconFA } from '@/src/platform/IconFA';
-import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const TAB_ACTIVE = '#1E6FFF';
 const TAB_INACTIVE = '#888';
@@ -17,6 +17,8 @@ function TabIcon({ name, color }: { name: string; color: string }) {
 
 export default function AttendanceLayout() {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.min(Math.max(insets.bottom, 8), 34);
   return (
     <Tabs
       screenOptions={{
@@ -27,8 +29,8 @@ export default function AttendanceLayout() {
           backgroundColor: '#fff',
           borderTopWidth: 0.5,
           borderTopColor: '#e8e8e8',
-          height: Platform.OS === 'ios' ? 84 : 60,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 8,
+          height: 52 + bottomPad,
+          paddingBottom: bottomPad,
           paddingTop: 6,
         },
         tabBarLabelStyle: {
