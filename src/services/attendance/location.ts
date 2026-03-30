@@ -24,6 +24,8 @@ export type LocationInfo = {
   /** 简短地名，如「腾讯大厦」「中关村软件园」 */
   poiName: string;
   accuracy?: number;
+  /** 是否疑似虚拟定位 */
+  isMock?: boolean;
 };
 
 export type WifiInfo = {
@@ -106,6 +108,7 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
   let accuracy: number | undefined;
   let ipCity = "";
   let ipRegion = "";
+  let mock = false;
 
   try {
     const hasPermission = await requestLocationPermission();
@@ -129,6 +132,7 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
         latitude = location.coords.latitude;
         longitude = location.coords.longitude;
         accuracy = location.coords.accuracy ?? undefined;
+        mock = isMockLocation(location);
       } catch (e: unknown) {
         if (__DEV__) {
           const fb = await tryDevIPFallback();
@@ -272,6 +276,7 @@ export async function getCurrentLocation(): Promise<LocationInfo | null> {
     address,
     poiName: poiName || "",
     accuracy,
+    isMock: mock,
   };
 }
 

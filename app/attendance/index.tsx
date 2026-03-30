@@ -123,7 +123,7 @@ export default function CheckInScreen() {
           setOutsideRemark={list.setOutsideRemark}
           outsidePhotoUri={list.outsidePhotoUri}
           setOutsidePhotoUri={list.setOutsidePhotoUri}
-          onShowPhotoSheet={() => list.setShowPhotoSheet(true)}
+          onShowPhotoSheet={() => { list.setPhotoTarget('outside'); list.setShowPhotoSheet(true); }}
           checking={list.checking}
           currentTime={list.currentTime}
           scaleAnim={list.scaleAnim}

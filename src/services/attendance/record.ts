@@ -73,6 +73,7 @@ export type CheckInParams = {
   deviceId?: string;
   photoUrl?: string;
   remark?: string;    // 外出打卡必填
+  mockLocation?: boolean; // 是否虚拟定位
 };
 
 /** POST /attendance/record/check-in 响应 */

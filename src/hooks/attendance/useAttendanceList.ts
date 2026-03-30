@@ -36,6 +36,9 @@ export function useAttendanceList() {
   const [outsideRemark, setOutsideRemark] = useState('');
   const [outsidePhotoUri, setOutsidePhotoUri] = useState<string | null>(null);
   const [showPhotoSheet, setShowPhotoSheet] = useState(false);
+  const [workPhotoUri, setWorkPhotoUri] = useState<string | null>(null);
+  /** 标记拍照来源：'work' 表示上下班打卡需要拍照，'outside' 表示外出打卡 */
+  const [photoTarget, setPhotoTarget] = useState<'work' | 'outside'>('outside');
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
@@ -157,9 +160,27 @@ export function useAttendanceList() {
       );
       return;
     }
+    // 需要拍照但还没拍，弹出拍照面板
+    if (todayData.requirePhoto && !workPhotoUri) {
+      setPhotoTarget('work');
+      setShowPhotoSheet(true);
+      return;
+    }
     animateBtn();
     const type = todayData.nextAction === 'check_in' ? 1 : 2;
     const wifi = await getCurrentWifi();
+    // 上传工作打卡照片
+    let photoUrl: string | undefined;
+    if (workPhotoUri) {
+      try {
+        photoUrl = await uploadInfraFile({
+          uri: workPhotoUri,
+          fileName: `attendance_${Date.now()}.jpg`,
+        });
+      } catch {
+        photoUrl = undefined;
+      }
+    }
     const params: CheckInParams = {
       type,
       latitude: location.latitude,
@@ -168,6 +189,8 @@ export function useAttendanceList() {
       wifiName: wifi?.ssid,
       wifiMac: wifi?.bssid,
       deviceId: getDeviceId(),
+      mockLocation: location.isMock,
+      photoUrl,
     };
     setChecking(true);
     try {
@@ -176,6 +199,7 @@ export function useAttendanceList() {
         t('attendance.checkInSuccess'),
         res.message || t('attendance.checkInSuccess')
       );
+      setWorkPhotoUri(null);
       await loadToday();
     } catch (e: unknown) {
       Alert.alert(
@@ -185,7 +209,7 @@ export function useAttendanceList() {
     } finally {
       setChecking(false);
     }
-  }, [todayData, location, locError, loadToday, t]);
+  }, [todayData, location, locError, workPhotoUri, loadToday, t]);
 
   const handleOutsideCheckIn = useCallback(async () => {
     if (!location) {
@@ -193,6 +217,11 @@ export function useAttendanceList() {
         t('settings.tip'),
         locError ? t('attendance.locateFailed') : t('attendance.locatingWait')
       );
+      return;
+    }
+    // 外出打卡必须填写备注
+    if (!outsideRemark || !outsideRemark.trim()) {
+      Alert.alert(t('settings.tip'), t('attendance.outsideRemarkRequired'));
       return;
     }
     animateBtn();
@@ -218,6 +247,7 @@ export function useAttendanceList() {
       deviceId: getDeviceId(),
       remark: outsideRemark || undefined,
       photoUrl,
+      mockLocation: location.isMock,
     };
     setChecking(true);
     try {
@@ -239,6 +269,14 @@ export function useAttendanceList() {
     }
   }, [location, locError, outsideRemark, outsidePhotoUri, loadToday, t]);
 
+  const setPhotoUri = useCallback((uri: string) => {
+    if (photoTarget === 'work') {
+      setWorkPhotoUri(uri);
+    } else {
+      setOutsidePhotoUri(uri);
+    }
+  }, [photoTarget]);
+
   const handleLaunchCamera = useCallback(async () => {
     setShowPhotoSheet(false);
     try {
@@ -252,7 +290,7 @@ export function useAttendanceList() {
         quality: 0.8,
       });
       if (result.canceled || !result.assets?.[0]) return;
-      setOutsidePhotoUri(result.assets[0].uri);
+      setPhotoUri(result.assets[0].uri);
     } catch (e: unknown) {
       const msg = (e as { message?: string })?.message ?? '';
       if (msg.includes('simulator') || msg.includes('not available')) {
@@ -261,7 +299,7 @@ export function useAttendanceList() {
         Alert.alert(t('settings.tip'), msg || t('attendance.photoFailed'));
       }
     }
-  }, [t]);
+  }, [t, setPhotoUri]);
 
   const handleLaunchImageLibrary = useCallback(async () => {
     setShowPhotoSheet(false);
@@ -276,14 +314,14 @@ export function useAttendanceList() {
         quality: 0.8,
       });
       if (result.canceled || !result.assets?.[0]) return;
-      setOutsidePhotoUri(result.assets[0].uri);
+      setPhotoUri(result.assets[0].uri);
     } catch (e: unknown) {
       if (__DEV__) {
         console.log('[ImagePicker] launchImageLibrary error:', (e as { message?: string })?.message);
       }
       Alert.alert(t('settings.tip'), t('attendance.albumFailed'));
     }
-  }, [t]);
+  }, [t, setPhotoUri]);
 
   const retryLoad = useCallback(() => {
     setLoading(true);
@@ -346,6 +384,10 @@ export function useAttendanceList() {
     setOutsidePhotoUri,
     showPhotoSheet,
     setShowPhotoSheet,
+    workPhotoUri,
+    setWorkPhotoUri,
+    photoTarget,
+    setPhotoTarget,
     scaleAnim,
     pulseAnim,
     shift,

@@ -111,6 +111,7 @@
     "checkInSuccess": "Success",
     "checkInFailed": "Failed",
     "outsideSuccess": "Outside check-in success",
+    "outsideRemarkRequired": "Please enter a remark for outside check-in",
     "needCamera": "Camera permission required",
     "simulatorNoCamera": "Use album or real device",
     "photoFailed": "Photo failed",

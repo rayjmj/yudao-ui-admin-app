@@ -111,6 +111,7 @@
     "checkInSuccess": "打刻成功",
     "checkInFailed": "打刻失敗",
     "outsideSuccess": "外出打刻成功",
+    "outsideRemarkRequired": "外出打刻の備考を入力してください",
     "needCamera": "カメラの権限が必要です",
     "simulatorNoCamera": "アルバムから選択するか実機でテストしてください",
     "photoFailed": "撮影に失敗しました",

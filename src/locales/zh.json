@@ -111,6 +111,7 @@
     "checkInSuccess": "打卡成功",
     "checkInFailed": "打卡失败",
     "outsideSuccess": "外出打卡成功",
+    "outsideRemarkRequired": "外出打卡请填写备注说明",
     "needCamera": "需要相机权限才能拍摄打卡照片",
     "simulatorNoCamera": "模拟器不支持相机，请使用「从相册选择」或真机测试",
     "photoFailed": "拍照失败",
