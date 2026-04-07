@@ -31,6 +31,7 @@ export function NotifyTabBar({ activeTab, counts, onTabChange }: NotifyTabBarPro
         {TABS.map((tab, index) => {
           const count = tab.key === 'all' ? counts.all : counts[tab.key as keyof Counts];
           const isActive = activeTab === index;
+          const hasUnread = count > 0;
           return (
             <React.Fragment key={tab.key}>
               <Pressable
@@ -40,9 +41,13 @@ export function NotifyTabBar({ activeTab, counts, onTabChange }: NotifyTabBarPro
                 <Text style={[notifyStyles.tabText, isActive && notifyStyles.tabTextActive]}>
                   {t(tab.i18nKey as any)}
                 </Text>
-                <Text style={[notifyStyles.tabCount, isActive && notifyStyles.tabCountActive]}>
-                  {count}
-                </Text>
+                {hasUnread ? (
+                  <View style={[notifyStyles.tabCountBadge, notifyStyles.tabCountBadgeUnread]}>
+                    <Text style={[notifyStyles.tabCountBadgeText, notifyStyles.tabCountBadgeTextUnread]}>
+                      {count > 99 ? '99+' : count}
+                    </Text>
+                  </View>
+                ) : null}
               </Pressable>
               {index < TABS.length - 1 && <View style={notifyStyles.tabSeparator} />}
             </React.Fragment>

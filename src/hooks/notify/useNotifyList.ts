@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppRouter } from '@/src/platform/useAppRouter';
-import { useAppFocusEffect } from '@/src/platform/useFocusEffect';
 import {
   getMyNotifyMessagePage,
   getUnreadNotifyMessageList,
-  updateAllNotifyMessageRead,
+  updateNotifyMessageRead,
   parseNotifyBpmParams,
   parseNotifyReportParams,
   parseNotifyMeetingParams,
@@ -14,12 +13,19 @@ import {
 } from '@/src/services/notify';
 import { TABS } from '@/src/features/notify/notifyConstants';
 
+export type NotifyFilterMode = 'all' | 'unread';
+
+function isUnreadMsg(msg: NotifyMessageVO): boolean {
+  return !msg.readStatus;
+}
+
 export function useNotifyList() {
   const router = useAppRouter();
   const [list, setList] = useState<NotifyMessageVO[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
+  const [filterMode, setFilterMode] = useState<NotifyFilterMode>('all');
   const useFullListApiRef = useRef(true);
 
   const load = useCallback(async () => {
@@ -45,19 +51,14 @@ export function useNotifyList() {
     load();
   }, [load]);
 
-  useAppFocusEffect(
-    useCallback(() => {
-      updateAllNotifyMessageRead()
-        .then(() => {
-          if (useFullListApiRef.current) {
-            load();
-          } else {
-            setList((prev) => prev.map((item) => ({ ...item, readStatus: true })));
-          }
-        })
-        .catch(() => {});
-    }, [load])
-  );
+  /** 点击某一条即标记已读（无论后续是否成功跳转） */
+  const markItemRead = useCallback((item: NotifyMessageVO) => {
+    if (item.readStatus) return;
+    setList((prev) => prev.map((x) => (x.id === item.id ? { ...x, readStatus: true } : x)));
+    updateNotifyMessageRead([item.id]).catch(() => {
+      setList((prev) => prev.map((x) => (x.id === item.id ? { ...x, readStatus: false } : x)));
+    });
+  }, []);
 
   const { counts, filteredList } = useMemo(() => {
     const approval: NotifyMessageVO[] = [];
@@ -85,15 +86,15 @@ export function useNotifyList() {
       }
     });
     const counts = {
-      all: list.length,
-      approval: approval.length,
-      attendance: attendance.length,
-      report: report.length,
-      meeting: meeting.length,
-      other: other.length,
+      all: list.filter(isUnreadMsg).length,
+      approval: approval.filter(isUnreadMsg).length,
+      attendance: attendance.filter(isUnreadMsg).length,
+      report: report.filter(isUnreadMsg).length,
+      meeting: meeting.filter(isUnreadMsg).length,
+      other: other.filter(isUnreadMsg).length,
     };
     const tabKey = TABS[activeTab]?.key ?? 'all';
-    const filtered =
+    const byTab =
       tabKey === 'all'
         ? [...list]
         : tabKey === 'approval'
@@ -107,11 +108,15 @@ export function useNotifyList() {
                 : tabKey === 'other'
                   ? other
                   : [];
+    const filtered =
+      filterMode === 'unread' ? byTab.filter(isUnreadMsg) : byTab;
     return { counts, filteredList: filtered };
-  }, [list, activeTab]);
+  }, [list, activeTab, filterMode]);
 
   const onItemPress = useCallback(
     (item: NotifyMessageVO) => {
+      markItemRead(item);
+
       const category = getNotifyCategory(item);
       const bpm = parseNotifyBpmParams(item);
       const reportId = parseNotifyReportParams(item);
@@ -150,7 +155,7 @@ export function useNotifyList() {
         },
       });
     },
-    [router]
+    [router, markItemRead]
   );
 
   const onRefresh = useCallback(() => {
@@ -163,6 +168,8 @@ export function useNotifyList() {
     refreshing,
     activeTab,
     setActiveTab,
+    filterMode,
+    setFilterMode,
     counts,
     filteredList,
     onRefresh,

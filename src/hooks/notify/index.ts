@@ -1,1 +1,1 @@
-export { useNotifyList } from './useNotifyList';
+export { useNotifyList, type NotifyFilterMode } from './useNotifyList';

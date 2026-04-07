@@ -78,7 +78,7 @@ export interface NotifyMessagePageResult {
   total: number;
 }
 
-/** 我的站内信分页（全部：已读+未读，工作通知列表页用，只清角标不清空列表） */
+/** 我的站内信分页（已读+未读，工作通知列表页用） */
 export async function getMyNotifyMessagePage(params?: {
   pageNo?: number;
   pageSize?: number;
@@ -94,9 +94,16 @@ export async function getMyNotifyMessagePage(params?: {
   };
 }
 
-/** 标记全部站内信已读（进入工作通知列表时调用，仅清红圈角标，不清空列表） */
+/** 标记全部站内信已读 */
 export async function updateAllNotifyMessageRead(): Promise<void> {
   await put('/system/notify-message/update-all-read');
+}
+
+/** 标记指定站内信为已读（与后端 `PUT /system/notify-message/update-read?ids=` 一致） */
+export async function updateNotifyMessageRead(ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  const qs = ids.map((id) => `ids=${encodeURIComponent(id)}`).join('&');
+  await put(`/system/notify-message/update-read?${qs}`);
 }
 
 /** 从消息中提取模板参数字典（用于变量替换） */

@@ -59,6 +59,52 @@ export const notifyStyles = StyleSheet.create({
   tabCountActive: {
     color: '#1890ff',
   },
+  /** Tab 上未读红标（仅 count>0 时展示，与 Web 一致） */
+  tabCountBadge: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  tabCountBadgeUnread: {
+    backgroundColor: '#ff4d4f',
+  },
+  tabCountBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  tabCountBadgeTextUnread: {
+    color: '#fff',
+  },
+  filterRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Theme.bgWhite,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Theme.border,
+    gap: 10,
+  },
+  filterSegment: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: Theme.bgPage,
+    alignItems: 'center',
+  },
+  filterSegmentActive: {
+    backgroundColor: '#e6f7ff',
+  },
+  filterSegmentText: {
+    fontSize: 14,
+    color: Theme.textSecondary,
+    fontWeight: '500',
+  },
+  filterSegmentTextActive: {
+    color: '#1890ff',
+  },
   listContent: {
     paddingHorizontal: 12,
     paddingTop: 12,
