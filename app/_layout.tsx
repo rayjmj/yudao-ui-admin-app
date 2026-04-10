@@ -65,6 +65,17 @@ if (typeof WebSocket !== 'undefined') {
   if (WS.CLOSING === undefined) WS.CLOSING = 2;
   if (WS.CLOSED === undefined) WS.CLOSED = 3;
 }
+// Hermes 无 DOMException，livekit-client / WebRTC 链路在加载时会引用
+if (typeof (globalThis as any).DOMException === 'undefined') {
+  (globalThis as any).DOMException = class DOMException extends Error {
+    readonly code: number;
+    constructor(message: string = '', name: string = 'Error') {
+      super(typeof message === 'string' ? message : String(message));
+      this.name = name;
+      this.code = 0;
+    }
+  };
+}
 
 // LiveKit RN 需在首屏加载时注册 WebRTC 全局（仅 iOS/Android，鸿蒙使用 WebView H5 方案）
 if ((Platform.OS as string) !== 'harmony') {
