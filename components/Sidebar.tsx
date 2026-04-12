@@ -27,11 +27,11 @@ import { getReceivedReportPage } from '@/src/services/report/report';
 import { getAttendanceToday } from '@/src/services/attendance/record';
 
 
-const SIDEBAR_BG = '#3a4f6d';
-const SIDEBAR_CARD = 'rgba(255,255,255,0.16)';
+const SIDEBAR_BG = '#0a1628';
+const SIDEBAR_CARD = 'rgba(255,255,255,0.12)';
 const SIDEBAR_TEXT = '#fff';
-const SIDEBAR_TEXT_MUTED = 'rgba(255,255,255,0.85)';
-const SIDEBAR_DIVIDER = 'rgba(255,255,255,0.24)';
+const SIDEBAR_TEXT_MUTED = '#bfcbd9';
+const SIDEBAR_DIVIDER = 'rgba(255,255,255,0.12)';
 const SIDEBAR_OVERLAY = 'rgba(0,0,0,0.35)';
 
 type OverviewStats = {
